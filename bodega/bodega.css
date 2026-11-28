@@ -97,6 +97,9 @@ li.lec.mal span{color:var(--bad)}
 
 /* v2.33: separación entre los bloques de cada sección (antes quedaban pegados) */
 #recInfo,#desInfo,#devInfo{display:flex;flex-direction:column;gap:12px}
+/* v2.59: con lector USB/Bluetooth no se muestra la cámara */
+#dlgScan.lector .scVideo{display:none}
+.scLectorLbl{font-size:14px}
 /* v2.59: columnas (en el celular son una sola, una debajo de otra) */
 .dosCol,.colA,.colB{display:flex;flex-direction:column;gap:12px;min-width:0}
 #recInfo[hidden],#desInfo[hidden],#devInfo[hidden]{display:none}

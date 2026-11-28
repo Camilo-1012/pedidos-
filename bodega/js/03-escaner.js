@@ -45,13 +45,19 @@ async function abrirEscaner(cfg){
   SC.cfg = cfg; SC.n = 0; SC.log = []; SC.ultimo.clear(); SC.preguntando = null;
   $("scTitle").textContent = cfg.titulo; $("scAsk").hidden = true; $("scIn").value = "";
   pintarEscaner();
+  $("scLector").checked = conLector(); $("dlgScan").classList.toggle("lector", conLector());
   $("dlgScan").showModal();
+  setTimeout(enfocarLector, 30);
+  if(conLector()){ $("scMsg").textContent = MSG_LECTOR; return; }
+  await iniciarCamara();
+}
+async function iniciarCamara(){
   if(!SERVIDA || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){ $("scMsg").textContent = "La cámara no está disponible aquí: escribe las guías."; return; }
   $("scMsg").textContent = "Abriendo cámara…";
   try{
     SC.stream = await navigator.mediaDevices.getUserMedia({audio:false, video:{facingMode:{ideal:"environment"}, width:{ideal:1920}, height:{ideal:1080}}});
   }catch(e){ SC.stream = null; $("scMsg").textContent = "No se pudo abrir la cámara (revisa el permiso). Puedes escribir las guías."; return; }
-  if(!$("dlgScan").open){ pararCamara(); return; }
+  if(!$("dlgScan").open || conLector()){ pararCamara(); return; }
   const v = $("scVideo"); v.srcObject = SC.stream; try{ await v.play(); }catch(e){}
   // v2.55: la caja toma la proporción real del video (vertical u horizontal) para mostrar todo el campo de visión.
   if(v.videoWidth && v.videoHeight) v.parentElement.style.aspectRatio = v.videoWidth + " / " + v.videoHeight;
@@ -99,6 +105,7 @@ async function procesarLectura(texto){
   pitar(r.tipo);
   if(r.tipo === "ok") SC.n++;
   anotar({guia: g, ...r});
+  setTimeout(enfocarLector, 0);
   return r;
 }
 window.__leer = procesarLectura;   // lo usan las pruebas automáticas (simulan la lectura de la cámara)
@@ -121,8 +128,9 @@ function preguntarEnEscaner(txt, si){
   return new Promise(res => {
     $("scAskTxt").textContent = txt; $("scAskYes").textContent = si || "Sí"; $("scAsk").hidden = false;
     pitar("mal");
-    SC.preguntando = v => { $("scAsk").hidden = true; SC.preguntando = null; res(v); };
-    setTimeout(() => $("scAskYes").focus(), 30);
+    SC.preguntando = v => { $("scAsk").hidden = true; SC.preguntando = null; res(v); setTimeout(enfocarLector, 0); };
+    // Con lector USB el foco se queda en la casilla: si fuera al botón «Sí», el Enter de la siguiente lectura lo aprobaría.
+    if(PUNTERO_FINO || conLector()) setTimeout(enfocarLector, 30); else setTimeout(() => $("scAskYes").focus(), 30);
   });
 }
 $("scAskYes").onclick = () => SC.preguntando && SC.preguntando(true);
@@ -130,7 +138,38 @@ $("scAskNo").onclick = () => SC.preguntando && SC.preguntando(false);
 $("scClose").onclick = cerrarEscaner;
 $("dlgScan").addEventListener("cancel", e => { e.preventDefault(); cerrarEscaner(); });
 $("frmScan").addEventListener("submit", e => e.preventDefault());
-const usarEscrita = () => { const t = $("scIn").value; $("scIn").value = ""; if(t.trim()) procesarLectura(t); $("scIn").focus(); };
+const usarEscrita = () => {
+  const t = $("scIn").value; $("scIn").value = "";
+  if(t.trim() && SC.preguntando){ pitar("mal"); $("scMsg").textContent = "Responde la pregunta antes de leer otra guía (no se registró " + t.trim().slice(0, 30) + ")."; $("scIn").focus(); return; }
+  if(t.trim()) procesarLectura(t);
+  $("scIn").focus();
+};
+/* ---- v2.59: lector de códigos USB o Bluetooth (funciona como teclado: escribe la guía y Enter) ----
+   En el computador (puntero fino) o con «Usar lector» la casilla queda siempre lista, y lo que se teclee con el
+   foco en un botón se lleva a la casilla. «Usar lector» además no abre la cámara (preferencia de este equipo). */
+const PUNTERO_FINO = !!(window.matchMedia && matchMedia("(pointer: fine)").matches && !matchMedia("(pointer: coarse)").matches);
+const conLector = () => prefs.lectorUSB === true;
+const MSG_LECTOR = "Lector listo: lee las guías una tras otra, sin hacer clic.";
+function enfocarLector(){
+  if(!$("dlgScan").open || !(PUNTERO_FINO || conLector())) return;
+  if(!$("scUbic").hidden) return;                                     // pidiendo calle/carrera: no quitarle el foco
+  const a = document.activeElement;
+  if(a && a !== $("scIn") && a.closest && a.closest("#scUbic")) return;
+  $("scIn").focus({preventScroll: true});
+}
+$("dlgScan").addEventListener("keydown", e => {
+  if(!(PUNTERO_FINO || conLector()) || e.ctrlKey || e.metaKey || e.altKey) return;
+  const t = e.target;
+  if(t && t.matches && t.matches("input,select,textarea")) return;
+  if(e.key.length === 1 && e.key !== " "){ e.preventDefault(); $("scIn").focus({preventScroll: true}); $("scIn").value += e.key; }
+  else if(e.key === "Enter" && $("scIn").value.trim()){ e.preventDefault(); usarEscrita(); }
+}, true);
+$("scLector").onchange = async () => {
+  prefs.lectorUSB = $("scLector").checked; savePrefs();
+  $("dlgScan").classList.toggle("lector", conLector());
+  if(conLector()){ pararCamara(); $("scMsg").textContent = MSG_LECTOR; enfocarLector(); }
+  else await iniciarCamara();
+};
 $("scInBtn").onclick = usarEscrita;
 $("scIn").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); usarEscrita(); } });
 $("scUndo").onclick = () => {
