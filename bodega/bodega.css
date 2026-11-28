@@ -97,6 +97,8 @@ li.lec.mal span{color:var(--bad)}
 
 /* v2.33: separación entre los bloques de cada sección (antes quedaban pegados) */
 #recInfo,#desInfo,#devInfo{display:flex;flex-direction:column;gap:12px}
+/* v2.59: columnas (en el celular son una sola, una debajo de otra) */
+.dosCol,.colA,.colB{display:flex;flex-direction:column;gap:12px;min-width:0}
 #recInfo[hidden],#desInfo[hidden],#devInfo[hidden]{display:none}
 #desZonas,#recZonas,#desZonasRep{display:flex;flex-direction:column;gap:8px}
 #desZonas:empty,#recZonas:empty,#desZonasRep:empty{display:none}
@@ -213,3 +215,30 @@ li.lec.mal span{color:var(--bad)}
   .plTb tr,.plFirmas,.plPie{break-inside:avoid}
 }
 button.bad{color:var(--bad);border-color:currentColor}
+
+/* ===== v2.59: computador (≥ 1024 px de ancho). En el celular no cambia nada. =====
+   Pestañas arriba (fijas al bajar), contenido hasta 1280 px y cada vista en dos columnas: a la izquierda los
+   controles (lote, repartidor, botones, totales) y a la derecha las listas. Planilla y listados más anchos. */
+@media screen and (min-width:1024px){
+  body{display:flex;flex-direction:column;min-height:100vh}
+  header.top{order:0;position:relative;z-index:20}
+  nav.tabs{order:1;position:sticky;top:0;bottom:auto;display:flex;justify-content:center;gap:6px;padding:6px 16px;border-top:0;border-bottom:3px solid var(--accent);box-shadow:0 2px 6px rgba(0,0,0,.12)}
+  nav.tabs button{flex:0 1 200px;min-height:42px}
+  nav.tabs button:not([aria-current="page"]):hover{background:rgba(255,255,255,.1)}
+  main{order:2;max-width:1280px;width:100%;padding:20px 24px 40px;box-sizing:border-box}
+  header.top .wrap{max-width:1232px}
+  header.top .stats{max-width:720px}
+  header.top .wrap{position:relative}
+  header.top .hdrMenu{position:absolute;right:0;top:52px;z-index:30;width:420px;max-width:100%;max-height:calc(100vh - 70px);overflow-y:auto;box-shadow:0 10px 30px rgba(0,0,0,.35);background:#2a3230;margin-top:0}
+  .dosCol{display:grid;grid-template-columns:minmax(380px,5fr) 7fr;gap:16px 28px;align-items:start}
+  #recInfo.dosCol,#desInfo.dosCol,#devInfo.dosCol{display:grid}
+  #recInfo[hidden],#desInfo[hidden],#devInfo[hidden]{display:none}
+  .colA{position:sticky;top:72px;max-height:calc(100vh - 88px);overflow-y:auto;padding-right:4px}
+  .colB .lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:8px}
+  .colB .lista li.vacio,.colB .lista li.mas{grid-column:1 / -1}
+  .colB h3:first-child{margin-top:0}
+  dialog{width:min(720px,calc(100% - 48px))}
+  #dlgLista.conPlanilla{width:min(1000px,calc(100% - 48px))}
+  dialog.scan{width:min(640px,calc(100% - 48px))}
+  .toast{bottom:24px}
+}

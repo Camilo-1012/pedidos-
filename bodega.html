@@ -65,7 +65,8 @@
       <button type="button" id="recNuevo">Nuevo lote (llegó un camión o una entrega)</button>
       <button type="button" class="dark" id="recManifiesto">Importar listado (Excel o CSV)</button>
     </div>
-    <div id="recInfo" hidden>
+    <div id="recInfo" class="dosCol" hidden>
+      <div class="colA">
       <div class="kpis" id="recKpis"></div>
       <div class="row">
         <button type="button" class="primary big" id="recScan">Escanear guías</button>
@@ -79,12 +80,15 @@
       <label class="chk" id="recUbicLbl" hidden><input type="checkbox" id="recUbic"> Pedir calle y carrera a los paquetes sin datos (si no, se reciben solo con la guía y toman la zona del repartidor al despacharlos)</label>
       <p class="hint" id="recNota"></p>
       <button type="button" class="small danger" id="recAnular">Anular este cargue (se cargó el archivo equivocado)</button>
+      </div>
+      <div class="colB">
       <div id="recZonas"></div>
       <div class="recVerHead"><h3 id="recListaT">Últimas lecturas</h3>
         <div class="recVer" role="group" aria-label="Ver paquetes"><button type="button" data-ver="ultimas" aria-pressed="true">Últimas</button><button type="button" data-ver="zona" aria-pressed="false">Por zona</button></div></div>
       <div class="chips recEmpF" id="recEmpF" role="group" aria-label="Empresa"></div>
       <ul class="lista" id="recLista"></ul>
       <div id="recGrupos" hidden></div>
+      </div>
     </div>
   </section>
 
@@ -92,7 +96,8 @@
   <section class="card view" id="vDespachar" aria-labelledby="hDes" hidden>
     <h2 id="hDes">Despachar a repartidor</h2>
     <div class="reps" id="desReps" role="group" aria-label="Repartidor"></div>
-    <div id="desInfo" hidden>
+    <div id="desInfo" class="dosCol" hidden>
+      <div class="colA">
       <div id="desZonasRep"></div>
       <div class="kpis" id="desKpis"></div>
       <div class="kpis" id="desEmp" hidden></div>
@@ -102,8 +107,11 @@
       </div>
       <button type="button" class="dark" id="desPlanilla">Planilla de salida</button>
       <div id="desZonas"></div>
+      </div>
+      <div class="colB">
       <h3>Lleva (en ruta, por liquidar)</h3>
       <ul class="lista" id="desLista"></ul>
+      </div>
     </div>
   </section>
 
@@ -111,7 +119,8 @@
   <section class="card view" id="vDevolver" aria-labelledby="hDev" hidden>
     <h2 id="hDev">Devoluciones y cierre</h2>
     <div class="reps" id="devReps" role="group" aria-label="Repartidor"></div>
-    <div id="devInfo" hidden>
+    <div id="devInfo" class="dosCol" hidden>
+      <div class="colA">
       <div class="kpis" id="devKpis"></div>
       <label for="devMotivo">Motivo de la devolución
         <select id="devMotivo">
@@ -125,16 +134,21 @@
       </div>
       <button type="button" class="dark" id="devCerrar">Cerrar liquidación del repartidor</button>
       <p class="hint" id="devNota">Al cerrar, los paquetes que no devolvió quedan como entregados, salvo los que marques como faltantes.</p>
+      </div>
+      <div class="colB">
       <h3>Pendientes por liquidar</h3>
       <ul class="lista" id="devLista"></ul>
       <h3 id="hDevHoy">Devueltos hoy · <span id="devHoyN">0</span></h3>
       <ul class="lista" id="devHoy"></ul>
+      </div>
     </div>
   </section>
 
   <!-- ================= CONSULTAR ================= -->
   <section class="card view" id="vConsultar" aria-labelledby="hCon" hidden>
     <h2 id="hCon">Consultar</h2>
+    <div class="dosCol">
+    <div class="colA">
     <form class="row" id="conForm">
       <input id="conGuia" placeholder="Guía o sus últimos 4+ números" autocomplete="off" inputmode="text" aria-label="Guía">
       <button type="submit" class="primary">Buscar</button>
@@ -149,6 +163,8 @@
       <button type="button" id="conZonas">Por zona</button>
     </div>
     <div id="conListaBox"></div>
+    </div>
+    <div class="colB">
     <h3>Histórico (nube)</h3>
     <p class="hint">Todo lo registrado desde el primer día: quién recibió, quién despachó, a quién y cuándo, aunque este celular ya no lo tenga.</p>
     <div class="row">
@@ -157,6 +173,8 @@
     </div>
     <h3>Resumen de hoy</h3>
     <div class="tabla" id="conResumen"></div>
+    </div>
+    </div>
   </section>
 </main>
 
