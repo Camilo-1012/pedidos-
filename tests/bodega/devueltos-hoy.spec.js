@@ -125,3 +125,42 @@ test("v2.62: en «Cerrar liquidación» se puede marcar Devolución con su motiv
   await expect(page.locator("#hDevHoy")).toHaveText("Devueltos hoy · 2");
   expect(errs).toEqual([]);
 });
+
+test("v2.63: en la liquidación se marca rápido por escáner o escribiendo la guía (o sus últimos números)", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "Leydi");
+  await A.nuevoLote(page, "Xcargo", "L1");
+  const gs = ["MK00001001", "MK00001002", "MK00002003", "MK00002013"];
+  await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Leydi" }).click();
+  await page.click("#desScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDevolver"]');
+  await page.click("#devCerrar");
+  // Escribiendo: últimos 4 números → Devolución con el motivo elegido.
+  await page.selectOption("#lqComoMot", "Rechazado por el cliente");
+  await page.fill("#lqGuia", "1001"); await page.press("#lqGuia", "Enter");
+  await expect(page.locator("#lqMsg")).toHaveText("MK00001001: Devolución · Rechazado por el cliente.");
+  await expect(page.locator('#ltBody select[data-guia="MK00001001"]')).toHaveValue("DEVUELTO");
+  await expect(page.locator('#ltBody select[data-mot="MK00001001"]')).toHaveValue("Rechazado por el cliente");
+  await expect(page.locator("#lqGuia")).toHaveValue("");
+  // Ambiguo y que no está.
+  await page.fill("#lqGuia", "013"); await page.click("#lqMarcar");
+  await expect(page.locator("#lqMsg")).toContainText("al menos sus últimos 4");
+  await page.fill("#lqGuia", "9999"); await page.click("#lqMarcar");
+  await expect(page.locator("#lqMsg")).toHaveText("9999 no está en la liquidación de Leydi.");
+  // Con el escáner: Faltante.
+  await page.selectOption("#lqComo", "FALTANTE");
+  await expect(page.locator("#lqComoMotL")).toBeHidden();
+  await page.click("#lqScan");
+  await expect(page.locator("#scTarget")).toHaveText("Leydi · marcar como Faltante");
+  expect((await A.leer(page, "MK00002013")).txt).toBe("Faltante");
+  expect((await A.leer(page, "MK00009999")).tipo).toBe("mal");
+  await page.click("#scClose");
+  await expect(page.locator("#dlgLista")).toBeVisible();
+  await expect(page.locator('#ltBody select[data-guia="MK00002013"]')).toHaveValue("FALTANTE");
+  await expect(page.locator("#lqRes")).toContainText("Entregados 2 · Devoluciones 1 · Faltantes 1 · Siguen con él 0");
+  await page.screenshot({ path: test.info().outputPath("liquidar-buscar.png") });
+  expect(errs).toEqual([]);
+});

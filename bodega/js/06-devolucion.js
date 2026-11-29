@@ -75,7 +75,13 @@ $("devCerrar").onclick = () => {
       ? `<p class="hint">${esc(r.nombre)} usa la app: sus entregas ya llegaron solas. Estos paquetes no los reportó como entregados ni los devolvió: por defecto <b>siguen con él</b>. Cambia los que entregó sin marcar o los que no aparecen (faltante).</p>`
       : `<p class="hint">Estos paquetes no se devolvieron. Por defecto quedan como <b>entregados</b>. Cambia los que trajo de vuelta (devolución, con su motivo), los que no aparecen (faltante) o los que el repartidor sigue llevando.</p>`) + `
      <div class="row"><button type="button" class="small" id="lqTodos">Todos entregados</button></div>
-     <ul class="lista">${x.enRuta.map(p => `<li class="paq"><div><b>${esc(p.guia)}</b> ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}<div class="hint">Salió ${esc(fechaHora(p.asignado))}</div></div>
+     <fieldset class="lqBusca"><legend>Marcar rápido (escáner o guía)</legend>
+       <div class="row"><label>Marcar como<select id="lqComo"><option value="DEVUELTO">Devolución</option><option value="FALTANTE">Faltante</option><option value="SIGUE">Sigue con él</option><option value="ENTREGADO">Entregado</option></select></label>
+         <label id="lqComoMotL">Motivo<select id="lqComoMot">${motivosHtml($("devMotivo").value)}</select></label></div>
+       <div class="row"><input id="lqGuia" placeholder="Guía o sus últimos 4+ números" autocomplete="off" aria-label="Guía a marcar"><button type="button" class="small" id="lqMarcar">Marcar</button><button type="button" class="small primary" id="lqScan">Escanear</button></div>
+       <p class="hint" id="lqMsg" role="status"></p>
+     </fieldset>
+     <ul class="lista">${x.enRuta.map(p => `<li class="paq" data-lq="${esc(p.guia)}"><div><b>${esc(p.guia)}</b> ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}<div class="hint">Salió ${esc(fechaHora(p.asignado))}</div></div>
        <div class="lqSel"><select data-guia="${esc(p.guia)}" aria-label="Resultado de ${esc(p.guia)}"><option value="ENTREGADO">Entregado</option><option value="DEVUELTO">Devolución</option><option value="FALTANTE">Faltante</option><option value="SIGUE"${VINC.has(r.rid) ? " selected" : ""}>Sigue con él</option></select>
        <select class="lqMot" data-mot="${esc(p.guia)}" aria-label="Motivo de la devolución de ${esc(p.guia)}" hidden>${motivosHtml(p.noEstaba && p.motivo ? p.motivo : $("devMotivo").value)}</select></div>${p.noEstaba ? `<div class="hint">${esc(reporteNo(p))} ${esc(horaDe(p.noEstaba))}: debe devolverlo</div>` : ""}</li>`).join("")}</ul>
      <p class="hint" id="lqRes" role="status"></p>`,
@@ -88,6 +94,34 @@ $("devCerrar").onclick = () => {
   $("ltBody").querySelectorAll("select[data-guia]").forEach(s => s.onchange = res);
   $("lqTodos").onclick = () => { $("ltBody").querySelectorAll("select[data-guia]").forEach(s => { s.value = "ENTREGADO"; }); res(); };
   $("ltBody").querySelectorAll("select[data-mot]").forEach(s => s.onclick = e => e.stopPropagation());
+  // v2.63: buscar y marcar por escáner o escribiendo la guía (completa o sus últimos 4+ números), sin buscar uno por uno.
+  const guias = x.enRuta.map(p => p.guia);
+  $("lqComo").onchange = () => { $("lqComoMotL").hidden = $("lqComo").value !== "DEVUELTO"; };
+  $("lqComo").onchange();
+  const marcar = texto => {
+    const t = String(texto || "").toUpperCase().replace(/[^A-Z0-9-]/g, "");
+    if(t.length < 4) return {tipo: "mal", txt: "Escribe la guía o al menos sus últimos 4 números."};
+    const g = normGuia(t);
+    let cands = g && guias.includes(g) ? [g] : guias.filter(x => x.endsWith(t));
+    if(!cands.length) return {tipo: "mal", txt: `${t} no está en la liquidación de ${r.nombre}.`};
+    if(cands.length > 1) return {tipo: "mal", txt: `Hay ${cands.length} guías que terminan en ${t}: escribe más números.`};
+    const gu = cands[0], s = $("ltBody").querySelector(`select[data-guia="${CSS.escape(gu)}"]`), como = $("lqComo").value;
+    s.value = como;
+    if(como === "DEVUELTO") $("ltBody").querySelector(`select[data-mot="${CSS.escape(gu)}"]`).value = $("lqComoMot").value;
+    res();
+    const li = $("ltBody").querySelector(`li[data-lq="${CSS.escape(gu)}"]`);
+    li.classList.remove("lqHit"); void li.offsetWidth; li.classList.add("lqHit");
+    if(!$("dlgScan").open) li.scrollIntoView({block: "nearest"});
+    const nom = {DEVUELTO: "Devolución · " + $("lqComoMot").value, FALTANTE: "Faltante", SIGUE: "Sigue con él", ENTREGADO: "Entregado"}[como];
+    $("lqMsg").textContent = `${gu}: ${nom}.`;
+    return {tipo: "ok", txt: nom};
+  };
+  const usarGuia = () => { const r2 = marcar($("lqGuia").value); $("lqMsg").textContent = r2.tipo === "ok" ? $("lqMsg").textContent : r2.txt; if(r2.tipo === "ok") $("lqGuia").value = ""; pitar(r2.tipo); $("lqGuia").focus(); };
+  $("lqMarcar").onclick = usarGuia;
+  $("lqGuia").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); usarGuia(); } });
+  $("lqScan").onclick = () => abrirEscaner({titulo: "Marcar en la liquidación", alLeer: async g => marcar(g),
+    objetivo: () => `${r.nombre} · marcar como ${$("lqComo").selectedOptions[0].textContent}${$("lqComo").value === "DEVUELTO" ? " (" + $("lqComoMot").value + ")" : ""}`,
+    contador: () => "marcadas en esta pasada"});
   res();
 };
 // v2.62: motivos de devolución (los mismos de «Motivo de la devolución»), con el elegido marcado.
