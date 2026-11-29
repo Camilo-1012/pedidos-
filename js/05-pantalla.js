@@ -508,26 +508,20 @@ function dialNumber(v){
   return d.length >= 7 && d.length <= 10 ? d : "";
 }
 function cleanPhone(v){ const d = String(v||"").replace(/\D/g,""); const t = d.length===12 && d.startsWith("57") ? d.slice(2) : d; return /^3\d{9}$/.test(t) || /^60\d{8}$/.test(t) ? t : ""; }
-// Quién escribe en los mensajes al cliente (aquí y en Avisar, 12-aviso.js). Van en este archivo porque la tarjeta arma
-// su enlace de WhatsApp en el primer render(), antes de que carguen 12-aviso.js y 16-bodega.js.
+// Quién escribe en los mensajes al cliente (aquí y en Avisar, 12-aviso.js). Va en este archivo porque la tarjeta arma
+// su enlace de WhatsApp en el primer render(), antes de que carguen 12-aviso.js y 16-bodega.js (gNorm/empDeGuia los usa
+// 16-bodega.js).
 const gNorm = g=>String(g||"").trim().toUpperCase();
 const empDeGuia = g=>/^\d{16}$/.test(gNorm(g)) ? "Xcargo" : /^\d{13}$/.test(gNorm(g)) ? "iMile" : "";
-// Tienda que aparece en el mensaje («el domiciliario de Temu»). Se puede cambiar en la ventana de Avisar.
-const empresa = ()=> (state.empresa == null ? "Temu" : state.empresa).trim();
-// Transportadora del pedido: la que mandó la bodega o la que se reconoce por la guía (16 dígitos Xcargo, 13 iMile).
-function transportadora(s){
-  if(s.bodega && s.bodega.emp) return s.bodega.emp;
-  for(const g of guias(s)){ const e = empDeGuia(g); if(e) return e; }
-  return "";
-}
-// «el domiciliario de Temu (Xcargo)»; sin tienda: «el domiciliario (Xcargo)»; sin nada conocido: «el domiciliario».
-function quienEscribe(s){
-  const emp = empresa(), tr = transportadora(s);
-  return "el domiciliario" + (emp ? " de " + emp : "") + (tr && norm(tr) !== norm(emp) ? " (" + tr + ")" : "");
-}
-// WhatsApp de la tarjeta/formulario. Dice de qué tienda y transportadora es (quienEscribe en 12-aviso.js), para que el
-// cliente no lo confunda con un mensaje desconocido.
-function waText(s){ return `Hola${s.name ? " " + titleCase(s.name.split(" ")[0]) : ""}, le escribe ${quienEscribe(s)}. Voy en camino con su paquete a ${s.label || s.addr || "su dirección"}${s.unit ? " (" + s.unit + ")" : ""}. ¿Me confirma si hay alguien para recibir?`; }
+// Tienda que aparece en los mensajes («el domiciliario de Temu o Exchange»); no se nombra la transportadora
+// (Xcargo/iMile): el cliente reconoce la tienda donde compró. Se puede cambiar en la ventana de Avisar.
+const EMPRESA_PREDET = "Temu o Exchange";
+const empresa = ()=> (state.empresa == null ? EMPRESA_PREDET : state.empresa).trim();
+// «el domiciliario de Temu o Exchange»; con el campo vacío: «el domiciliario».
+function quienEscribe(){ const emp = empresa(); return "el domiciliario" + (emp ? " de " + emp : ""); }
+// WhatsApp de la tarjeta/formulario. Dice de qué tienda es (quienEscribe), para que el cliente no lo confunda con un
+// mensaje desconocido.
+function waText(s){ return `Hola${s.name ? " " + titleCase(s.name.split(" ")[0]) : ""}, le escribe ${quienEscribe()}. Voy en camino con su paquete a ${s.label || s.addr || "su dirección"}${s.unit ? " (" + s.unit + ")" : ""}. ¿Me confirma si hay alguien para recibir?`; }
 function waUrl(phone, s){ return "https://wa.me/57" + phone + "?text=" + encodeURIComponent(waText(s)); }
 function updPhone(){
   const ph = cleanPhone($("fPhone").value);

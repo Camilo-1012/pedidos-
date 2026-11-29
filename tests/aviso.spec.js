@@ -26,7 +26,7 @@ test("avisar: 3 próximos, WhatsApp directo sin guardar contacto, mensaje con ho
   const href = await wa.getAttribute("href");
   expect(href).toMatch(/^https:\/\/wa\.me\/573112223344\?text=/);
   const msg = decodeURIComponent(href.split("?text=")[1]);
-  expect(msg).toMatch(/^Hola Laura, le escribe el domiciliario de Temu\. Voy en camino con su pedido para Calle 145 # 106-20\./);
+  expect(msg).toMatch(/^Hola Laura, le escribe el domiciliario de Temu o Exchange\. Voy en camino con su pedido para Calle 145 # 106-20\./);
   expect(msg).toMatch(/Llego aproximadamente entre las \d{1,2}:\d{2} [ap]\. m\. y las \d{1,2}:\d{2} [ap]\. m\. ¿Hay alguien para recibir\?$/);
   expect(msg).not.toContain("..");
   await expect(filas.nth(0).getByRole("link", { name: "SMS" })).toHaveAttribute("href", /^sms:\+573112223344\?body=/);
@@ -153,30 +153,31 @@ test.describe("aviso con la hora real", () => {
   });
 });
 
-// v2.68: los dos mensajes (Avisar y el WhatsApp de la tarjeta) dicen de qué tienda y transportadora es el paquete.
-test("mensajes con la tienda y la transportadora (Temu · Xcargo / iMile)", async ({ page }) => {
+// v2.68: los dos mensajes (Avisar y el WhatsApp de la tarjeta) dicen la tienda («Temu o Exchange»), no la transportadora.
+test("mensajes con la tienda (Temu o Exchange) y sin la transportadora", async ({ page }) => {
   const errs = vigilarErrores(page);
   await entrar(page);
   await cargar(page, [
-    { addr: "Calle 130A # 124-09", name: "maria lopez", phone: "3112223344", guia: "1234567890123456" },   // 16 dígitos = Xcargo
-    { addr: "Calle 130A # 124-30", phone: "3205556677", guia: "1234567890123" },                           // 13 dígitos = iMile
-    { addr: "Calle 131 # 124-10", phone: "3001112233" }                                                    // sin guía
+    { addr: "Calle 130A # 124-09", name: "maria lopez", phone: "3112223344", guia: "1234567890123456" },   // guía de Xcargo
+    { addr: "Calle 130A # 124-30", phone: "3205556677", guia: "1234567890123" }                            // guía de iMile
   ]);
+  await page.evaluate(() => { state.stops[1].bodega = { emp: "iMile" }; render(); });
   const txt = await page.evaluate(() => state.stops.map(s => waText(s)));
-  expect(txt[0]).toBe("Hola Maria, le escribe el domiciliario de Temu (Xcargo). Voy en camino con su paquete a Calle 130A # 124-09. ¿Me confirma si hay alguien para recibir?");
-  expect(txt[1]).toContain("le escribe el domiciliario de Temu (iMile).");
-  expect(txt[2]).toContain("le escribe el domiciliario de Temu. Voy");
-  // El que mandó la bodega manda sobre la guía
-  expect(await page.evaluate(() => { const s = state.stops[2]; s.bodega = { emp: "Xcargo" }; return waText(s); })).toContain("de Temu (Xcargo).");
+  expect(txt[0]).toBe("Hola Maria, le escribe el domiciliario de Temu o Exchange. Voy en camino con su paquete a Calle 130A # 124-09. ¿Me confirma si hay alguien para recibir?");
+  expect(txt[1]).toContain("le escribe el domiciliario de Temu o Exchange. Voy");
+  for(const t of txt) expect(t).not.toMatch(/Xcargo|iMile/);
   // Botón WhatsApp de la tarjeta
   const href = await page.locator("#list li.stop").first().getByRole("link", { name: "WhatsApp" }).getAttribute("href");
-  expect(decodeURIComponent(href.split("?text=")[1])).toContain("domiciliario de Temu (Xcargo)");
+  expect(decodeURIComponent(href.split("?text=")[1])).toContain("domiciliario de Temu o Exchange. Voy");
   // Avisar usa lo mismo
   await page.click("#btnAviso");
+  await expect(page.locator("#avEmpresa")).toHaveValue("Temu o Exchange");
   const wa = decodeURIComponent((await page.locator("#avList .found").first().getByRole("link", { name: "WhatsApp" }).getAttribute("href")).split("?text=")[1]);
-  expect(wa).toMatch(/^Hola Maria, le escribe el domiciliario de Temu \(Xcargo\)\. Voy en camino con su pedido para Calle 130A # 124-09\./);
-  // Sin tienda: solo la transportadora
+  expect(wa).toMatch(/^Hola Maria, le escribe el domiciliario de Temu o Exchange\. Voy en camino con su pedido para Calle 130A # 124-09\./);
+  // Se cambia en Avisar y aplica a los dos; vacío = «el domiciliario»
+  await page.fill("#avEmpresa", "Temu"); await page.locator("#avEmpresa").dispatchEvent("change");
+  expect(await page.evaluate(() => waText(state.stops[0]))).toContain("le escribe el domiciliario de Temu. Voy");
   await page.fill("#avEmpresa", ""); await page.locator("#avEmpresa").dispatchEvent("change");
-  expect(await page.evaluate(() => waText(state.stops[0]))).toContain("le escribe el domiciliario (Xcargo).");
+  expect(await page.evaluate(() => waText(state.stops[0]))).toContain("le escribe el domiciliario. Voy");
   expect(errs).toEqual([]);
 });

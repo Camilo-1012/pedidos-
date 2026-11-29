@@ -48,10 +48,10 @@ function etaProximos(n, ahora = Date.now()){
   return out;
 }
 const horaCorta = t => new Date(t).toLocaleTimeString("es-CO", {hour:"numeric", minute:"2-digit"}).replace(/\s?a\.?\s?m\.?/i," a. m.").replace(/\s?p\.?\s?m\.?/i," p. m.");
-// empresa(), transportadora() y quienEscribe() están en 05-pantalla.js.
+// empresa() y quienEscribe() están en 05-pantalla.js.
 function avisoTexto(x){
   const s = x.s, nombre = s.name ? " " + titleCase(s.name.split(" ")[0]) : "";
-  return `Hola${nombre}, le escribe ${quienEscribe(s)}. Voy en camino con su pedido para ${s.label || s.addr}${s.unit ? " (" + s.unit + ")" : ""}. ` +
+  return `Hola${nombre}, le escribe ${quienEscribe()}. Voy en camino con su pedido para ${s.label || s.addr}${s.unit ? " (" + s.unit + ")" : ""}. ` +
     `Llego aproximadamente entre las ${horaCorta(x.desde)} y las ${horaCorta(x.hasta)}`.replace(/\.?$/, ".") + " ¿Hay alguien para recibir?";
 }
 let avisoTimer = null, avisoFirma = "";
