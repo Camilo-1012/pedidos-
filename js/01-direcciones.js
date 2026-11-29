@@ -60,6 +60,21 @@ function parseAddress(text){
   return {x,y,label,via:v.code,parts:{axis:v.axis,p,g,placa,sur,este}};
 }
 
+/* Posición a lo largo de la vía, solo para ordenar «Por direcciones»: número, letra, bis, letra después del bis y
+   placa, en ese orden (130 < 130 Bis < 130 Bis A < 130A < 130A Bis B < 130B … < 130H < 131). x/y no sirven para eso:
+   la placa suma hasta +0,99 y cada letra solo +0,15, así que 130D-80 quedaba «después» de 130F-04 (y F = G = H).
+   x/y siguen igual para distancias, mapa y GPS. Queda dentro de [n, n+1): las franjas por número no cambian. */
+const letraIdx = l => l ? Math.min(8, Math.max(1, l.charCodeAt(0) - 64)) : 0;
+const posEnVia = (o, placa) => o.n + (letraIdx(o.l1)*10 + (o.bis || o.l2 ? 1 + letraIdx(o.l2) : 0) + (placa||0)/100) / 100;
+function ejesOrden(text){
+  const pa = parseAddress(text); if(!pa) return null;
+  const {axis, p, g, placa, sur, este} = pa.parts;
+  let x, y;
+  if(axis === "calle"){ y = posEnVia(p, 0); x = posEnVia(g, placa); }
+  else { x = posEnVia(p, 0); y = posEnVia(g, placa); }
+  return {x: este ? -x : x, y: sur ? -y : y};
+}
+
 /* ============ Extraer datos del texto de la etiqueta ============ */
 function extractLabel(text){
   const lines = (text||"").split(/\r?\n/).map(l=>l.trim()).filter(Boolean);

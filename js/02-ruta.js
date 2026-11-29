@@ -404,8 +404,16 @@ function applyOrder(orderIds){
    calles que caen en esa franja (Calle 144 # 141-20 va con la carrera 141). Los «No estaba» van al final. */
 const modoDirecciones = ()=>state.ordenModo === "direcciones";
 const franja = v=>Math.floor(v + 1e-9);
-function cmpDirecciones(a, b){
-  const s = state.ordenAsc ? 1 : -1;
+// Clave de orden por dirección (ejesOrden en 01-direcciones.js); cache por parada, sin guardarla en la parada
+// (no se sincroniza ni se guarda). Si la dirección no se entiende, se usan x/y.
+const ejesCache = new WeakMap();
+function ejes(st){
+  const t = st.label || st.addr || ""; let c = ejesCache.get(st);
+  if(!c || c.t !== t || c.x0 !== st.x || c.y0 !== st.y){ const e = ejesOrden(t); c = {t, x0: st.x, y0: st.y, x: e ? e.x : st.x, y: e ? e.y : st.y}; ejesCache.set(st, c); }
+  return c;
+}
+function cmpDirecciones(a0, b0){
+  const s = state.ordenAsc ? 1 : -1, a = ejes(a0), b = ejes(b0);
   const [p, q] = state.ordenPrimero === "calles" ? ["y", "x"] : ["x", "y"];
   const ka = franja(a[p]), kb = franja(b[p]);
   if(ka !== kb) return s * (ka - kb);
@@ -414,14 +422,14 @@ function cmpDirecciones(a, b){
 function zigzag(lista){
   const s = state.ordenAsc ? 1 : -1;
   const grupos = new Map();
-  for(const st of lista){ const k = franja(st.x); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(st); }
+  for(const st of lista){ const k = franja(ejes(st).x); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(st); }
   const out = []; let y = null;
   for(const k of [...grupos.keys()].sort((a, b)=>s * (a - b))){
-    const g = grupos.get(k).sort((a, b)=>(b.y - a.y) || (s * (a.x - b.x)));   // calles de mayor a menor
+    const g = grupos.get(k).sort((a, b)=>(ejes(b).y - ejes(a).y) || (s * (ejes(a).x - ejes(b).x)));   // calles de mayor a menor
     // La primera carrera va en el sentido elegido; las demás, empezando por el extremo más cercano a donde se quedó.
-    const bajar = y === null ? !state.ordenAsc : Math.abs(y - g[0].y) <= Math.abs(y - g[g.length-1].y);
+    const bajar = y === null ? !state.ordenAsc : Math.abs(y - ejes(g[0]).y) <= Math.abs(y - ejes(g[g.length-1]).y);
     if(!bajar) g.reverse();
-    out.push(...g); y = g[g.length-1].y;
+    out.push(...g); y = ejes(g[g.length-1]).y;
   }
   return out;
 }

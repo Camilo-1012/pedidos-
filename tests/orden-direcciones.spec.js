@@ -74,3 +74,32 @@ test("por direcciones, ambas (zigzag): carreras de mayor a menor y calles bajand
   await page.evaluate(() => { state.stops.push(mkStop({ addr: "Carrera 141 # 146-15" })); save(); render(); return optimize(true, { estable: true }); });
   expect((await orden(page)).slice(2, 5)).toEqual(["Carrera 141 # 140-30", "Carrera 141 # 146-15", "Carrera 141 # 152-10"]);
 });
+
+// v2.68: las letras van en orden de abecedario aunque la placa sea grande (antes 130D-80 quedaba después de 130F-04,
+// porque la placa sumaba hasta +0,99 y cada letra solo +0,15).
+test("por direcciones: letras en orden (130 < 130 Bis < 130A … < 130F < 130G < 131) sin importar la placa", async ({ page }) => {
+  const errs = vigilarErrores(page);
+  await sinInternetExterno(page);
+  await entrar(page);
+  const DIRS = ["Carrera 124 Bis # 130D-80", "Carrera 124 Bis # 130F-04", "Carrera 124 Bis # 130-90", "Carrera 124 Bis # 131-10",
+    "Carrera 124 Bis # 130A-10", "Carrera 124 Bis # 130E-30", "Carrera 124 Bis # 130 Bis-95", "Carrera 124 Bis # 130G-02",
+    "Carrera 124 Bis # 130A Bis B-05", "Carrera 124 Bis # 130B-01"];
+  await cargar(page, DIRS.map(addr => ({ addr })));
+  await page.click("label[for=ordDir]"); await listo(page);
+  const esperado = ["Carrera 124 Bis # 131-10", "Carrera 124 Bis # 130G-02", "Carrera 124 Bis # 130F-04", "Carrera 124 Bis # 130E-30",
+    "Carrera 124 Bis # 130D-80", "Carrera 124 Bis # 130B-01", "Carrera 124 Bis # 130A Bis B-05", "Carrera 124 Bis # 130A-10",
+    "Carrera 124 Bis # 130 Bis-95", "Carrera 124 Bis # 130-90"];
+  expect(await orden(page)).toEqual(esperado);                 // de mayor a menor
+  await page.click("#ordAsc"); await listo(page);
+  expect(await orden(page)).toEqual(esperado.slice().reverse()); // de menor a mayor
+  // Zigzag: misma regla dentro de la carrera
+  await page.click("label[for=ordPrimAm]"); await listo(page);
+  const z = await orden(page);
+  expect([esperado, esperado.slice().reverse()]).toContainEqual(z);
+  // Calles primero: Calle 130F # 124-90 va después de Calle 130D # 124-10 (de mayor a menor: F antes que D) y la
+  // carrera con letra y placa grande no pasa a la carrera siguiente.
+  await cargar(page, [{ addr: "Calle 130D # 124-10" }, { addr: "Calle 130F # 124-90" }, { addr: "Calle 130F # 124F-80" }, { addr: "Calle 130F # 125-05" }]);
+  await page.click("#ordAsc"); await page.click("label[for=ordPrimCl]"); await listo(page);
+  expect(await orden(page)).toEqual(["Calle 130F # 125-05", "Calle 130F # 124F-80", "Calle 130F # 124-90", "Calle 130D # 124-10"]);
+  expect(errs).toEqual([]);
+});
