@@ -160,7 +160,7 @@ function datosActa(acta){
 }
 function htmlActa(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
-  const filas = d.filas.map(({p, e}, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(e.d.motivo || "")}</td><td>${esc(e.d.rid ? repNombre(e.d.rid) : "")}</td><td>${esc(fechaHora(p.devAt))}</td><td class="c"><span class="plChk"></span></td></tr>`).join("");
+  const filas = d.filas.map(({p, e}, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(e.d.motivo || "")}</td><td>${esc(e.d.rid ? repNombre(e.d.rid) : "")}</td><td class="c"><span class="plChk"></span></td></tr>`).join("");
   return `<div class="pl" id="planilla">
     <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Acta de devolución al proveedor</h1></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.acta)}</b><span>${esc(d.fecha)}</span></div></header>
@@ -171,8 +171,8 @@ function htmlActa(d){
       <div><span>Paquetes</span><b>${d.ps.length}</b></div>
     </section>
     <section class="plRes">${caja(d.ps.length, "paquetes devueltos", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}</section>
-    <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Motivo</th><th>Devolvió</th><th>Volvió</th><th class="c">✓</th></tr></thead>
-      <tbody>${filas || `<tr><td colspan="7" class="plVacio">Sin paquetes en esta acta.</td></tr>`}</tbody></table>
+    <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Motivo</th><th>Devolvió</th><th class="c">✓</th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="6" class="plVacio">Sin paquetes en esta acta.</td></tr>`}</tbody></table>
     <section class="plFirmas">
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (proveedor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.prov)} · C.C. ______________</small><small>Firma</small></div>
