@@ -6,21 +6,43 @@
    toca Enviar. SMS como alternativa. La hora sale del ritmo real del día o, al inicio, del tiempo de manejo + 4 min. */
 const AVISO_N = 3, SERVICIO_MIN = 4;
 const r5 = t => { const d = new Date(t); d.setSeconds(0,0); d.setMinutes(Math.round(d.getMinutes()/5)*5); return d.getTime(); };
-function etaProximos(n){
-  const p = dayPace();
+const sube5 = t => { const d = new Date(t); if(d.getSeconds() || d.getMilliseconds()){ d.setSeconds(0,0); d.setMinutes(d.getMinutes()+1); } d.setMinutes(Math.ceil(d.getMinutes()/5)*5); return d.getTime(); };
+/* Ritmo para el aviso: mediana de los últimos tiempos entre entregas seguidas, sin contar las pausas largas
+   (almuerzo, volver a la bodega). dayPace() promedia desde la primera entrega y una pausa infla todas las horas. */
+const AV_PAUSA_MIN = 40, AV_RITMO_N = 8;
+function ritmoAviso(){
+  const done = state.stops.filter(s=>s.status==="done" && s.doneAt).sort((a,b)=>a.doneAt-b.doneAt);
+  const gaps = [];
+  for(let i=1; i<done.length; i++){ const m = (done[i].doneAt - done[i-1].doneAt)/60000; if(m > 0.5 && m <= AV_PAUSA_MIN) gaps.push(m); }
+  if(!gaps.length) return null;
+  const g = gaps.slice(-AV_RITMO_N).sort((a,b)=>a-b), k = g.length >> 1;
+  return g.length % 2 ? g[k] : (g[k-1] + g[k]) / 2;
+}
+/* Franja que se le da al cliente, proporcional a lo que falta para llegar: cerca = franja corta; lejos = más margen,
+   porque el error del cálculo crece con cada parada intermedia. Antes: 15 % (5 a 15 min); después: 30 % (10 a 30 min).
+   Nunca empieza antes de la hora actual y siempre deja al menos 10 min. */
+function ventanaAviso(eta, ahora){
+  const falta = Math.max(0, (eta - ahora)/60000);
+  const antes = Math.min(15, Math.max(5, falta*0.15)), despues = Math.min(30, Math.max(10, falta*0.30));
+  let desde = r5(eta - antes*60000), hasta = r5(eta + despues*60000);
+  if(desde < ahora) desde = sube5(ahora);
+  if(hasta - desde < 10*60000) hasta = desde + 10*60000;
+  return {desde, hasta};
+}
+function etaProximos(n, ahora = Date.now()){
+  const ritmo = ritmoAviso();
   const list = state.stops.filter(s=>s.status==="pend" && !s.example).slice(0, n);
-  const out = []; let t = Date.now(), prev = currentOrigin();
+  const out = []; let t = ahora, prev = currentOrigin();
   for(const s of list){
     let min;
-    if(out.length && p.perStop != null) min = p.perStop;                       // ritmo real del día (manejo + entrega)
+    if(out.length && ritmo != null) min = ritmo;                                // ritmo real reciente (manejo + entrega)
     else {
       const lc = prev ? legCost(prev, s) : null;
       const manejo = lc && lc.sec != null ? lc.sec/60 : (prev && prev.x != null && s.x != null ? gridDist(prev, s)*segCuadra()/60 : 6);   // LASTM.D ya trae el ajuste de moto
       min = manejo + (out.length ? SERVICIO_MIN : 0);
     }
     t += min*60000;
-    // Ventana para el cliente: desde 5 min antes hasta 10 min después, redondeada a 5 min.
-    out.push({s, eta: t, desde: r5(t - 5*60000), hasta: r5(t + 10*60000)});
+    out.push({s, eta: t, ...ventanaAviso(t, ahora)});
     prev = s;
   }
   return out;
@@ -33,8 +55,11 @@ function avisoTexto(x){
   return `Hola${nombre}, le escribe el domiciliario${emp ? " de " + emp : ""}. Voy en camino con su pedido para ${s.label || s.addr}${s.unit ? " (" + s.unit + ")" : ""}. ` +
     `Llego aproximadamente entre las ${horaCorta(x.desde)} y las ${horaCorta(x.hasta)}`.replace(/\.?$/, ".") + " ¿Hay alguien para recibir?";
 }
+let avisoTimer = null, avisoFirma = "";
+const firmaDe = l => l.map(x=>x.s.id + ":" + x.desde + "-" + x.hasta + ":" + (x.s.avisadoAt||0)).join("|");
 function renderAviso(){
-  const box = $("avList"), lista = etaProximos(AVISO_N);
+  const box = $("avList"), ahora = Date.now(), lista = etaProximos(AVISO_N, ahora);
+  avisoFirma = firmaDe(lista);
   box.innerHTML = "";
   if(!lista.length){ box.innerHTML = '<p class="hint">No hay entregas pendientes.</p>'; return; }
   for(const x of lista){
@@ -45,11 +70,15 @@ function renderAviso(){
     r.querySelector(".hint").textContent = [s.name, `llega entre ${horaCorta(x.desde)} y ${horaCorta(x.hasta)}`, s.avisadoAt ? `✓ avisado ${horaCorta(s.avisadoAt)}` : "", !tel ? "sin teléfono" : ""].filter(Boolean).join(" · ");
     const acts = r.querySelector(".row");
     if(tel){
+      // La hora se calcula otra vez en el momento de tocar: el enlace no queda con la hora en que se abrió la ventana.
+      const fresco = ()=> etaProximos(AVISO_N).find(y=>y.s===s) || x;
       const marcar = ()=>{ s.avisadoAt = Date.now(); save(); setTimeout(renderAviso, 300); render(); };
       const wa = document.createElement("a"); wa.className = "btn small dark"; wa.textContent = "WhatsApp";
-      wa.href = "https://wa.me/57" + tel + "?text=" + encodeURIComponent(avisoTexto(x)); wa.target = "_blank"; wa.rel = "noopener"; wa.onclick = marcar;
+      wa.href = "https://wa.me/57" + tel + "?text=" + encodeURIComponent(avisoTexto(x)); wa.target = "_blank"; wa.rel = "noopener";
+      wa.onclick = ()=>{ wa.href = "https://wa.me/57" + tel + "?text=" + encodeURIComponent(avisoTexto(fresco())); marcar(); };
       const sms = document.createElement("a"); sms.className = "btn small"; sms.textContent = "SMS";
-      sms.href = "sms:+57" + tel + "?body=" + encodeURIComponent(avisoTexto(x)); sms.onclick = marcar;
+      sms.href = "sms:+57" + tel + "?body=" + encodeURIComponent(avisoTexto(x));
+      sms.onclick = ()=>{ sms.href = "sms:+57" + tel + "?body=" + encodeURIComponent(avisoTexto(fresco())); marcar(); };
       acts.append(wa, sms);
     } else {
       const ed = document.createElement("button"); ed.type = "button"; ed.className = "small"; ed.textContent = "Agregar teléfono";
@@ -58,14 +87,21 @@ function renderAviso(){
     }
     box.appendChild(r);
   }
-  const p = dayPace(), desde = currentOrigin();
+  const ritmo = ritmoAviso(), desde = currentOrigin();
   $("avInfo").textContent =
-    `Hora = la hora de ahora + el tiempo de manejo desde ${desde && desde.gps ? "tu ubicación GPS" : desde && desde.id ? "tu última entrega" : "el punto de salida"}` +
-    (p.perStop != null ? ` y tu ritmo real de hoy (${Math.round(p.perStop)} min por parada).` : ` + ${SERVICIO_MIN} min por cada entrega antes (desde la 2.ª entrega del día se usa tu ritmo real).`) +
+    `Calculado a las ${horaCorta(ahora)} (se actualiza solo). Hora = la hora de ahora + el tiempo de manejo desde ${desde && desde.gps ? "tu ubicación GPS" : desde && desde.id ? "tu última entrega" : "el punto de salida"}` +
+    (ritmo != null ? ` y tu ritmo reciente (${Math.round(ritmo)} min por parada, sin contar pausas de más de ${AV_PAUSA_MIN} min).` : ` + ${SERVICIO_MIN} min por cada entrega antes (desde la 2.ª entrega del día se usa tu ritmo real).`) +
+    " La franja es más amplia cuanto más lejos está la llegada." +
     " Úsalo cuando ya vas en ruta: si avisas antes de salir, las horas quedan muy temprano." +
     " WhatsApp abre el chat sin guardar el contacto. Si dice que el número «no existe en WhatsApp», ese cliente no tiene WhatsApp con ese número: usa SMS.";
 }
-function abrirAviso(){ $("avEmpresa").value = empresa(); renderAviso(); $("dlgAviso").showModal(); }
+function abrirAviso(){
+  $("avEmpresa").value = empresa(); renderAviso(); $("dlgAviso").showModal();
+  // Mientras la ventana está abierta, las horas siguen el reloj (solo se redibuja si cambia alguna franja).
+  clearInterval(avisoTimer);
+  avisoTimer = setInterval(()=>{ if(!$("dlgAviso").open){ clearInterval(avisoTimer); return; } if(firmaDe(etaProximos(AVISO_N)) !== avisoFirma) renderAviso(); }, 20000);
+}
+document.getElementById("dlgAviso").addEventListener("close", ()=>{ clearInterval(avisoTimer); avisoTimer = null; });
 document.getElementById("avEmpresa").addEventListener("change", e=>{ state.empresa = e.target.value.trim(); save(); renderAviso(); });
 document.getElementById("btnAviso").onclick = abrirAviso;
 document.getElementById("dvAviso").onclick = abrirAviso;

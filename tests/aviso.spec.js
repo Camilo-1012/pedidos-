@@ -88,3 +88,67 @@ test("parquea una vez: el mismo conjunto se agrupa aunque estén a más de 130 m
   const g = await page.evaluate(() => gruposParqueo().map(x => ({ n: x.miembros.length, txt: textoParqueo(x) })));
   expect(g).toEqual([{ n: 2, txt: "Parquea una vez en Los Pinos: 2 entregas (2 pedidos)" }]);
 });
+
+// v2.68: la franja del mensaje sigue el reloj y se amplía con lo que falta para llegar.
+test.describe("aviso con la hora real", () => {
+  test.use({ timezoneId: "America/Bogota" });
+  const T0 = new Date("2026-11-29T15:48:00-05:00").getTime();
+
+  test("la franja es proporcional a lo que falta y nunca empieza antes de ahora", async ({ page }) => {
+    await page.clock.install({ time: T0 });
+    await entrar(page);
+    const r = await page.evaluate(t0 => {
+      const m = 60000, w = f => { const v = ventanaAviso(t0 + f*m, t0); return [(v.desde - t0)/m, (v.hasta - t0)/m]; };
+      return { cerca: w(12), media: w(60), lejos: w(180), ya: w(2) };
+    }, T0);
+    // 12 min: −5/+10 → 15:55–16:10 (desde 15:48)
+    expect(r.cerca).toEqual([7, 22]);
+    // 60 min: −9/+18 → redondeado a 5 min
+    expect(r.media).toEqual([52, 77]);
+    // 180 min: topes −15/+30
+    expect(r.lejos).toEqual([167, 212]);
+    // Llegada inminente: empieza en el próximo múltiplo de 5 desde ahora (15:50) y dura al menos 10 min
+    expect(r.ya[0]).toBe(2);
+    expect(r.ya[1] - r.ya[0]).toBeGreaterThanOrEqual(10);
+    // Más lejos = franja más ancha
+    const ancho = v => v[1] - v[0];
+    expect(ancho(r.cerca)).toBeLessThan(ancho(r.media));
+    expect(ancho(r.media)).toBeLessThan(ancho(r.lejos));
+  });
+
+  test("el ritmo no cuenta las pausas largas", async ({ page }) => {
+    await page.clock.install({ time: T0 });
+    await entrar(page);
+    const ritmo = await page.evaluate(t0 => {
+      const m = 60000;
+      state.stops = [0, 8, 16, 106, 114].map((d, i) => Object.assign(mkStop({ addr: "Calle 14" + i + " # 106-20" }), { status: "done", doneAt: t0 - 200*m + d*m }));
+      return ritmoAviso();
+    }, T0);
+    expect(ritmo).toBe(8);   // la pausa de 90 min (almuerzo) no infla las horas
+  });
+
+  test("las horas siguen el reloj con la ventana abierta y se recalculan al tocar WhatsApp", async ({ page }) => {
+    const errs = vigilarErrores(page);
+    await page.clock.install({ time: T0 });
+    await entrar(page);
+    await cargar(page, PARADAS);
+    await page.click("#btnAviso");
+    const fila = page.locator("#avList .found").first();
+    await expect(page.locator("#avInfo")).toContainText("Calculado a las 3:48 p. m.");
+    const antes = await page.evaluate(() => etaProximos(3).map(x => x.desde));
+    const txt0 = await fila.locator(".hint").textContent();
+    // Pasan 20 minutos sin cerrar la ventana
+    await page.clock.fastForward("20:00");
+    await expect(page.locator("#avInfo")).toContainText("Calculado a las 4:08 p. m.");
+    const despues = await page.evaluate(() => etaProximos(3).map(x => x.desde));
+    expect(despues.map((d, i) => (d - antes[i]) / 60000)).toEqual([20, 20, 20]);
+    await expect(fila.locator(".hint")).not.toHaveText(txt0);
+    // Pasan 7 min más (puede que no se haya redibujado): el enlace se arma con la hora del toque
+    await page.clock.fastForward("07:00");
+    const href = await page.evaluate(() => { const a = document.querySelector("#avList .found a"); a.removeAttribute("target"); a.addEventListener("click", e => e.preventDefault()); a.click(); return a.href; });
+    const msg = decodeURIComponent(href.split("?text=")[1]);
+    const x = await page.evaluate(() => { const y = etaProximos(1)[0]; return [horaCorta(y.desde), horaCorta(y.hasta)]; });
+    expect(msg).toContain(`entre las ${x[0]} y las ${x[1]} ¿Hay alguien para recibir?`);
+    expect(errs).toEqual([]);
+  });
+});
