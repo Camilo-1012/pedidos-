@@ -385,6 +385,43 @@ function juntarMismaDireccion(lista){
   const porCuadra = juntarPor(lista, s=>tramo(s) + (cuadraKey(s) || stopKey(s)));
   return juntarPor(porCuadra, s=>tramo(s) + stopKey(s));
 }
+/* v2.68 (opción B): en el automático, las paradas SEGUIDAS sobre la misma vía (p. ej. 5 en la Carrera 124 Bis) quedan
+   en orden de letras y placa (ejesOrden: 131 > 130F > 130E > 130D-80 > 130D-10 > 130A), en el sentido de avance.
+   La cuadrícula (x/y) pone 130D-80 «después» de 130F-04 porque la placa pisa las letras, y el optimizador hacía ir y
+   volver. No cambia el orden entre tramos ni toca otras vías. Solo en un orden completo (no con «estable»: la ruta ya
+   ordenada no se reordena sola). Protección: si el tramo reacomodado cuesta más de LETRAS_MARGEN sobre el original, se
+   deja como estaba. Costo: con la matriz real (si está puesta) o con la cuadrícula corregida por ejesOrden. */
+const LETRAS_MARGEN = 0.03;
+function viaDeParada(s){
+  const pa = parseAddress(s.label || s.addr || ""); if(!pa) return null;
+  const {axis, p, sur, este} = pa.parts, e = ejesOrden(s.label || s.addr);
+  // Con «Terminar una zona antes de pasar a otra» la zona también separa tramos (no se mezclan zonas).
+  return {k: (s.status === "fail" ? "F|" : "P|") + (state.byZone ? (s.zone || "—") + "|" : "") + axis + "|" + p.n + p.l1 + (p.bis ? "BIS" : "") + p.l2 + (sur ? "S" : "") + (este ? "E" : ""),
+          pos: axis === "calle" ? e.x : e.y};
+}
+function letrasEnOrden(origin, lista, back){
+  if(lista.length < 2 || typeof ejesOrden !== "function") return lista;
+  const vias = lista.map(viaDeParada);
+  const pt = s => { const e = s && (s.label || s.addr) ? ejesOrden(s.label || s.addr) : null; return e || s; };
+  const d = (a, b) => (MATRIX && IDX.has(a) && IDX.has(b)) ? MATRIX[IDX.get(a)][IDX.get(b)]
+    : (a && b ? (()=>{ const p = pt(a), q = pt(b); return p.x == null || q.x == null ? 0 : Math.abs(p.x-q.x) + Math.abs(p.y-q.y); })() : 0);
+  const costo = (ant, tramo, sig) => { let c = 0, prev = ant; for(const s of tramo){ if(prev) c += d(prev, s); prev = s; } if(sig) c += d(prev, sig); return c; };
+  const out = lista.slice();
+  for(let i = 0; i < out.length;){
+    let j = i + 1;
+    while(vias[i] && j < out.length && vias[j] && vias[j].k === vias[i].k) j++;
+    if(j - i >= 2){
+      const tramo = out.slice(i, j), pos = new Map(tramo.map((s, t)=>[s, vias[i + t].pos]));
+      const asc = tramo.slice().sort((a, b)=>pos.get(a) - pos.get(b)), desc = asc.slice().reverse();
+      const ant = i > 0 ? out[i-1] : origin, sig = j < out.length ? out[j] : (back ? origin : null);
+      const c0 = costo(ant, tramo, sig), ca = costo(ant, asc, sig), cd = costo(ant, desc, sig);
+      const mejor = ca <= cd ? asc : desc, cm = Math.min(ca, cd);
+      if(mejor.some((s, t)=>s !== tramo[t]) && cm <= c0 * (1 + LETRAS_MARGEN) + 1e-9) out.splice(i, j - i, ...mejor);
+    }
+    i = j;
+  }
+  return out;
+}
 // Aplica un orden calculado sobre el estado actual (por si el repartidor marcó entregas mientras se calculaba).
 function applyOrder(orderIds){
   const byId = new Map(state.stops.map(s=>[s.id,s]));
@@ -488,7 +525,7 @@ function quickOrder(){
     return;
   }
   let quick = orderStops(origin, geo, back);
-  if(optEstable) quick = estabilizar(origin, quick, back); else state.mejoraRuta = null;
+  if(optEstable) quick = estabilizar(origin, quick, back); else { state.mejoraRuta = null; quick = letrasEnOrden(origin, quick, back); }
   quick = juntarMismaDireccion(quick);
   applyOrder(quick.map(s=>s.id));
   state.suggestedIds = quick.map(s=>s.id);

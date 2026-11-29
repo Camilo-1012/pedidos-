@@ -431,7 +431,7 @@ async function realOrder(silent){
     MATRIX = SYM;  ordered = orderStops(o, geo, back);
     const blocks = lastBlocks;
     MATRIX = COST; ordered = refinarPorTramos(o, ordered, back, blocks);   // ajuste final con sentidos reales (ida ≠ vuelta), sin mezclar tramos
-    if(optEstable) ordered = estabilizar(o, ordered, back); else state.mejoraRuta = null;
+    if(optEstable) ordered = estabilizar(o, ordered, back); else { state.mejoraRuta = null; ordered = letrasEnOrden(o, ordered, back); }   // v2.68: letras en orden dentro de cada tramo (con tiempos reales)
   } finally { MATRIX = null; }
   ordered = juntarMismaDireccion(ordered);
   // Totales reales.
