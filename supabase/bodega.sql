@@ -37,7 +37,7 @@ create table if not exists public.bodega_eventos (
 alter table public.bodega_eventos drop constraint if exists bodega_eventos_tipo_check;
 alter table public.bodega_eventos drop constraint if exists bodega_eventos_tipo_ok;
 alter table public.bodega_eventos add constraint bodega_eventos_tipo_ok check (tipo in
-  ('REP','REP_ZONAS','ZONA','LOTE','LOTE_CERRADO','ESPERADO','RECIBIDO','NOVEDAD','UBICACION','ASIGNADO','DEVUELTO','ENTREGADO','NO_ENTREGADO','FALTANTE','ANULAR','PAGO','TARIFA'));
+  ('REP','REP_ZONAS','ZONA','LOTE','LOTE_CERRADO','ESPERADO','RECIBIDO','NOVEDAD','UBICACION','ASIGNADO','DEVUELTO','ENTREGADO','NO_ENTREGADO','FALTANTE','ANULAR','PAGO','TARIFA','RETORNO'));
 alter table public.bodega_eventos drop constraint if exists bodega_eventos_guia_ok;
 alter table public.bodega_eventos add constraint bodega_eventos_guia_ok check ((tipo in ('REP','REP_ZONAS','ZONA','LOTE','LOTE_CERRADO','PAGO','TARIFA')) = (guia is null));
 create index if not exists bodega_eventos_srv on public.bodega_eventos (srv_at);

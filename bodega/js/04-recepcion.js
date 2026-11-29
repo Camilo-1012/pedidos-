@@ -2,7 +2,7 @@
 "use strict";
 /* ---- Piezas de interfaz que usan varias pantallas ---- */
 function chipEstado(p){
-  const cls = {ESPERADO:"warn", BODEGA:"", RUTA:"zone", ENTREGADO:"ok", FALTANTE:"bad"}[p.estado] || "";
+  const cls = {ESPERADO:"warn", BODEGA:"", RUTA:"zone", ENTREGADO:"ok", FALTANTE:"bad", RETORNADO:"prov"}[p.estado] || "";
   return `<span class="chip ${cls}">${esc(ESTADOS[p.estado] || "—")}${p.estado === "RUTA" ? " · " + esc(repNombre(p.rid)) : ""}</span>`;
 }
 function liPaq(p, extra){

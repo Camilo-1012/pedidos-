@@ -97,6 +97,8 @@ li.lec.mal span{color:var(--bad)}
 
 /* v2.33: separación entre los bloques de cada sección (antes quedaban pegados) */
 #recInfo,#desInfo,#devInfo{display:flex;flex-direction:column;gap:12px}
+/* v2.63: devolver al proveedor */
+.devProv{margin:-4px 0 4px}
 /* v2.62: resultado + motivo en la liquidación */
 .lqSel{display:flex;flex-direction:column;gap:6px;min-width:150px}
 .lqSel .lqMot{font-size:14px}

@@ -4,8 +4,8 @@
    otro celular se acomodan en su lugar cuando llegan, y no hay sobrescrituras que pierdan información.
    Se guarda en IndexedDB (aguanta decenas de miles de eventos; localStorage no). */
 "use strict";
-const TIPOS = ["REP","REP_ZONAS","ZONA","LOTE","LOTE_CERRADO","ESPERADO","RECIBIDO","NOVEDAD","UBICACION","ASIGNADO","DEVUELTO","ENTREGADO","NO_ENTREGADO","FALTANTE","ANULAR","PAGO","TARIFA"];
-const ESTADOS = {ESPERADO:"Esperado (sin recibir)", BODEGA:"En bodega", RUTA:"En ruta", ENTREGADO:"Entregado", FALTANTE:"Faltante"};
+const TIPOS = ["REP","REP_ZONAS","ZONA","LOTE","LOTE_CERRADO","ESPERADO","RECIBIDO","NOVEDAD","UBICACION","ASIGNADO","DEVUELTO","ENTREGADO","NO_ENTREGADO","FALTANTE","ANULAR","PAGO","TARIFA","RETORNO"];
+const ESTADOS = {ESPERADO:"Esperado (sin recibir)", BODEGA:"En bodega", RUTA:"En ruta", ENTREGADO:"Entregado", FALTANTE:"Faltante", RETORNADO:"Devuelto al proveedor"};
 const RETENER_DIAS = 30;   // en el celular: paquetes cerrados (entregados/faltantes) hace más de 30 días se quitan
 
 const EV = new Map();        // id → evento
@@ -52,7 +52,7 @@ function calcPaq(guia){
   const evs = (POR_GUIA.get(guia) || []).slice().sort(ordenEv);
   const anulados = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
   const p = {guia, emp:"", estado:"", espLote:"", recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
-    devs:0, motivo:"", nov:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, devAt:"", evs:[]};
+    devs:0, motivo:"", nov:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, devAt:"", retAt:"", retProv:"", retActa:"", evs:[]};
   for(const e of evs){
     if(e.tipo === "ANULAR" || anulados.has(e.id)) continue;
     p.evs.push(e); p.ult = e.at;
@@ -77,6 +77,8 @@ function calcPaq(guia){
       case "ENTREGADO": p.conflicto = ""; p.noEstaba = ""; p.estado = "ENTREGADO"; p.cerrado = e.at; p.ultRid = d.rid || p.rid; p.porRep = !!d.por_rep; break;
       // «No estaba» reportado desde la Ruta: sigue en ruta con él y debe volver a la bodega (o reintentar).
       case "NO_ENTREGADO": if(p.estado === "RUTA"){ p.noEstaba = e.at; p.intentos++; p.motivo = d.motivo || "No estaba"; } break;
+      // v2.63: la bodega le entrega el devuelto a su proveedor (acta de devolución): sale de la bodega.
+      case "RETORNO": p.estado = "RETORNADO"; p.esDev = false; p.rid = ""; p.retAt = e.at; p.retProv = d.prov || ""; p.retActa = d.acta || ""; break;
       case "FALTANTE": p.conflicto = ""; p.estado = "FALTANTE"; p.cerrado = e.at; p.ultRid = d.rid || p.rid; p.rid = ""; break;
       case "NOVEDAD": p.nov.push({at: e.at, nota: d.nota, por: e.por}); break;
       // Ubicación para la zona: solo número de calle y de carrera (sin placa, Ley 1581) o una zona elegida a mano.

@@ -5,7 +5,7 @@
 -- =====================================================================================
 alter table public.bodega_eventos drop constraint if exists bodega_eventos_tipo_ok;
 alter table public.bodega_eventos add constraint bodega_eventos_tipo_ok check (tipo in
-  ('REP','REP_ZONAS','ZONA','LOTE','LOTE_CERRADO','ESPERADO','RECIBIDO','NOVEDAD','UBICACION','ASIGNADO','DEVUELTO','ENTREGADO','NO_ENTREGADO','FALTANTE','ANULAR','PAGO','TARIFA'));
+  ('REP','REP_ZONAS','ZONA','LOTE','LOTE_CERRADO','ESPERADO','RECIBIDO','NOVEDAD','UBICACION','ASIGNADO','DEVUELTO','ENTREGADO','NO_ENTREGADO','FALTANTE','ANULAR','PAGO','TARIFA','RETORNO'));
 alter table public.bodega_eventos drop constraint if exists bodega_eventos_guia_ok;
 alter table public.bodega_eventos add constraint bodega_eventos_guia_ok check ((tipo in ('REP','REP_ZONAS','ZONA','LOTE','LOTE_CERRADO','PAGO','TARIFA')) = (guia is null));
 -- Cualquier despachador registra pagos; la tarifa (como repartidores y zonas) solo el administrador.

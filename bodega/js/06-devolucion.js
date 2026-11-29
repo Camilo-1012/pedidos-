@@ -3,6 +3,7 @@
    Cuadre: asignados = entregados + devueltos + faltantes + siguen en ruta. */
 "use strict";
 function pintarDevolver(){
+  pintarDevProv();
   const r = repActual();
   botonesReps($("devReps"), r && r.rid, elegirRep);
   $("devInfo").hidden = !r; if(!r) return;
@@ -109,4 +110,117 @@ async function confirmarLiquidacion(r){
   });
   $("dlgLista").close(); pintarTodo();
   toast(`Liquidación de ${r.nombre}: ${ent} entregados` + (dev ? `, ${dev} devoluciones` : "") + (fal ? `, ${fal} faltantes` : "") + ".");
+}
+
+/* ===== v2.63: devolver al proveedor =====
+   Los devueltos en bodega se le entregan a su proveedor (Daniel, Javier…): se escanean uno por uno (solo devueltos) y
+   pasan a «Devuelto al proveedor» (evento RETORNO {prov, acta, motivo}); el contador de devueltos baja. Al terminar
+   sale el acta (número AD-…, lista, totales por empresa, firmas) para WhatsApp, PDF y Excel. Nada se borra. */
+let RET = null;
+const devueltosDeProv = prov => paquetes(p => esDevuelto(p) && provDe(p) === prov);
+function numActa(prov){
+  const a = new Date(), ini = String(prov || "P").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
+  return `AD-${String(a.getFullYear()).slice(2)}${pad2(a.getMonth()+1)}${pad2(a.getDate())}-${pad2(a.getHours())}${pad2(a.getMinutes())}-${ini}`;
+}
+$("devProvBtn").onclick = async () => {
+  const devs = paquetes(esDevuelto);
+  if(!devs.length){ toast("No hay devueltos en bodega para entregar al proveedor."); return; }
+  const cp = conteoProv(devs);
+  const v = await pedir({title: "Devolver al proveedor", msg: "Elige a quién le entregas los devueltos. Después escanea cada paquete que le entregas: solo se aceptan paquetes que están en «devueltos en bodega».",
+    fields: [{id: "prov", label: "Proveedor", type: "select", options: [...cp.map(([pv, n]) => [pv, `${pv || "Sin proveedor"} · ${n} devuelto(s)`]), ...proveedores().filter(pv => !cp.some(([x]) => x === pv)).map(pv => [pv, pv + " · 0 devueltos"])]},
+      {id: "provN", label: "Si no tiene proveedor, nombre de quien recibe", type: "text", max: 30}],
+    yes: "Escanear", check: v => !v.prov && !v.provN.trim() ? "Escribe el nombre de quien recibe." : ""});
+  if(!v) return;
+  const prov = (v.prov || v.provN.trim()).slice(0, 30);
+  RET = {prov, acta: numActa(prov), sinProv: !v.prov};
+  abrirEscaner({titulo: "Devolver a " + prov, alLeer: retornarGuia,
+    objetivo: () => RET ? `Para: ${RET.prov} · acta ${RET.acta} · le quedan ${devueltosDeProv(RET.sinProv ? "" : RET.prov).length} devuelto(s) en bodega` : "",
+    contador: () => "entregados al proveedor",
+    alCerrar: () => { const a = RET && RET.acta; RET = null; pintarTodo(); if(a && datosActa(a).ps.length) verActa(a); }});
+};
+async function retornarGuia(g){
+  if(!RET) return {tipo: "mal", txt: "Elige primero el proveedor."};
+  const p = paq(g);
+  if(!p) return {tipo: "mal", txt: "No hay registro de esa guía en la bodega."};
+  if(p.estado === "RETORNADO") return {tipo: "rep", txt: `Ya se entregó a ${p.retProv || "su proveedor"} el ${fechaHora(p.retAt)}${p.retActa ? " (acta " + p.retActa + ")" : ""}`};
+  if(!esDevuelto(p)) return {tipo: "mal", txt: `No está en devueltos (${(ESTADOS[p.estado] || p.estado || "sin estado").toLowerCase()}${p.estado === "RUTA" ? " con " + repNombre(p.rid) : ""}): no se entrega.`};
+  const pv = provDe(p);
+  if(pv && pv !== RET.prov && !await preguntarEnEscaner(`${g} es de ${pv}, no de ${RET.prov}. ¿Entregársela igual a ${RET.prov}?`, "Entregar a " + RET.prov))
+    return {tipo: "mal", txt: "Omitida: es de " + pv};
+  const e = registrar("RETORNO", g, {prov: RET.prov, acta: RET.acta, motivo: p.motivo || "", rid: p.ultRid || ""});
+  return {tipo: "ok", txt: `Entregada a ${RET.prov}` + (p.emp ? " · " + p.emp : "") + (p.motivo ? " · " + p.motivo : ""), evs: [e.id]};
+}
+// Acta: sale de los eventos RETORNO vigentes (sin los deshechos) con ese número, así se puede volver a abrir.
+function datosActa(acta){
+  const filas = [];
+  for(const p of PAQ.values()){ const e = p.evs.find(x => x.tipo === "RETORNO" && (x.d || {}).acta === acta); if(e) filas.push({p, e}); }
+  filas.sort((a, b) => String(a.e.at).localeCompare(String(b.e.at)));
+  const ps = filas.map(f => f.p), e0 = filas[0] && filas[0].e;
+  return {acta, filas, ps, prov: e0 ? e0.d.prov : "", fecha: e0 ? fechaHora(e0.at) : "", por: e0 ? e0.por : USER.name, emp: conteoEmp(ps)};
+}
+function htmlActa(d){
+  const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
+  const filas = d.filas.map(({p, e}, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(e.d.motivo || "")}</td><td>${esc(e.d.rid ? repNombre(e.d.rid) : "")}</td><td>${esc(fechaHora(p.devAt))}</td><td class="c"><span class="plChk"></span></td></tr>`).join("");
+  return `<div class="pl" id="planilla">
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Acta de devolución al proveedor</h1></div>
+      <div class="plNum"><span>N.º</span><b>${esc(d.acta)}</b><span>${esc(d.fecha)}</span></div></header>
+    <section class="plInfo">
+      <div><span>Proveedor</span><b>${esc(d.prov)}</b></div>
+      <div><span>Entregó (bodega)</span><b>${esc(d.por)}</b></div>
+      <div><span>Fecha y hora</span><b>${esc(d.fecha)}</b></div>
+      <div><span>Paquetes</span><b>${d.ps.length}</b></div>
+    </section>
+    <section class="plRes">${caja(d.ps.length, "paquetes devueltos", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}</section>
+    <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Motivo</th><th>Devolvió</th><th>Volvió</th><th class="c">✓</th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="7" class="plVacio">Sin paquetes en esta acta.</td></tr>`}</tbody></table>
+    <section class="plFirmas">
+      <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
+      <div><span>Recibí conforme (proveedor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.prov)} · C.C. ______________</small><small>Firma</small></div>
+    </section>
+    <p class="plPie">Recibo los paquetes relacionados, devueltos por no poderse entregar. Documento de control interno · Ruta de Entregas · ${esc(d.fecha)}</p>
+  </div>`;
+}
+const textoActa = d => `Acta de devolución al proveedor ${d.acta}\nProveedor: ${d.prov} · ${d.fecha}\nPaquetes: ${d.ps.length}` +
+  (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + "\n" +
+  d.filas.map(({p, e}, i) => `${i + 1}. ${p.guia}${p.emp ? " · " + p.emp : ""}${e.d.motivo ? " · " + e.d.motivo : ""}`).join("\n");
+function excelActa(d){
+  descargarXlsx([{nombre: "Acta " + d.acta, anchos: [6, 22, 12, 26, 18, 16], filas: [
+    [{v: "Acta de devolución al proveedor " + d.acta, b: true}], ["Proveedor", d.prov], ["Entregó (bodega)", d.por], ["Fecha", d.fecha], [],
+    ["#", "Guía", "Empresa", "Motivo de la devolución", "Lo devolvió", "Volvió a bodega"],
+    ...d.filas.map(({p, e}, i) => [i + 1, p.guia, p.emp || "", e.d.motivo || "", e.d.rid ? repNombre(e.d.rid) : "", fechaHora(p.devAt)]),
+    [], [{v: "Total", b: true}, {v: d.ps.length, b: true}], ...d.emp.map(([e, n]) => [e || "Sin empresa", n])]}],
+    `acta-devolucion-${nombreArchivo(d.prov, "proveedor")}-${nombreArchivo(d.acta, "acta")}.xlsx`);
+}
+async function compartirActa(d){
+  const texto = textoActa(d);
+  try{
+    if(navigator.share){ await navigator.share({title: "Acta de devolución " + d.acta, text: texto}); return; }
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+  }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
+}
+function verActa(acta){
+  const d = datosActa(acta);
+  mostrarListado("Acta · " + d.prov, htmlActa(d),
+    [["Compartir (WhatsApp)", () => compartirActa(d), "primary"],
+     ["Imprimir / PDF", () => window.print()],
+     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(textoActa(d)); toast("Acta copiada."); }catch(e){ toast("No se pudo copiar."); } }],
+     ["Excel", () => excelActa(d)]]);
+  $("dlgLista").classList.add("conPlanilla");
+  $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
+}
+// Actas de los últimos 60 días (de los eventos que hay en este celular), la más reciente primero.
+$("devActas").onclick = () => {
+  const m = new Map(), desde = new Date(Date.now() - 60 * 864e5).toISOString();
+  for(const p of PAQ.values()) for(const e of p.evs) if(e.tipo === "RETORNO" && e.at >= desde){
+    const a = (e.d || {}).acta || "sin número"; const o = m.get(a) || {acta: a, prov: e.d.prov || "", at: e.at, n: 0}; o.n++; if(e.at < o.at) o.at = e.at; m.set(a, o);
+  }
+  const l = [...m.values()].sort((a, b) => b.at.localeCompare(a.at));
+  mostrarListado("Actas de devolución", l.length
+    ? `<ul class="lista">${l.map(o => `<li class="paq" data-acta="${esc(o.acta)}"><div><b>${esc(o.acta)}</b> <span class="chip prov">${esc(o.prov)}</span></div><div class="hint">${o.n} paquete(s) · ${esc(fechaHora(o.at))}</div></li>`).join("")}</ul>`
+    : `<p class="hint">Todavía no hay actas de devolución.</p>`);
+  $("ltBody").querySelectorAll("li[data-acta]").forEach(li => li.onclick = () => verActa(li.dataset.acta));
+};
+function pintarDevProv(){
+  const n = paquetes(esDevuelto).length;
+  $("devProvN").textContent = n; $("devProvN").hidden = !n;
 }

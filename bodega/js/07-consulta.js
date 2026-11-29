@@ -2,7 +2,7 @@
    con novedad; resumen del día por repartidor. */
 "use strict";
 const TXT_EV = {ESPERADO:"En listado esperado", RECIBIDO:"Recibida en bodega", NOVEDAD:"Novedad", UBICACION:"Ubicación", ASIGNADO:"Despachada", DEVUELTO:"Devuelta",
-  ENTREGADO:"Entregada", NO_ENTREGADO:"No entregado (reporte del repartidor)", FALTANTE:"Marcada faltante", ANULAR:"Lectura deshecha"};
+  ENTREGADO:"Entregada", NO_ENTREGADO:"No entregado (reporte del repartidor)", FALTANTE:"Marcada faltante", ANULAR:"Lectura deshecha", RETORNO:"Devuelta al proveedor"};
 function detalleEv(e){
   const d = e.d || {};
   switch(e.tipo){
@@ -13,6 +13,7 @@ function detalleEv(e){
     case "ENTREGADO": return d.por_rep ? "reportó " + repNombre(d.rid) + " desde su app" : "al liquidar a " + repNombre(d.rid);
     case "NO_ENTREGADO": return repNombre(d.rid) + (d.motivo ? " · " + d.motivo : "");
     case "FALTANTE": return repNombre(d.rid);
+    case "RETORNO": return "a " + (d.prov || "proveedor") + (d.acta ? " · acta " + d.acta : "");
     case "NOVEDAD": return d.nota || "";
     case "UBICACION": return d.zid ? "zona elegida: " + ((ZONAS.get(d.zid) || {}).nombre || "zona borrada") : `Calle ${txtVia(d.cl) || "?"} · Carrera ${txtViaKr(d.kr) || "?"}`;
     default: return "";
