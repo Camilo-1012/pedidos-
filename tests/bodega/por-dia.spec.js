@@ -113,7 +113,7 @@ test("v2.66: reimprimir la planilla de un día anterior, con la salida y la zona
   expect(errs).toEqual([]);
 });
 
-test("v2.67: la imagen para WhatsApp sale en páginas de 1080×1920 con «Página n de N» (48 paquetes → 3 páginas)", async ({ page }) => {
+test("v2.67: la imagen para WhatsApp es UNA sola hoja horizontal con la lista en columnas (48 paquetes → 3 columnas)", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await A.entrar(page);
   await A.agregarRep(page, "John");
@@ -127,9 +127,13 @@ test("v2.67: la imagen para WhatsApp sale en páginas de 1080×1920 con «Págin
   for(let i = 0; i < 48; i++) await A.leer(page, "WA" + String(10000000 + i));
   await page.click("#scClose");
   const tam = async () => page.evaluate(async () => Promise.all((await imagenesPlanilla(datosPlanilla(REPS.get(prefs.rep), 1))).map(async b => { const im = await createImageBitmap(b); return [im.width, im.height]; })));
-  expect(await tam()).toEqual([[1080, 1920], [1080, 1920], [1080, 1920]]);
-  // Pocos paquetes: una sola página, más corta.
-  const corto = await page.evaluate(async () => { const d = datosPlanilla(REPS.get(prefs.rep), 1); d.ps = d.ps.slice(0, 3); const b = await imagenesPlanilla(d); const im = await createImageBitmap(b[0]); return [b.length, im.width, im.height < 1920]; });
-  expect(corto).toEqual([1, 1080, true]);
+  // Una sola imagen horizontal: 48 filas en 3 columnas de 16.
+  const [[w, h], ...resto] = await tam();
+  expect(resto).toEqual([]);
+  expect(w).toBeGreaterThan(h);
+  expect(w).toBe(40 + 560 + 28 + 3 * 760 + 2 * 28 + 40);
+  // Pocos paquetes: una columna, igual horizontal.
+  const corto = await page.evaluate(async () => { const d = datosPlanilla(REPS.get(prefs.rep), 1); d.ps = d.ps.slice(0, 3); const b = await imagenesPlanilla(d); const im = await createImageBitmap(b[0]); return [b.length, im.width > im.height]; });
+  expect(corto).toEqual([1, true]);
   expect(errs).toEqual([]);
 });
