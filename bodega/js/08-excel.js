@@ -53,7 +53,7 @@ function excelDia(dia){
   descargarXlsx([resumen, paqHoy, porZona, hojaBod, movs], `bodega-${dia}.xlsx`);
 }
 function excelPlanilla(rid){
-  const x = delRepartidor(rid), n = repNombre(rid);
+  const x0 = delRepartidor(rid), n = repNombre(rid), x = {...x0, enRuta: x0.enRutaHoy};   // v2.60: salida de hoy
   descargarXlsx([{nombre:"Planilla " + n, anchos:[6,22,18,9,9,12,30,13], filas:[["#","Guía","Zona","Calle","Carrera","Empresa","Novedad","Asignado"],
     ...ordenPlanilla(x.enRuta).map((p, i) => [i + 1, p.guia, nomZona(p), txtVia(p.cl), txtViaKr(p.kr), p.emp, p.nov.map(v => v.nota).join("; "), fechaHora(p.asignado)]),
     [], [{v:"Total", b:true}, {v:x.enRuta.length, b:true}],

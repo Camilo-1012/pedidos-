@@ -241,6 +241,9 @@ function delRepartidor(rid, dia){
   }
   const porHora = k => (a, b) => (b[k] || "").localeCompare(a[k] || "");
   r.enRuta.sort(porHora("asignado")); r.asignadosDia.sort(porHora("asignado"));
+  // v2.60: cada día empieza en cero. «De hoy» = despachado hoy y sigue en ruta; lo de días anteriores queda aparte (control).
+  r.enRutaHoy = r.enRuta.filter(p => diaDe(p.asignado) === hoy());
+  r.enRutaAntes = r.enRuta.filter(p => diaDe(p.asignado) !== hoy());
   return r;
 }
 function resumenDia(dia){

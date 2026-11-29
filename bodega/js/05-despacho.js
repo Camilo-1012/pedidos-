@@ -4,8 +4,11 @@
 function botonesReps(box, sel, alElegir){
   const reps = repsActivos();
   if(!reps.length){ box.innerHTML = `<p class="hint">No hay repartidores. Agrégalos en el menú ☰ → Repartidores.</p>`; return; }
-  const enRuta = new Map(); for(const p of PAQ.values()) if(p.estado === "RUTA"){ if(!enRuta.has(p.rid)) enRuta.set(p.rid, []); enRuta.get(p.rid).push(p); }
-  const lleva = rid => { const l = enRuta.get(rid) || []; return l.length + " en ruta" + (l.length ? " (" + txtEmp(l) + ")" : ""); };
+  const enRuta = new Map(), antes = new Map(), d = hoy();
+  for(const p of PAQ.values()) if(p.estado === "RUTA"){ const m = diaDe(p.asignado) === d ? enRuta : antes; if(!m.has(p.rid)) m.set(p.rid, []); m.get(p.rid).push(p); }
+  // v2.60: lo de hoy y, aparte, lo que sigue en ruta de días anteriores.
+  const lleva = rid => { const l = enRuta.get(rid) || [], a = (antes.get(rid) || []).length;
+    return "Hoy " + l.length + (l.length ? " (" + txtEmp(l) + ")" : "") + (a ? " · días anteriores " + a : ""); };
   box.innerHTML = reps.map(r => `<button type="button" data-rid="${esc(r.rid)}" aria-pressed="${r.rid === sel}">${esc(r.nombre)}<small>${esc(lleva(r.rid))}${VINC.has(r.rid) ? " · 📱" : ""}</small>${zonasDeRep(r.rid).length ? `<small class="zs">${esc(zonasDeRep(r.rid).map(z => z.nombre).join(", "))}</small>` : ""}</button>`).join("");
   box.querySelectorAll("button").forEach(b => b.onclick = () => alElegir(b.dataset.rid));
 }
@@ -21,14 +24,17 @@ function pintarDespachar(){
   pintarZonasDespacho(r.rid);
   const sinZona = faltaZona(r);
   ["desScan", "desEscribir"].forEach(id => { $(id).classList.toggle("bloq", sinZona); $(id).setAttribute("aria-disabled", String(sinZona)); });
-  kpis($("desKpis"), [[x.asignadosDia.length, "asignados hoy"], [x.enRuta.length, "en ruta (por liquidar)", "zone"], [x.devueltosDia.length, "devueltos hoy"], [x.entregadosDia.length, "entregados hoy", "ok"]]);
-  // Lo que lleva, por empresa (Xcargo / iMile), para cuadrar con cada operador.
-  const ce = conteoEmp(x.enRuta);
+  kpis($("desKpis"), [[x.asignadosDia.length, "asignados hoy"], [x.enRutaHoy.length, "en ruta de hoy", "zone"], [x.enRutaAntes.length, "en ruta de días anteriores", x.enRutaAntes.length ? "warn" : ""], [x.devueltosDia.length, "devueltos hoy"], [x.entregadosDia.length, "entregados hoy", "ok"]]);
+  // Lo que lleva hoy, por empresa (Xcargo / iMile), para cuadrar con cada operador.
+  const ce = conteoEmp(x.enRutaHoy);
   $("desEmp").hidden = !ce.length;
   // v2.44: también por proveedor (Daniel, Javier…), para saber de quién es la mercancía que lleva.
-  const cp = conteoProv(x.enRuta).filter(([pv]) => pv);
+  const cp = conteoProv(x.enRutaHoy).filter(([pv]) => pv);
   if(ce.length) kpis($("desEmp"), [...ce.map(([e, n]) => [n, "lleva de " + (e || "sin empresa")]), ...cp.map(([pv, n]) => [n, "de " + pv, "prov"])]);
-  pintarLista($("desLista"), x.enRuta.map(p => liPaq(p, "Asignado " + fechaHora(p.asignado) + (diaDe(p.asignado) !== hoy() ? " · de otro día" : "") + " · toca para corregir")), 40, "Todavía no lleva paquetes.");
+  const sep = (t, n) => `<li class="vacio sepDia"><b>${esc(t)}</b> · ${n}</li>`;
+  const filaL = p => liPaq(p, "Asignado " + fechaHora(p.asignado) + " · toca para corregir");
+  pintarLista($("desLista"), [...(x.enRutaAntes.length ? [sep("Hoy", x.enRutaHoy.length)] : []), ...x.enRutaHoy.map(filaL),
+    ...(x.enRutaAntes.length ? [sep("De días anteriores (por liquidar)", x.enRutaAntes.length), ...x.enRutaAntes.map(filaL)] : [])], 40, "Todavía no lleva paquetes.");
 }
 
 async function asignarGuia(g){
@@ -135,6 +141,7 @@ $("desEscribir").onclick = () => exigirZona() && escribirGuia(cfgDespacho());
 const nomZona = p => (zonaDe(p) || {nombre: ZONAS.size ? "Sin zona" : ""}).nombre;
 function ordenPlanilla(lista){ return lista.slice().sort((a, b) => nomZona(a).localeCompare(nomZona(b), "es", {numeric:true}) || (a.cl ?? 999) - (b.cl ?? 999) || (a.kr ?? 999) - (b.kr ?? 999) || a.guia.localeCompare(b.guia)); }
 function textoPlanilla(r, x){
+  x = {...x, enRuta: x.enRutaHoy || x.enRuta};   // v2.60: la planilla es la salida de hoy
   const porEmp = Object.fromEntries(conteoEmp(x.enRuta).map(([e, n]) => [e || "Sin empresa", n]));
   const zs = zonasDeRep(r.rid).map(z => z.nombre);
   const pz = ZONAS.size && x.enRuta.length ? "Por zona: " + resumenZonas(ordenPlanilla(x.enRuta)).map(o => `${o.z} ${o.n}`).join(" · ") + "\n" : "";
@@ -143,12 +150,12 @@ function textoPlanilla(r, x){
 }
 /* v2.46: planilla con presentación de empresa (impresión / PDF) y para compartir por WhatsApp como imagen. */
 function datosPlanilla(r){
-  const x = delRepartidor(r.rid), ps = ordenPlanilla(x.enRuta), ahora = new Date();
+  const x = delRepartidor(r.rid), ps = ordenPlanilla(x.enRutaHoy), ahora = new Date();   // v2.60: la salida de hoy
   const ini = r.nombre.split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
   return {r, ps, ahora, num: `PS-${String(ahora.getFullYear()).slice(2)}${pad2(ahora.getMonth()+1)}${pad2(ahora.getDate())}-${pad2(ahora.getHours())}${pad2(ahora.getMinutes())}-${ini}`,
     fecha: fechaHora(ahora.toISOString()), zonas: zonasDeRep(r.rid).map(z => z.nombre), emp: conteoEmp(ps), prov: conteoProv(ps).filter(([pv]) => pv),
     porZona: (() => { const m = new Map(); ps.forEach(p => { const z = nomZona(p) || "—"; m.set(z, (m.get(z) || 0) + 1); }); return m; })(),
-    resZonas: resumenZonas(ps)};
+    resZonas: resumenZonas(ps), antes: x.enRutaAntes.length};
 }
 /* v2.56: subtotal por zona (en el orden de la planilla) con el desglose por empresa, para ver cuánto va a cada zona. */
 function resumenZonas(ps){
@@ -186,6 +193,7 @@ function htmlPlanilla(d){
     </section>
     <section class="plRes">${caja(d.ps.length, "paquetes en total", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}${d.prov.map(([pv, n]) => caja(n, "de " + pv)).join("")}</section>
     ${htmlResZonas(d)}
+    ${d.antes ? `<p class="hint plAntes" style="padding:0 18px">Salida de hoy. No incluye ${d.antes} paquete(s) en ruta de días anteriores.</p>` : ""}
     <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Proveedor</th><th>Zona</th><th>Ubicación</th><th class="c">✓</th></tr></thead>
       <tbody>${filas || `<tr><td colspan="7" class="plVacio">Sin paquetes asignados en este momento.</td></tr>`}</tbody></table>
     <section class="plFirmas">

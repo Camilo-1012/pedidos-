@@ -31,6 +31,9 @@ function mostrarListado(titulo, html, acciones){
 
 /* ---- Lotes ---- */
 const lotesAbiertos = () => [...LOTES.values()].filter(l => !l.cerrado && !l.anulado).sort((a, b) => b.at.localeCompare(a.at));
+// v2.60: cargues de hoy y cargues abiertos de días anteriores (se separan para que cada día empiece en cero).
+const esDeHoy = l => diaDe(l.at) === hoy();
+const lotesViejosAbiertos = () => lotesAbiertos().filter(l => !esDeHoy(l));
 const loteActual = () => { const l = LOTES.get(prefs.lote); return l && !l.anulado ? l : null; };
 /* v2.47: los lotes cerrados de los últimos 30 días también se pueden elegir (grupo «Cerrados»), para reabrirlos,
    revisarlos o anular un cargue equivocado que ya se cerró. Los anulados no aparecen. */
@@ -47,27 +50,47 @@ function pintarSelectLotes(){
   if(!act && abiertos.length){ prefs.lote = abiertos[0].lid; savePrefs(); }
   const op = l => `<option value="${esc(l.lid)}">${esc(l.nombre)}${l.prov ? " · " + esc(l.prov) : ""}${l.cerrado ? " (cerrado " + esc(fechaHora(l.cerrado)) + ")" : ""}</option>`;
   const hayAct = !!LOTES.get(prefs.lote) && !LOTES.get(prefs.lote).anulado;
+  const deHoy = abiertos.filter(esDeHoy), viejos = abiertos.filter(l => !esDeHoy(l));
+  const opD = l => op(l).replace("</option>", " · " + esc(fechaHora(l.at)) + "</option>");
   sel.innerHTML = (hayAct ? "" : `<option value="">${abiertos.length ? "Elige un lote…" : "No hay lotes abiertos"}</option>`) +
-    (abiertos.length ? (cerrados.length ? `<optgroup label="Abiertos">${abiertos.map(op).join("")}</optgroup>` : abiertos.map(op).join("")) : "") +
+    (deHoy.length ? `<optgroup label="Abiertos de hoy">${deHoy.map(op).join("")}</optgroup>` : "") +
+    (viejos.length ? `<optgroup label="Abiertos de días anteriores">${viejos.map(opD).join("")}</optgroup>` : "") +
     (cerrados.length ? `<optgroup label="Cerrados (últimos ${DIAS_CERRADOS} días)">${cerrados.map(op).join("")}</optgroup>` : "");
   sel.value = hayAct ? prefs.lote : "";
 }
 /* v2.44: acumulado general de todas las cargas abiertas (cada proveedor tiene su lote), por empresa. */
 function pintarAcumulado(){
   const box = $("recAcum"); if(!box) return;
-  const abiertos = new Set(lotesAbiertos().map(l => l.lid));
+  // v2.60: el acumulado es del día (cargues creados hoy); los abiertos de días anteriores se avisan aparte.
+  const viejos = lotesViejosAbiertos();
+  const aviso = viejos.length ? `<div class="avisoDia"><span>${viejos.length} cargue(s) abierto(s) de días anteriores (${esc(viejos.map(l => l.nombre).join(", ").slice(0, 120))}).</span>
+    <button type="button" class="small" id="recCerrarViejos">Cerrar cargues de días anteriores</button></div>` : "";
+  const abiertos = new Set(lotesAbiertos().filter(esDeHoy).map(l => l.lid));
   const ps = paquetes(p => abiertos.has(p.espLote) || abiertos.has(p.recLote));
-  if(!ps.length || abiertos.size < 1){ box.innerHTML = ""; return; }
+  if(!ps.length || abiertos.size < 1){ box.innerHTML = aviso; enlazarViejos(); return; }
   const fila = (nombre, l) => {
     const c = est => l.filter(p => p.estado === est).length;
     return `<b>${esc(nombre)}</b><span>${l.length}</span><span>${c("BODEGA")}</span><span>${c("RUTA")}</span><span>${c("ENTREGADO")}</span><span>${c("ESPERADO")}</span>`;
   };
   // Por proveedor (Daniel, Javier…); debajo de cada uno, cuántos de cada empresa.
   const porProv = conteoProv(ps).map(([pv]) => [pv || "Sin proveedor", ps.filter(p => provDe(p) === pv)]);
-  box.innerHTML = `<h3 style="margin:0 0 6px">Acumulado general · ${abiertos.size} carga(s) abierta(s)</h3>
+  box.innerHTML = aviso + `<h3 style="margin:0 0 6px">Acumulado de hoy · ${abiertos.size} carga(s) abierta(s)</h3>
     <div class="acum"><span></span><span class="h">Total</span><span class="h">En bodega</span><span class="h">En ruta</span><span class="h">Entregados</span><span class="h">Por recibir</span>
     ${porProv.map(([pv, l]) => fila(pv, l)).join("")}${porProv.length > 1 ? fila("Total", ps) : ""}</div>
     <p class="hint" style="margin:4px 0 0">${esc(txtEmp(ps))}</p>`;
+  enlazarViejos();
+}
+// Cierra (no borra) los cargues abiertos de días anteriores; cada uno se puede reabrir desde «Cerrados».
+function enlazarViejos(){
+  const b = $("recCerrarViejos"); if(!b) return;
+  b.onclick = async () => {
+    const viejos = lotesViejosAbiertos(); if(!viejos.length) return;
+    const falt = viejos.reduce((n, l) => n + (statsLote(l.lid).faltan || 0), 0);
+    if(!await confirmar("Cerrar cargues de días anteriores", `Se cierran ${viejos.length} cargue(s): ${viejos.map(l => l.nombre).join(", ")}. No se borra nada: lo recibido sigue en bodega o en ruta${falt ? ` y ${falt} esperado(s) sin recibir quedan para reclamarlos` : ""}. Cada uno se puede reabrir.`, "Cerrar " + viejos.length)) return;
+    viejos.forEach(l => registrar("LOTE_CERRADO", null, {lid: l.lid}));
+    if(viejos.some(l => l.lid === prefs.lote)){ prefs.lote = null; savePrefs(); }
+    pintarTodo(); toast(viejos.length + " cargue(s) de días anteriores cerrado(s).");
+  };
 }
 function pintarRecibir(){
   pintarSelectLotes();

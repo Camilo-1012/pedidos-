@@ -133,7 +133,7 @@ test("Listado de 100 (Xcargo + iMile): despachar sin recibir antes descuenta de 
   for(const g of [...xc.slice(0, 3), ...im.slice(0, 2)]) expect((await A.leer(page, g)).txt).toBe("Recibida y para Jairo");
   await expect(page.locator("#scTarget")).toContainText("lleva 5 (3 Xcargo · 2 iMile)");
   await page.click("#scClose");
-  await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("5 en ruta (3 Xcargo · 2 iMile)");
+  await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("Hoy 5 (3 Xcargo · 2 iMile)");
   await expect(page.locator("#desEmp .kpi")).toHaveText(["3lleva de Xcargo", "2lleva de iMile", "5de Daniel"]);
   await page.click("#desPlanilla");
   await expect(page.locator("#planilla .plRes")).toContainText("3Xcargo2iMile");

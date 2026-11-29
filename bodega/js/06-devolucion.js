@@ -8,19 +8,22 @@ function pintarDevolver(){
   $("devInfo").hidden = !r; if(!r) return;
   const x = delRepartidor(r.rid);
   const noEstaba = x.enRuta.filter(p => p.noEstaba).length;
-  kpis($("devKpis"), [[x.enRuta.length, "por liquidar", "zone"], [noEstaba, "no entregados (no estaba / devolución): deben volver", noEstaba ? "warn" : ""], [x.devueltosDia.length, "devueltos hoy"], [x.entregadosDia.length, "entregados hoy" + (VINC.has(r.rid) ? " (en vivo)" : ""), "ok"]]);
+  kpis($("devKpis"), [[x.enRutaHoy.length + (x.enRutaAntes.length ? " + " + x.enRutaAntes.length : ""), x.enRutaAntes.length ? "por liquidar (hoy + días anteriores)" : "por liquidar", "zone"], [noEstaba, "no entregados (no estaba / devolución): deben volver", noEstaba ? "warn" : ""], [x.devueltosDia.length, "devueltos hoy"], [x.entregadosDia.length, "entregados hoy" + (VINC.has(r.rid) ? " (en vivo)" : ""), "ok"]]);
   $("devCerrar").disabled = !x.enRuta.length;
   $("devNota").textContent = VINC.has(r.rid)
     ? `${r.nombre} usa la app: sus «Entregado» y «No estaba» llegan solos. Escanea lo que devuelve; al cerrar, lo que no reportó sigue con él, salvo lo que marques.`
     : "Al cerrar, los paquetes que no devolvió quedan como entregados, salvo los que marques como faltantes.";
   // Primero los «No estaba» (son los que tienen que volver a la bodega).
-  const orden = x.enRuta.slice().sort((a, b) => (b.noEstaba ? 1 : 0) - (a.noEstaba ? 1 : 0));
-  pintarLista($("devLista"), orden.map(p => liPaq(p, "Salió " + fechaHora(p.asignado))), 40, "No tiene paquetes por liquidar.");
+  const noPrim = l => l.slice().sort((a, b) => (b.noEstaba ? 1 : 0) - (a.noEstaba ? 1 : 0));
+  const sep = (t, n) => `<li class="vacio sepDia"><b>${esc(t)}</b> · ${n}</li>`;
+  const filaD = p => liPaq(p, "Salió " + fechaHora(p.asignado));
+  pintarLista($("devLista"), [...(x.enRutaAntes.length ? [sep("Hoy", x.enRutaHoy.length)] : []), ...noPrim(x.enRutaHoy).map(filaD),
+    ...(x.enRutaAntes.length ? [sep("De días anteriores", x.enRutaAntes.length), ...noPrim(x.enRutaAntes).map(filaD)] : [])], 40, "No tiene paquetes por liquidar.");
   // v2.57: cuáles se devolvieron hoy (no solo cuántos): guía, hora, motivo y dónde está ahora; lo último primero.
   const devs = devueltosHoy(r.rid);
   $("devHoyN").textContent = devs.length;
   pintarLista($("devHoy"), devs.map(({p, e}) => liPaq(p, `Devuelto ${horaDe(e.at)} · ${esc((e.d || {}).motivo || "sin motivo")}` + (e.por ? ` · recibió ${esc(e.por)}` : "") + (p.estado !== "BODEGA" ? ` · ahora: ${esc(ESTADOS[p.estado] || p.estado)}` + (p.estado === "RUTA" ? " con " + esc(repNombre(p.rid)) : "") : ""))), 40, "Hoy no ha devuelto paquetes.");
-  const kd = $("devKpis").children[2];
+  const kd = $("devKpis").children[2];   // «devueltos hoy»
   if(kd){ kd.classList.add("link"); kd.setAttribute("role", "button"); kd.tabIndex = 0; kd.title = "Ver cuáles";
     kd.onclick = kd.onkeydown = ev => { if(ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return; $("hDevHoy").scrollIntoView({behavior: "smooth", block: "start"}); }; }
 }

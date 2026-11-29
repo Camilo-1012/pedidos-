@@ -97,6 +97,16 @@ li.lec.mal span{color:var(--bad)}
 
 /* v2.33: separación entre los bloques de cada sección (antes quedaban pegados) */
 #recInfo,#desInfo,#devInfo{display:flex;flex-direction:column;gap:12px}
+/* v2.60: el aviso flotante no tapa los toques (cubría «Escanear guías» 3 s) */
+.toast{pointer-events:none}
+/* v2.60: cabecera con 4 indicadores (en ruta de días anteriores se toca para ver quién) y separadores por día */
+header.top .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+.statBtn{all:unset;box-sizing:border-box;background:rgba(255,255,255,.08);border-radius:8px;padding:6px 8px;cursor:pointer;display:block;min-width:0}
+.statBtn b,.statBtn span{display:block}
+.statBtn.warn{background:rgba(242,184,7,.22);outline:1px solid rgba(242,184,7,.6)}
+.statBtn:focus-visible{outline:2px solid var(--accent)}
+.lista li.sepDia{text-align:left;background:transparent;border:0;padding:8px 2px 2px;font-size:13px;color:var(--muted,#667)}
+.avisoDia{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;background:#fff6db;border:1px solid #f0c64a;border-radius:10px;padding:8px 10px;margin-bottom:10px;font-size:14px;color:#5a4300}
 /* v2.59: con lector USB/Bluetooth no se muestra la cámara */
 #dlgScan.lector .scVideo{display:none}
 .scLectorLbl{font-size:14px}
