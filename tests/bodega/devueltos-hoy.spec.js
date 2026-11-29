@@ -90,3 +90,38 @@ test("v2.61: la cabecera separa «en bodega (nuevos)» de «devueltos en bodega�
   await expect(page.locator("#stDevBox")).not.toHaveClass(/warn/);
   expect(errs).toEqual([]);
 });
+
+test("v2.62: en «Cerrar liquidación» se puede marcar Devolución con su motivo (repartidor sin app)", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "Leydi");
+  await A.nuevoLote(page, "Xcargo", "L1");
+  await page.click("#recScan"); for(const g of ["LQ00000001", "LQ00000002", "LQ00000003", "LQ00000004"]) await A.leer(page, g); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Leydi" }).click();
+  await page.click("#desScan"); for(const g of ["LQ00000001", "LQ00000002", "LQ00000003", "LQ00000004"]) await A.leer(page, g); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDevolver"]');
+  await expect(page.locator("#devNota")).toContainText("devolución o faltantes");
+  await page.click("#devCerrar");
+  await expect(page.locator('#ltBody select[data-guia="LQ00000001"] option')).toHaveText(["Entregado", "Devolución", "Faltante", "Sigue con él"]);
+  await expect(page.locator('#ltBody select[data-mot="LQ00000001"]')).toBeHidden();
+  await page.selectOption('#ltBody select[data-guia="LQ00000001"]', "DEVUELTO");
+  await expect(page.locator('#ltBody select[data-mot="LQ00000001"]')).toBeVisible();
+  await page.selectOption('#ltBody select[data-mot="LQ00000001"]', "Dirección errada");
+  await page.selectOption('#ltBody select[data-guia="LQ00000002"]', "DEVUELTO");     // motivo por defecto: «No estaba»
+  await page.selectOption('#ltBody select[data-guia="LQ00000003"]', "FALTANTE");
+  await expect(page.locator("#lqRes")).toContainText("Entregados 1 · Devoluciones 2 · Faltantes 1 · Siguen con él 0");
+  await page.screenshot({ path: test.info().outputPath("liquidar-devolucion.png") });
+  await page.click("#ltActs button.primary");
+  await expect(page.locator("#dlgPedir")).toContainText("como faltantes de Leydi");
+  await page.click("#pdYes");                      // faltantes
+  await expect(page.locator("#dlgPedir")).toContainText("quedan como devueltos por Leydi");
+  await page.click("#pdYes");                      // devoluciones: están en bodega
+  await expect(page.locator("#dlgPedir")).toBeHidden();
+  await expect(page.locator("#dlgLista")).toBeHidden();
+  expect(await page.evaluate(() => ["LQ00000001", "LQ00000002", "LQ00000003", "LQ00000004"].map(g => [paq(g).estado, paq(g).motivo || "", !!paq(g).esDev])))
+    .toEqual([["BODEGA", "Dirección errada", true], ["BODEGA", "No estaba", true], ["FALTANTE", "", false], ["ENTREGADO", "", false]]);
+  await expect(page.locator("#stDev")).toHaveText("2");
+  await expect(page.locator("#hDevHoy")).toHaveText("Devueltos hoy · 2");
+  expect(errs).toEqual([]);
+});

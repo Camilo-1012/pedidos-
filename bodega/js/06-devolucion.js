@@ -12,7 +12,7 @@ function pintarDevolver(){
   $("devCerrar").disabled = !x.enRuta.length;
   $("devNota").textContent = VINC.has(r.rid)
     ? `${r.nombre} usa la app: sus «Entregado» y «No estaba» llegan solos. Escanea lo que devuelve; al cerrar, lo que no reportó sigue con él, salvo lo que marques.`
-    : "Al cerrar, los paquetes que no devolvió quedan como entregados, salvo los que marques como faltantes.";
+    : "Al cerrar, los paquetes que no devolvió quedan como entregados, salvo los que marques como devolución o faltantes.";
   // Primero los «No estaba» (son los que tienen que volver a la bodega).
   const noPrim = l => l.slice().sort((a, b) => (b.noEstaba ? 1 : 0) - (a.noEstaba ? 1 : 0));
   const sep = (t, n) => `<li class="vacio sepDia"><b>${esc(t)}</b> · ${n}</li>`;
@@ -72,30 +72,41 @@ $("devCerrar").onclick = () => {
   mostrarListado("Liquidar a " + r.nombre,
     (VINC.has(r.rid)
       ? `<p class="hint">${esc(r.nombre)} usa la app: sus entregas ya llegaron solas. Estos paquetes no los reportó como entregados ni los devolvió: por defecto <b>siguen con él</b>. Cambia los que entregó sin marcar o los que no aparecen (faltante).</p>`
-      : `<p class="hint">Estos paquetes no se devolvieron. Por defecto quedan como <b>entregados</b>. Cambia los que no aparecen (faltante) o los que el repartidor sigue llevando.</p>`) + `
+      : `<p class="hint">Estos paquetes no se devolvieron. Por defecto quedan como <b>entregados</b>. Cambia los que trajo de vuelta (devolución, con su motivo), los que no aparecen (faltante) o los que el repartidor sigue llevando.</p>`) + `
      <div class="row"><button type="button" class="small" id="lqTodos">Todos entregados</button></div>
      <ul class="lista">${x.enRuta.map(p => `<li class="paq"><div><b>${esc(p.guia)}</b> ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}<div class="hint">Salió ${esc(fechaHora(p.asignado))}</div></div>
-       <select data-guia="${esc(p.guia)}" aria-label="Resultado de ${esc(p.guia)}"><option value="ENTREGADO">Entregado</option><option value="FALTANTE">Faltante</option><option value="SIGUE"${VINC.has(r.rid) ? " selected" : ""}>Sigue con él</option></select>${p.noEstaba ? `<div class="hint">${esc(reporteNo(p))} ${esc(horaDe(p.noEstaba))}: debe devolverlo</div>` : ""}</li>`).join("")}</ul>
+       <div class="lqSel"><select data-guia="${esc(p.guia)}" aria-label="Resultado de ${esc(p.guia)}"><option value="ENTREGADO">Entregado</option><option value="DEVUELTO">Devolución</option><option value="FALTANTE">Faltante</option><option value="SIGUE"${VINC.has(r.rid) ? " selected" : ""}>Sigue con él</option></select>
+       <select class="lqMot" data-mot="${esc(p.guia)}" aria-label="Motivo de la devolución de ${esc(p.guia)}" hidden>${motivosHtml(p.noEstaba && p.motivo ? p.motivo : $("devMotivo").value)}</select></div>${p.noEstaba ? `<div class="hint">${esc(reporteNo(p))} ${esc(horaDe(p.noEstaba))}: debe devolverlo</div>` : ""}</li>`).join("")}</ul>
      <p class="hint" id="lqRes" role="status"></p>`,
     [["Cancelar", () => $("dlgLista").close()], ["Confirmar liquidación", () => confirmarLiquidacion(r), "primary"]]);
   const res = () => {
-    const c = {ENTREGADO:0, FALTANTE:0, SIGUE:0}; $("ltBody").querySelectorAll("select[data-guia]").forEach(s => c[s.value]++);
-    $("lqRes").textContent = `Entregados ${c.ENTREGADO} · Faltantes ${c.FALTANTE} · Siguen con él ${c.SIGUE} · Devueltos hoy ${x.devueltosDia.length}`;
+    const c = {ENTREGADO:0, DEVUELTO:0, FALTANTE:0, SIGUE:0};
+    $("ltBody").querySelectorAll("select[data-guia]").forEach(s => { c[s.value]++; $("ltBody").querySelector(`select[data-mot="${CSS.escape(s.dataset.guia)}"]`).hidden = s.value !== "DEVUELTO"; });
+    $("lqRes").textContent = `Entregados ${c.ENTREGADO} · Devoluciones ${c.DEVUELTO} · Faltantes ${c.FALTANTE} · Siguen con él ${c.SIGUE} · Devueltos hoy (escaneados) ${x.devueltosDia.length}`;
   };
   $("ltBody").querySelectorAll("select[data-guia]").forEach(s => s.onchange = res);
   $("lqTodos").onclick = () => { $("ltBody").querySelectorAll("select[data-guia]").forEach(s => { s.value = "ENTREGADO"; }); res(); };
+  $("ltBody").querySelectorAll("select[data-mot]").forEach(s => s.onclick = e => e.stopPropagation());
   res();
 };
+// v2.62: motivos de devolución (los mismos de «Motivo de la devolución»), con el elegido marcado.
+function motivosHtml(sel){
+  const ms = [...$("devMotivo").options].map(o => o.value || o.textContent);
+  if(sel && !ms.includes(sel)) ms.unshift(sel);
+  return ms.map(m => `<option${m === sel ? " selected" : ""}>${esc(m)}</option>`).join("");
+}
 async function confirmarLiquidacion(r){
   const sel = [...$("ltBody").querySelectorAll("select[data-guia]")];
-  const falt = sel.filter(s => s.value === "FALTANTE").length;
+  const falt = sel.filter(s => s.value === "FALTANTE").length, devs = sel.filter(s => s.value === "DEVUELTO").length;
   if(falt && !await confirmar("Faltantes", `Vas a marcar ${falt} paquete(s) como faltantes de ${r.nombre}. Queda registrado con tu nombre y la hora.`, "Marcar y cerrar", true)) return;
-  let ent = 0, fal = 0;
+  if(devs && !await confirmar("Devoluciones", `${devs} paquete(s) quedan como devueltos por ${r.nombre} y pasan a «devueltos en bodega». Confirma que están físicamente en la bodega.`, "Sí, están en bodega")) return;
+  let ent = 0, fal = 0, dev = 0;
   sel.forEach(s => {
     const p = paq(s.dataset.guia); if(!p || p.estado !== "RUTA" || p.rid !== r.rid) return;   // cambió mientras tanto (otro celular)
     if(s.value === "ENTREGADO"){ registrar("ENTREGADO", p.guia, {rid: r.rid}); ent++; }
+    else if(s.value === "DEVUELTO"){ const m = $("ltBody").querySelector(`select[data-mot="${CSS.escape(p.guia)}"]`); registrar("DEVUELTO", p.guia, {rid: r.rid, motivo: (m && m.value) || "Otro", liq: true}); dev++; }
     else if(s.value === "FALTANTE"){ registrar("FALTANTE", p.guia, {rid: r.rid}); fal++; }
   });
   $("dlgLista").close(); pintarTodo();
-  toast(`Liquidación de ${r.nombre}: ${ent} entregados` + (fal ? `, ${fal} faltantes` : "") + ".");
+  toast(`Liquidación de ${r.nombre}: ${ent} entregados` + (dev ? `, ${dev} devoluciones` : "") + (fal ? `, ${fal} faltantes` : "") + ".");
 }

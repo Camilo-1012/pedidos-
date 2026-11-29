@@ -158,7 +158,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
   expect((await A.leer(page, "G0000002")).tipo).toBe("rep");
   await page.click("#scClose");
   await page.click("#devCerrar");
-  await expect(page.locator("#lqRes")).toContainText("Entregados 1 · Faltantes 0");
+  await expect(page.locator("#lqRes")).toContainText("Entregados 1 · Devoluciones 0 · Faltantes 0");
   await page.click("#ltActs button.primary");
   await expect(page.locator("#dlgLista")).toBeHidden();
   expect(await A.kpi(page, "devKpis", 0)).toBe("0");
