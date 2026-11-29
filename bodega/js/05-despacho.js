@@ -285,87 +285,115 @@ function htmlPlanilla(d){
   </div>`;
 }
 // Imagen PNG de la planilla (para WhatsApp): se dibuja en un canvas, sin librerías.
-function imagenPlanilla(d){
-  const W = 1080, P = 48, RH = 46, esc2 = 1;
-  const filasZ = ZONAS.size ? d.porZona.size : 0;
-  const altoRZ = ZONAS.size && d.ps.length ? 70 + (d.resZonas.length + 2) * RH : 0;   // v2.56: cuadro por zona
-  const H = 362 + 120 + altoRZ + (d.ps.length + filasZ + 1) * RH + 260;
-  const c = document.createElement("canvas"); c.width = W; c.height = H;
-  const g = c.getContext("2d"), F = (w, s) => `${w} ${s}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
-  const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col || "#111"; g.textAlign = al || "left"; g.fillText(String(t), x, y); };
-  const corta = (t, max, f) => { g.font = f; t = String(t); while(t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2) + "…"; return t; };
-  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
-  // Encabezado
-  g.fillStyle = "#1f2a2a"; g.fillRect(0, 0, W, 150);
-  g.fillStyle = "#f5c22d"; g.fillRect(0, 150, W, 8);
-  txt("RUTA DE ENTREGAS · BODEGA", P, 58, F("700", 22), "#f5c22d");
-  txt("Planilla de salida" + (d.salTxt ? " · " + d.salTxt : ""), P, 112, F("800", d.salTxt ? 36 : 46), "#fff");
-  txt("N.º " + d.num, W - P, 70, F("700", 24), "#fff", "right");
-  txt(d.fecha, W - P, 108, F("500", 22), "#cfd8d8", "right");
-  // Datos
-  const info = [["Repartidor", d.r.nombre], d.salTxt ? ["Salida", d.salTxt] : ["Zonas asignadas", d.zonas.join(", ") || "—"], ["Despachó", USER.name], ["Fecha y hora", d.fecha]];
-  info.forEach(([k, v], i) => { const x = P + (i % 2) * ((W - 2 * P) / 2), y = 205 + Math.floor(i / 2) * 64; txt(k.toUpperCase(), x, y, F("600", 17), "#6b7676"); txt(corta(v, (W - 2 * P) / 2 - 20, F("700", 26)), x, y + 32, F("700", 26)); });
-  // Resumen
-  let y = 350; const cajas = [[d.ps.length, "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv])];
-  const cw = Math.min(220, (W - 2 * P - (cajas.length - 1) * 12) / cajas.length);
-  cajas.forEach(([n, t], i) => {
-    const x = P + i * (cw + 12), col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : i === 0 ? "#1f2a2a" : "#7b5cd6";
-    g.fillStyle = "#f4f6f6"; g.fillRect(x, y, cw, 90); g.fillStyle = col; g.fillRect(x, y, 8, 90);
-    txt(n, x + 24, y + 50, F("800", 38), col); txt(corta(t, cw - 30, F("600", 18)), x + 24, y + 78, F("600", 18), "#444");
-  });
-  // v2.56: cuadro «Paquetes por zona» (zona · empresas · total)
-  y = 512;
-  if(altoRZ){
-    const emps = empsDe(d.ps), cw2 = 150, xs = emps.map((e, k) => W - P - (emps.length - k + 1) * cw2), xt = W - P - cw2;
-    txt("PAQUETES POR ZONA", P, y - 4, F("700", 20), "#1f2a2a"); y += 40;
-    g.fillStyle = "#1f2a2a"; g.fillRect(P - 10, y - 32, W - 2 * P + 20, RH);
-    txt("ZONA", P, y, F("700", 18), "#fff"); emps.forEach((e, k) => txt(corta(e.toUpperCase(), cw2 - 10, F("700", 18)), xs[k] + cw2 / 2, y, F("700", 18), "#fff", "center")); txt("TOTAL", xt + cw2 / 2, y, F("700", 18), "#fff", "center");
-    y += RH;
-    const total = {z: "Total", n: d.ps.length, emp: Object.fromEntries(emps.map(e => [e, d.ps.filter(p => (p.emp || "Sin empresa") === e).length]))};
-    [...d.resZonas, total].forEach((o, i) => {
-      const tot = o === total, f = F(tot ? "800" : "600", 22);
-      if(tot){ g.fillStyle = "#e9eeee"; g.fillRect(P - 10, y - 32, W - 2 * P + 20, RH); } else if(i % 2){ g.fillStyle = "#f8f9f9"; g.fillRect(P - 10, y - 32, W - 2 * P + 20, RH); }
-      txt(corta(o.z, xs[0] - P - 20, f), P, y, f);
-      emps.forEach((e, k) => txt(o.emp[e] || 0, xs[k] + cw2 / 2, y, f, e === "Xcargo" ? "#b77d00" : e === "iMile" ? "#0e7f99" : "#222", "center"));
-      txt(o.n, xt + cw2 / 2, y, F("800", 24), "#1f2a2a", "center");
-      g.strokeStyle = "#e3e7e7"; g.beginPath(); g.moveTo(P - 10, y + 14); g.lineTo(W - P + 10, y + 14); g.stroke();
-      y += RH;
-    });
-    y += 70 - RH + 40;
-  }
-  const cols = [[P, 50, "#"], [P + 52, 278, "GUÍA"], [P + 332, 122, "EMPRESA"], [P + 456, 132, "PROVEEDOR"], [P + 590, 150, "ZONA"], [P + 742, 242, "UBICACIÓN"]];
-  g.fillStyle = "#1f2a2a"; g.fillRect(P - 10, y - 32, W - 2 * P + 20, RH);
-  cols.forEach(([x, , t]) => txt(t, x, y, F("700", 18), "#fff"));
-  y += RH; let zAnt = null, n = 0;
-  if(!d.ps.length){ txt("Sin paquetes asignados en este momento.", P, y, F("500", 22), "#666"); y += RH; }
-  d.ps.forEach((p, i) => {
-    const z = nomZona(p) || "—";
-    if(ZONAS.size && z !== zAnt){ g.fillStyle = "#e9eeee"; g.fillRect(P - 10, y - 32, W - 2 * P + 20, RH); txt(`${z} · ${d.porZona.get(z)} paquete(s)`, P, y, F("700", 20), "#1f2a2a"); y += RH; zAnt = z; n = 0; }
-    if(n++ % 2){ g.fillStyle = "#f8f9f9"; g.fillRect(P - 10, y - 32, W - 2 * P + 20, RH); }
-    const f = F("500", 21), vals = [i + 1, p.guia, p.emp || "", provDe(p) || "", ZONAS.size ? z : "", ubicCorta(p)];
-    cols.forEach(([x, w], k) => txt(corta(vals[k], w - 8, k === 1 ? F("700", 22) : f), x, y, k === 1 ? F("700", 22) : f, k === 2 ? (p.emp === "Xcargo" ? "#b77d00" : p.emp === "iMile" ? "#0e7f99" : "#222") : "#222"));
-    g.strokeStyle = "#e3e7e7"; g.beginPath(); g.moveTo(P - 10, y + 14); g.lineTo(W - P + 10, y + 14); g.stroke();
-    y += RH;
-  });
-  // Firmas
-  y += 70; g.strokeStyle = "#333"; g.lineWidth = 2;
-  [[P, "Entregó (bodega)", USER.name], [W / 2 + 20, "Recibí conforme (repartidor)", d.r.nombre]].forEach(([x, t, nom]) => {
-    g.beginPath(); g.moveTo(x, y); g.lineTo(x + W / 2 - P - 30, y); g.stroke();
-    txt(t, x, y + 32, F("700", 20)); txt(nom, x, y + 60, F("500", 19), "#555");
-  });
-  txt("Documento de control interno · Ruta de Entregas", W / 2, H - 28, F("500", 17), "#8a9494", "center");
-  return new Promise(ok => c.toBlob(ok, "image/png"));
+/* v2.67: imagen para WhatsApp en PÁGINAS del tamaño de una pantalla de celular (1080×1920, vertical) y letra grande:
+   una sola imagen muy alta (48 paquetes ≈ 3.000 px) WhatsApp la reduce y la comprime, y no se lee. Cada página lleva
+   su encabezado y «Página n de N»; la primera, los datos, totales y el cuadro por zona; la última, las firmas. */
+function imagenesPlanilla(d){
+  const W = 1080, HP = 1920, P = 40, RH = 76, PIE = 80;
+  const F = (w, s) => `${w} ${s}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  const colEmp = e => e === "Xcargo" ? "#b77d00" : e === "iMile" ? "#0e7f99" : "#222";
+  // Filas de la tabla: encabezado de zona + paquetes.
+  const items = []; let zAnt = null;
+  d.ps.forEach((p, i) => { const z = nomZona(p) || "—"; if(ZONAS.size && z !== zAnt){ items.push({zona: z}); zAnt = z; } items.push({p, i, z}); });
+  if(!items.length) items.push({vacio: true});
+  const emps = empsDe(d.ps), hayRZ = ZONAS.size && d.ps.length;
+  const altoPrimera = 230 + 190 + 150 + (hayRZ ? 70 + (d.resZonas.length + 2) * 64 + 30 : 0);   // encabezado + datos + cajas + cuadro por zona
+  const altoOtra = 150, altoCab = RH, FIRMAS = 260;
+  // Reparto en páginas.
+  const pags = []; let cur = {items: [], y: altoPrimera + altoCab};
+  for(const it of items){ if(cur.y + RH > HP - PIE){ pags.push(cur); cur = {items: [], y: altoOtra + altoCab}; } cur.items.push(it); cur.y += RH; }
+  if(cur.y + FIRMAS > HP - PIE){ pags.push(cur); cur = {items: [], y: altoOtra, soloFirmas: true}; }
+  pags.push(cur);
+  const N = pags.length;
+  const dibujar = (pg, k) => {
+    const H = N === 1 ? Math.max(1200, pg.y + FIRMAS + PIE) : HP;
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col || "#111"; g.textAlign = al || "left"; g.fillText(String(t), x, y); };
+    const corta = (t, max, f) => { g.font = f; t = String(t); while(t.length > 1 && g.measureText(t).width > max) t = t.slice(0, -2) + "…"; return t; };
+    const linea = y => { g.strokeStyle = "#e3e7e7"; g.lineWidth = 2; g.beginPath(); g.moveTo(P - 10, y); g.lineTo(W - P + 10, y); g.stroke(); };
+    g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+    let y;
+    if(k === 0){
+      g.fillStyle = "#1f2a2a"; g.fillRect(0, 0, W, 210); g.fillStyle = "#f5c22d"; g.fillRect(0, 210, W, 10);
+      txt("RUTA DE ENTREGAS · BODEGA", P, 56, F("700", 26), "#f5c22d");
+      txt("Planilla de salida", P, 118, F("800", 56), "#fff");
+      if(d.salTxt) txt(corta(d.salTxt, W - 2 * P - 300, F("800", 40)), P, 178, F("800", 40), "#f5c22d");
+      txt("N.º " + d.num, W - P, 60, F("700", 28), "#fff", "right");
+      txt(d.fecha + (d.reimp ? " · reimpresión" : ""), W - P, 100, F("500", 26), "#cfd8d8", "right");
+      const info = [["Repartidor", d.r.nombre], d.salTxt ? ["Salida", d.salTxt] : ["Zonas asignadas", d.zonas.join(", ") || "—"], ["Despachó", USER.name], ["Paquetes", d.ps.length]];
+      info.forEach(([kk, v], i) => { const x = P + (i % 2) * ((W - 2 * P) / 2), yy = 270 + Math.floor(i / 2) * 88; txt(kk.toUpperCase(), x, yy, F("700", 22), "#6b7676"); txt(corta(v, (W - 2 * P) / 2 - 20, F("800", 36)), x, yy + 42, F("800", 36)); });
+      y = 440;
+      const cajas = [[d.ps.length, "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv])];
+      const cw = (W - 2 * P - (cajas.length - 1) * 12) / cajas.length;
+      cajas.forEach(([n, t], i) => { const x = P + i * (cw + 12), col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : i === 0 ? "#1f2a2a" : "#7b5cd6";
+        g.fillStyle = "#f4f6f6"; g.fillRect(x, y, cw, 120); g.fillStyle = col; g.fillRect(x, y, 10, 120);
+        txt(n, x + 28, y + 66, F("800", 52), col); txt(corta(t, cw - 36, F("600", 24)), x + 28, y + 102, F("600", 24), "#444"); });
+      y += 160;
+      if(hayRZ){
+        const cw2 = 170, xs = emps.map((e, kk) => W - P - (emps.length - kk + 1) * cw2), xt = W - P - cw2;
+        txt("PAQUETES POR ZONA", P, y + 20, F("800", 28), "#1f2a2a"); y += 70;
+        g.fillStyle = "#1f2a2a"; g.fillRect(P - 10, y - 44, W - 2 * P + 20, 64);
+        txt("ZONA", P, y, F("700", 24), "#fff"); emps.forEach((e, kk) => txt(corta(e.toUpperCase(), cw2 - 10, F("700", 24)), xs[kk] + cw2 / 2, y, F("700", 24), "#fff", "center")); txt("TOTAL", xt + cw2 / 2, y, F("700", 24), "#fff", "center");
+        y += 64;
+        const total = {z: "Total", n: d.ps.length, emp: Object.fromEntries(emps.map(e => [e, d.ps.filter(p => (p.emp || "Sin empresa") === e).length]))};
+        [...d.resZonas, total].forEach(o => { const tot = o === total, f = F(tot ? "800" : "600", 30);
+          if(tot){ g.fillStyle = "#e9eeee"; g.fillRect(P - 10, y - 44, W - 2 * P + 20, 64); }
+          txt(corta(o.z, xs[0] - P - 20, f), P, y, f); emps.forEach((e, kk) => txt(o.emp[e] || 0, xs[kk] + cw2 / 2, y, f, colEmp(e), "center")); txt(o.n, xt + cw2 / 2, y, F("800", 32), "#1f2a2a", "center");
+          linea(y + 20); y += 64; });
+        y += 30;
+      }
+    } else {
+      g.fillStyle = "#1f2a2a"; g.fillRect(0, 0, W, 120); g.fillStyle = "#f5c22d"; g.fillRect(0, 120, W, 8);
+      txt(corta(`Planilla · ${d.r.nombre}${d.salTxt ? " · " + d.salTxt : ""}`, W - 2 * P, F("800", 38)), P, 58, F("800", 38), "#fff");
+      txt("N.º " + d.num, P, 100, F("600", 24), "#cfd8d8");
+      y = altoOtra;
+    }
+    // Tabla
+    // La zona va en el título de cada grupo (y de la salida): la tabla deja más espacio a la guía y la ubicación.
+    const cols = [[P, 64, "#"], [P + 66, 420, "GUÍA"], [P + 494, 150, "EMPRESA"], [P + 650, W - P - (P + 650), "UBICACIÓN"]];
+    if(!pg.soloFirmas){
+      y += 52; g.fillStyle = "#1f2a2a"; g.fillRect(P - 10, y - 50, W - 2 * P + 20, RH);
+      cols.forEach(([x, , t]) => txt(t, x, y, F("700", 24), "#fff")); y += RH;
+      let n = 0;
+      pg.items.forEach(it => {
+        if(it.vacio){ txt("Sin paquetes asignados en este momento.", P, y, F("500", 30), "#666"); y += RH; return; }
+        if(it.zona){ g.fillStyle = "#e9eeee"; g.fillRect(P - 10, y - 50, W - 2 * P + 20, RH); txt(`${it.zona} · ${d.porZona.get(it.zona)} paquete(s)`, P, y, F("800", 30), "#1f2a2a"); y += RH; n = 0; return; }
+        const p = it.p;
+        if(n++ % 2){ g.fillStyle = "#f6f8f8"; g.fillRect(P - 10, y - 50, W - 2 * P + 20, RH); }
+        const vals = [it.i + 1, p.guia, p.emp || "", ubicCorta(p)];
+        cols.forEach(([x, w], kk) => { const f = kk === 1 ? F("800", 38) : F("500", 30); txt(corta(vals[kk], w - 10, f), x, y, f, kk === 2 ? colEmp(p.emp) : "#1a1a1a"); });
+        linea(y + 24); y += RH;
+      });
+    }
+    if(k === N - 1){
+      y += 120; g.strokeStyle = "#333"; g.lineWidth = 3;
+      [[P, "Entregó (bodega)", USER.name], [W / 2 + 20, "Recibí conforme (repartidor)", d.r.nombre]].forEach(([x, t, nom]) => {
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + W / 2 - P - 30, y); g.stroke();
+        txt(t, x, y + 42, F("700", 28)); txt(corta(nom, W / 2 - P - 30, F("500", 26)), x, y + 80, F("500", 26), "#555"); });
+    }
+    txt(`${N > 1 ? `Página ${k + 1} de ${N} · ` : ""}Documento de control interno · Ruta de Entregas`, W / 2, H - 32, F("600", 24), "#8a9494", "center");
+    return new Promise(ok => c.toBlob(ok, "image/png"));
+  };
+  return Promise.all(pags.map(dibujar));
+}
+// Compatibilidad: la primera página.
+async function imagenPlanilla(d){ return (await imagenesPlanilla(d))[0]; }
+// Archivos PNG de una planilla (una por página).
+async function archivosPlanilla(d){
+  const base = `planilla-${d.r.nombre.replace(/\s+/g, "-").toLowerCase()}-${d.num}`;
+  const bl = await imagenesPlanilla(d);
+  return bl.map((b, i) => new File([b], bl.length > 1 ? `${base}-p${i + 1}.png` : `${base}.png`, {type: "image/png"}));
 }
 async function compartirPlanilla(d){
-  const nombre = `planilla-${d.r.nombre.replace(/\s+/g, "-").toLowerCase()}-${d.num}.png`;
   const texto = `Planilla de salida ${d.num}${d.salTxt ? " · " + d.salTxt : ""}\nRepartidor: ${d.r.nombre}\nPaquetes: ${d.ps.length}` + (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + (d.zonas.length ? `\nZonas: ${d.zonas.join(", ")}` : "") + (ZONAS.size && d.ps.length ? "\nPor zona: " + d.resZonas.map(o => `${o.z} ${o.n}`).join(" · ") : "");
   try{
-    const blob = await imagenPlanilla(d), file = new File([blob], nombre, {type: "image/png"});
-    if(navigator.canShare && navigator.canShare({files: [file]})){ await navigator.share({files: [file], title: "Planilla de salida", text: texto}); return; }
-    // Sin «compartir» (computador): se descarga la imagen y se abre WhatsApp con el resumen para adjuntarla.
-    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    const files = await archivosPlanilla(d);
+    if(navigator.canShare && navigator.canShare({files})){ await navigator.share({files, title: "Planilla de salida", text: texto}); return; }
+    // Sin «compartir» (computador): se descargan las imágenes y se abre WhatsApp con el resumen para adjuntarlas.
+    files.forEach(f => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
     window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
-    toast("Imagen descargada: adjúntala en el chat de WhatsApp que se abrió.");
+    toast(files.length > 1 ? `${files.length} imágenes descargadas: adjúntalas en el chat de WhatsApp que se abrió.` : "Imagen descargada: adjúntala en el chat de WhatsApp que se abrió.");
   }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
 }
 // v2.64: con salidas numeradas se elige 1ª, 2ª… o «Todas las del día» (cada salida en su hoja al imprimir).
@@ -416,7 +444,7 @@ function hojaDeDatos(d){
 async function compartirVarias(ds){
   try{
     const files = [];
-    for(const d of ds) files.push(new File([await imagenPlanilla(d)], `planilla-${d.r.nombre.replace(/\s+/g, "-").toLowerCase()}-${d.num}.png`, {type: "image/png"}));
+    for(const d of ds) files.push(...await archivosPlanilla(d));
     const texto = ds.map(d => `${d.salTxt || "Planilla"}: ${d.ps.length} paquete(s)`).join("\n");
     if(navigator.canShare && navigator.canShare({files})){ await navigator.share({files, title: "Planillas de salida", text: texto}); return; }
     files.forEach(f => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });

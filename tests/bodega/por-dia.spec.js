@@ -112,3 +112,24 @@ test("v2.66: reimprimir la planilla de un día anterior, con la salida y la zona
   expect(await page.evaluate(() => [zonaDe(paq("RP00000003")).nombre, zonaDe(paq("RP00000002")).nombre])).toEqual(["Gaitana", "Villa Maria"]);
   expect(errs).toEqual([]);
 });
+
+test("v2.67: la imagen para WhatsApp sale en páginas de 1080×1920 con «Página n de N» (48 paquetes → 3 páginas)", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "John");
+  await page.evaluate(() => {
+    registrar("LOTE", null, {lid: "l1", nombre: "L1", emp: "Xcargo", esperado: 0, prov: "Daniel"});
+    for(let i = 0; i < 48; i++) registrar("RECIBIDO", "WA" + String(10000000 + i), {lid: "l1", emp: "Xcargo"});
+  });
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "John" }).click();
+  await page.click("#desScan");
+  for(let i = 0; i < 48; i++) await A.leer(page, "WA" + String(10000000 + i));
+  await page.click("#scClose");
+  const tam = async () => page.evaluate(async () => Promise.all((await imagenesPlanilla(datosPlanilla(REPS.get(prefs.rep), 1))).map(async b => { const im = await createImageBitmap(b); return [im.width, im.height]; })));
+  expect(await tam()).toEqual([[1080, 1920], [1080, 1920], [1080, 1920]]);
+  // Pocos paquetes: una sola página, más corta.
+  const corto = await page.evaluate(async () => { const d = datosPlanilla(REPS.get(prefs.rep), 1); d.ps = d.ps.slice(0, 3); const b = await imagenesPlanilla(d); const im = await createImageBitmap(b[0]); return [b.length, im.width, im.height < 1920]; });
+  expect(corto).toEqual([1, 1080, true]);
+  expect(errs).toEqual([]);
+});
