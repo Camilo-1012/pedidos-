@@ -67,3 +67,48 @@ test("los contadores empiezan en cero; lo de ayer queda aparte y se puede revisa
   await page.screenshot({ path: test.info().outputPath("por-dia.png") });
   expect(errs).toEqual([]);
 });
+
+test("v2.66: reimprimir la planilla de un día anterior, con la salida y la zona con que salió (aunque ya se entregó)", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "Luis");
+  const ayer = await page.evaluate(() => {
+    registrar("ZONA", null, {zid: "zv", nombre: "Villa Maria", color: "#2f6fdf", cl: [130, 139], kr: [null, null], activa: true});
+    registrar("ZONA", null, {zid: "zg", nombre: "Gaitana", color: "#c2185b", cl: [140, 149], kr: [null, null], activa: true});
+    const rid = [...REPS.values()].find(r => r.nombre === "Luis").rid;
+    const d0 = new Date(Date.now() - 864e5); d0.setHours(10, 0, 0, 0);
+    const t = m => new Date(d0.getTime() + m * 60000).toISOString();
+    const ev = (tipo, guia, d, m) => ({id: crypto.randomUUID(), at: t(m), tipo, guia, d, por: "Camilo", dev: "x"});
+    aplicarRemotos([ev("LOTE", null, {lid: "la", nombre: "Ayer", emp: "Xcargo", esperado: 0, prov: "Daniel"}, 0),
+      // 1ª salida Villa Maria: uno con dirección en Gaitana (calle 145) → salió como Villa Maria.
+      ...[["RP00000001", 132], ["RP00000002", 145]].flatMap(([g, cl], i) => [ev("RECIBIDO", g, {lid: "la", emp: "Xcargo"}, 1 + i), ev("UBICACION", g, {cl, kr: 100}, 2 + i), ev("ASIGNADO", g, {rid, sal: 1, zsal: "zv", zona: "Villa Maria"}, 10 + i)]),
+      // 2ª salida Gaitana.
+      ev("RECIBIDO", "RP00000003", {lid: "la", emp: "Xcargo"}, 5), ev("ASIGNADO", "RP00000003", {rid, sal: 2, zsal: "zg", zona: "Gaitana"}, 60),
+      ev("ENTREGADO", "RP00000001", {rid}, 200)]);   // ya entregado: igual sale en la reimpresión
+    pintarTodo();
+    return diaDe(d0.toISOString());
+  });
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Luis" }).click();
+  await page.click("#desPlanilla");
+  await expect(page.locator("#plDia")).toHaveValue(await page.evaluate(() => hoy()));
+  await expect(page.locator("#planilla .plTb tbody")).toContainText("Sin paquetes");
+  // Cambiar al día de ayer.
+  await page.fill("#plDia", ayer); await page.locator("#plDia").dispatchEvent("change");
+  await expect(page.locator("#ltBody .salSel button")).toHaveText(["1ª salida · Villa Maria · 2", "2ª salida · Gaitana · 1", "Todas las del día"]);
+  await expect(page.locator("#planilla .plSal")).toHaveText("2ª salida · Gaitana");
+  await expect(page.locator("#planilla .plReimp")).toContainText("Reimpresión");
+  await page.locator("#ltBody .salSel button", { hasText: "1ª salida" }).click();
+  await expect(page.locator("#plDia")).toHaveValue(ayer);
+  await expect(page.locator("#planilla .plSal")).toHaveText("1ª salida · Villa Maria");
+  // Los dos en Villa Maria (la zona con que salieron), aunque uno tenga dirección en Gaitana y otro ya esté entregado.
+  expect(await page.locator("#planilla tbody tr:not(.plZona) td:nth-child(5)").allTextContents()).toEqual(["Villa Maria", "Villa Maria"]);
+  await expect(page.locator("#planilla .plTbZ tbody tr")).toHaveText(["Villa Maria22", "Total22"]);
+  await expect(page.locator("#planilla .plNum b")).toHaveText(new RegExp("^PS-" + ayer.slice(2).replace(/-/g, "") + "-1010-L-S1$"));
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  const h = Object.values(A.leerXlsx(await dl.path()))[0];
+  expect(h.slice(1, 3).map(f => [f[1], f[2]])).toEqual([["RP00000001", "Villa Maria"], ["RP00000002", "Villa Maria"]]);
+  // Hoy, en la app, el de la 2ª salida sigue en Gaitana; el entregado conserva su zona de salida.
+  expect(await page.evaluate(() => [zonaDe(paq("RP00000003")).nombre, zonaDe(paq("RP00000002")).nombre])).toEqual(["Gaitana", "Villa Maria"]);
+  expect(errs).toEqual([]);
+});

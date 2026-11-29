@@ -213,15 +213,30 @@ function textoPlanilla(r, x, sal){
 /* v2.46: planilla con presentación de empresa (impresión / PDF) y para compartir por WhatsApp como imagen. */
 // v2.64: sal = número de salida (solo esa), -1 = las de hoy sin número, nada = todo lo de hoy.
 const deSalida = (ps, sal) => !sal ? ps : ps.filter(p => sal === -1 ? !p.sal : p.sal === sal);
-function datosPlanilla(r, sal){
-  const x = delRepartidor(r.rid), ps = ordenPlanilla(deSalida(x.enRutaHoy, sal)), ahora = new Date();   // v2.60: la salida de hoy
+/* v2.66: planilla de otro día (reimprimir). Hoy = lo que sigue en ruta de hoy (como antes). Otro día = todo lo que
+   se le despachó ese día (aunque ya se haya entregado o devuelto), con la salida y la zona con que salió (del evento). */
+const zidDeNombre = n => { if(!n) return ""; for(const z of ZONAS.values()) if(z.nombre === n) return z.zid; return ""; };
+function psPlanilla(rid, dia){
+  if(!dia || dia === hoy()) return delRepartidor(rid).enRutaHoy;
+  const out = [];
+  for(const p of PAQ.values()){
+    const e = p.evs.filter(x => x.tipo === "ASIGNADO" && (x.d || {}).rid === rid && diaDe(x.at) === dia).pop(); if(!e) continue;
+    out.push({...p, sal: +e.d.sal || 0, zsal: e.d.zsal || zidDeNombre(e.d.zona), asignado: e.at});
+  }
+  return out;
+}
+function datosPlanilla(r, sal, dia){
+  dia = dia || hoy();
+  const reimp = dia !== hoy(), x = reimp ? null : delRepartidor(r.rid);
+  const ps = ordenPlanilla(deSalida(psPlanilla(r.rid, dia), sal)), ahora = new Date();   // v2.60: la salida de hoy
   const ini = r.nombre.split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
-  const so = sal > 0 ? (salidasDe(r.rid).find(o => o.n === sal) || salidaActual(r.rid) || {n: sal}) : null;
+  const so = sal > 0 ? (salidasDe(r.rid, dia).find(o => o.n === sal) || (reimp ? null : salidaActual(r.rid)) || {n: sal}) : null;
   const salTxt = so ? ordSal(so.n) + " salida" + (so.zid && ZONAS.get(so.zid) ? " · " + ZONAS.get(so.zid).nombre : "") : sal === -1 ? "Sin número de salida" : "";
-  return {r, ps, ahora, sal: sal || 0, salTxt, num: `PS-${String(ahora.getFullYear()).slice(2)}${pad2(ahora.getMonth()+1)}${pad2(ahora.getDate())}-${pad2(ahora.getHours())}${pad2(ahora.getMinutes())}-${ini}${sal > 0 ? "-S" + sal : ""}`,
-    fecha: fechaHora(ahora.toISOString()), zonas: zonasDeRep(r.rid).map(z => z.nombre), emp: conteoEmp(ps), prov: conteoProv(ps).filter(([pv]) => pv),
+  const base = reimp && ps.length ? new Date(ps.map(p => p.asignado).sort()[0]) : ahora;
+  return {r, ps, ahora, dia, reimp, sal: sal || 0, salTxt, num: `PS-${String(base.getFullYear()).slice(2)}${pad2(base.getMonth()+1)}${pad2(base.getDate())}-${pad2(base.getHours())}${pad2(base.getMinutes())}-${ini}${sal > 0 ? "-S" + sal : ""}`,
+    fecha: fechaHora(base.toISOString()), zonas: zonasDeRep(r.rid).map(z => z.nombre), emp: conteoEmp(ps), prov: conteoProv(ps).filter(([pv]) => pv),
     porZona: (() => { const m = new Map(); ps.forEach(p => { const z = nomZona(p) || "—"; m.set(z, (m.get(z) || 0) + 1); }); return m; })(),
-    resZonas: resumenZonas(ps), antes: x.enRutaAntes.length};
+    resZonas: resumenZonas(ps), antes: reimp ? 0 : x.enRutaAntes.length};
 }
 /* v2.56: subtotal por zona (en el orden de la planilla) con el desglose por empresa, para ver cuánto va a cada zona. */
 function resumenZonas(ps){
@@ -249,7 +264,7 @@ function htmlPlanilla(d){
     filas += `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(provDe(p) || "")}</td><td>${esc(ZONAS.size ? z : "")}</td><td>${esc(ubicCorta(p))}${p.nov.length ? `<div class="plNov">Novedad: ${esc(p.nov.map(n => n.nota).join("; "))}</div>` : ""}</td><td class="c"><span class="plChk"></span></td></tr>`;
   });
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de salida</h1>${d.salTxt ? `<div class="plSal">${esc(d.salTxt)}</div>` : ""}</div>
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de salida</h1>${d.salTxt ? `<div class="plSal">${esc(d.salTxt)}</div>` : ""}${d.reimp ? `<div class="plReimp">Reimpresión · ${esc(fechaHora(d.ahora.toISOString()))}</div>` : ""}</div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
@@ -354,27 +369,48 @@ async function compartirPlanilla(d){
   }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
 }
 // v2.64: con salidas numeradas se elige 1ª, 2ª… o «Todas las del día» (cada salida en su hoja al imprimir).
-function opcionesSalida(r){
-  const hoyPs = delRepartidor(r.rid).enRutaHoy, ops = salidasDe(r.rid).filter(o => hoyPs.some(p => p.sal === o.n)).map(o => o.n);
-  if(hoyPs.some(p => !p.sal) && ops.length) ops.push(-1);
+function opcionesSalida(r, dia){
+  dia = dia || hoy();
+  const psD = psPlanilla(r.rid, dia), ops = salidasDe(r.rid, dia).filter(o => psD.some(p => p.sal === o.n)).map(o => o.n);
+  if(psD.some(p => !p.sal) && ops.length) ops.push(-1);
   return ops;
 }
-function abrirPlanilla(r, sel){
-  const ops = opcionesSalida(r);
-  if(!ops.length) sel = 0; else if(sel === undefined){ const s = salidaActual(r.rid); sel = s && ops.includes(s.n) ? s.n : ops[ops.length - 1]; }
+function abrirPlanilla(r, sel, dia){
+  dia = dia || hoy();
+  const ops = opcionesSalida(r, dia);
+  if(!ops.length) sel = 0; else if(sel === undefined){ const s = dia === hoy() && salidaActual(r.rid); sel = s && ops.includes(s.n) ? s.n : ops[ops.length - 1]; }
   const lista = sel === "todas" ? ops : [sel];
-  const ds = lista.map(s => datosPlanilla(r, s));
-  const etq = s => s === -1 ? "Sin número" : datosPlanilla(r, s).salTxt;
-  const selector = ops.length ? `<div class="salSel" role="group" aria-label="Salida">${ops.map(s => `<button type="button" class="chip" data-sal="${s}" aria-pressed="${s === sel}">${esc(etq(s))} · ${deSalida(delRepartidor(r.rid).enRutaHoy, s).length}</button>`).join("")}${ops.length > 1 ? `<button type="button" class="chip" data-sal="todas" aria-pressed="${sel === "todas"}">Todas las del día</button>` : ""}</div>` : "";
+  const ds = lista.map(s => datosPlanilla(r, s, dia));
+  const etq = s => s === -1 ? "Sin número" : datosPlanilla(r, s, dia).salTxt;
+  const psD = psPlanilla(r.rid, dia);
+  const fDia = `<div class="plDiaBox"><label>Día de la salida<input type="date" id="plDia" value="${esc(dia)}" max="${esc(hoy())}"></label>
+    <span class="hint">${dia === hoy() ? "Hoy: lo que sigue en ruta." : "Reimpresión: todo lo que se le despachó ese día, con la zona con que salió."}</span></div>`;
+  const selector = ops.length ? `<div class="salSel" role="group" aria-label="Salida">${ops.map(s => `<button type="button" class="chip" data-sal="${s}" aria-pressed="${s === sel}">${esc(etq(s))} · ${deSalida(psD, s).length}</button>`).join("")}${ops.length > 1 ? `<button type="button" class="chip" data-sal="todas" aria-pressed="${sel === "todas"}">Todas las del día</button>` : ""}</div>` : "";
   const html = ds.map((d, i) => i ? htmlPlanilla(d).replace('id="planilla"', "") : htmlPlanilla(d)).join("");
-  mostrarListado("Planilla · " + r.nombre, selector + html,
+  mostrarListado("Planilla · " + r.nombre, fDia + selector + html,
     [["Compartir (WhatsApp)", () => ds.length > 1 ? compartirVarias(ds) : compartirPlanilla(ds[0]), "primary"],
      ["Imprimir / PDF", () => window.print()],
-     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(lista.map(s => textoPlanilla(r, delRepartidor(r.rid), s)).join("\n\n")); toast("Planilla copiada."); }catch(e){ toast("No se pudo copiar."); } }],
-     ["Excel", () => excelPlanilla(r.rid, lista)]]);
+     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(ds.map(textoDeDatos).join("\n\n")); toast("Planilla copiada."); }catch(e){ toast("No se pudo copiar."); } }],
+     ["Excel", () => descargarXlsx(ds.map(hojaDeDatos), `planilla-${nombreArchivo(r.nombre, "repartidor")}-${dia}${ds.length === 1 && ds[0].sal > 0 ? "-salida" + ds[0].sal : ""}.xlsx`)]]);
   $("dlgLista").classList.add("conPlanilla");
   $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
-  $("ltBody").querySelectorAll(".salSel button").forEach(b => b.onclick = () => abrirPlanilla(r, b.dataset.sal === "todas" ? "todas" : +b.dataset.sal));
+  $("ltBody").querySelectorAll(".salSel button").forEach(b => b.onclick = () => abrirPlanilla(r, b.dataset.sal === "todas" ? "todas" : +b.dataset.sal, dia));
+  $("plDia").onchange = e => { const v = e.target.value; if(v && v <= hoy()) abrirPlanilla(r, undefined, v); };
+}
+// Texto y hoja de Excel a partir de los datos de una planilla (sirven para hoy y para reimprimir otro día).
+function textoDeDatos(d){
+  const porEmp = d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ");
+  const pz = ZONAS.size && d.ps.length ? "Por zona: " + d.resZonas.map(o => `${o.z} ${o.n}`).join(" · ") + "\n" : "";
+  return `Planilla de salida · ${d.r.nombre}${d.salTxt ? " · " + d.salTxt : d.zonas.length ? " · Zonas: " + d.zonas.join(", ") : ""} · ${d.fecha}${d.reimp ? " (reimpresión)" : ""}\nTotal: ${d.ps.length}${porEmp ? " (" + porEmp + ")" : ""}\n` + pz +
+    d.ps.map((p, i) => `${i + 1}. ${p.guia}${p.emp ? " · " + p.emp : ""}${nomZona(p) ? " · " + nomZona(p) : ""}`).join("\n");
+}
+function hojaDeDatos(d){
+  const emps = empsDe(d.ps);
+  return {nombre: (d.salTxt ? d.salTxt.replace("Sin número de salida", "Sin numero") : "Planilla " + d.r.nombre).slice(0, 31), anchos: [6, 22, 18, 9, 9, 12, 30, 13], filas: [["#", "Guía", "Zona", "Calle", "Carrera", "Empresa", "Novedad", "Asignado"],
+    ...d.ps.map((p, i) => [i + 1, p.guia, nomZona(p), txtVia(p.cl), txtViaKr(p.kr), p.emp, p.nov.map(v => v.nota).join("; "), fechaHora(p.asignado)]),
+    [], [{v: "Total", b: true}, {v: d.ps.length, b: true}],
+    ...(ZONAS.size && d.ps.length ? [[], [{v: "Paquetes por zona", b: true}, {v: "Total", b: true}, ...emps.map(e => ({v: e, b: true}))], ...d.resZonas.map(o => [o.z, o.n, ...emps.map(e => o.emp[e] || 0)])] : []),
+    [], ["Repartidor", d.r.nombre], d.salTxt ? ["Salida", d.salTxt] : ["Zonas", d.zonas.join(", ")], ["Despachó", USER.name], ["Fecha", d.fecha + (d.reimp ? " (reimpresión " + fechaHora(d.ahora.toISOString()) + ")" : "")]]};
 }
 // Varias salidas: se comparten todas las imágenes juntas (o se descargan si el equipo no deja compartir archivos).
 async function compartirVarias(ds){
