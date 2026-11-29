@@ -45,7 +45,12 @@ $("btnManual").onclick = ()=>openEdit({addr:""}, true, 0);   // v2.53: queda abi
 $("btnVoice").onclick = ()=>{ openEdit({addr:""}, true); startDictation(); };
 // «Ordenar ruta»: reordena todo. Antes de la primera entrega los números siguen el nuevo orden (1, 2, 3…);
 // después, cada paquete conserva su número.
-$("btnSort").onclick = ()=>optimize(false);
+// v2.69: si se movieron paradas a mano, se pregunta antes de perder ese orden.
+$("btnSort").onclick = ()=>{
+  if(state.ordenManual && state.stops.filter(s=>s.status!=="done").length > 1)
+    confirmBox("Ordenar de nuevo", "Moviste paradas a mano. Si ordenas de nuevo, se pierde ese orden. ¿Ordenar de nuevo?", ()=>optimize(false));
+  else optimize(false);
+};
 // Dirección de partida escrita: manda sobre la última entrega si se escribe después (state.startAt).
 $("start").addEventListener("change", e=>{
   state.start = e.target.value.trim(); state.startAt = Date.now();
@@ -247,7 +252,7 @@ $("restoreFile").addEventListener("change", async e=>{
 /* ============ App instalable y sin conexión ============ */
 // Al bloquear: apaga la cámara y cierra ventanas abiertas para que no queden datos a la vista.
 window.RUTA_onLock = ()=>{ try{ stopScan(); }catch(e){} };
-const APP_VERSION = "2.68";
+const APP_VERSION = "2.69";
 $("ver").textContent = "Versión " + APP_VERSION + ". Funciona sin internet una vez abierta la primera vez.";
 if(navigator.storage && navigator.storage.estimate){
   navigator.storage.estimate().then(e=>{ if(e && e.usage) $("ver").textContent += ` Espacio usado en este celular: ${(e.usage/1048576).toFixed(1).replace(".",",")} MB (la mayor parte es el lector de etiquetas).`; }).catch(()=>{});

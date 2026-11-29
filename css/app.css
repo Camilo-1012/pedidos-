@@ -450,3 +450,25 @@ li.stop.compacta.abierta .masBtn{background:var(--ink);color:var(--bg);border-co
 /* v2.36: zona asignada por la bodega */
 .zonasHoy{display:block;font-weight:700;font-size:15px;color:var(--accent);margin-bottom:2px}
 .chip.zona{border-color:var(--accent);color:var(--accent)}
+
+/* v2.69: orden manual. El número de la parada es un botón (cambiar el número); «Orden manual» = tocar en orden. */
+.numBtn{appearance:none;background:none;border:0;padding:2px 0 0;margin:0;color:inherit;min-height:44px;min-width:40px;border-radius:8px;position:relative;cursor:pointer;text-decoration:underline dotted 2px;text-underline-offset:4px}
+.numBtn:active{background:var(--line)}
+.ordMan{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.ordMan .omFila{display:flex;align-items:center;gap:10px}
+#btnOrdMan{white-space:nowrap;flex:none}
+.ordMan .omFila .hint{margin:0;font-size:13px;line-height:1.3}
+.ordMan:not(.activo){padding:8px 12px}
+.ordMan.activo{position:fixed;left:0;right:0;bottom:0;z-index:7;margin:0;border-radius:14px 14px 0 0;border:2px solid var(--accent);border-bottom:0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));box-shadow:0 -4px 14px rgba(0,0,0,.18)}
+/* Abajo, al alcance del pulgar y tapando la barra de Waze/Escanear (no se usan mientras se ordena). */
+ol.route.tocando{padding-bottom:110px}
+.ordMan .omTxt{margin:0 0 8px;font-weight:600}
+.ordMan.activo .row{display:flex;gap:8px}
+.ordMan.activo .row button{flex:1;min-height:44px}
+ol.route.tocando .actions, ol.route.tocando .actions2, ol.route.tocando .meta, ol.route.tocando .guiaLine{display:none}
+ol.route.tocando li.stop{cursor:pointer;opacity:.8}
+ol.route.tocando li.stop.tocada{opacity:1;border-left-color:var(--ok);outline:2px solid var(--ok)}
+ol.route.tocando .numBtn{pointer-events:none}
+.toque{position:absolute;top:-6px;right:-10px;background:var(--ok);color:#fff;font:700 15px/22px var(--body);min-width:22px;height:22px;border-radius:11px;padding:0 4px;text-decoration:none}
+#puIn{font:700 32px/1.2 var(--display);text-align:center;letter-spacing:.06em}
+.puErr{color:var(--bad)}

@@ -124,6 +124,8 @@ function mapsMultiUrl(stops){
 
 /* ============ Render ============ */
 const $ = id => document.getElementById(id);
+// v2.69: orden manual. tocando = ids tocados en «Orden manual» (null = apagado); puestoDe = parada del diálogo «Cambiar el número».
+let tocando = null, puestoDe = null;
 function esc(s){ return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 
 /* Tarjeta «Siguiente paso»: lo que toca ahora, con un toque.
@@ -189,7 +191,7 @@ function render(){
   $("ordPrimKr").checked = !state.ordenPrimero || state.ordenPrimero === "carreras"; $("ordPrimCl").checked = state.ordenPrimero === "calles"; $("ordPrimAm").checked = state.ordenPrimero === "ambas";
   $("ordAsc").checked = !!state.ordenAsc;
   $("ordDirBox").hidden = !modoDirecciones();
-  $("ordInfo").textContent = modoDirecciones() ? "Los pedidos nuevos entran en su lugar. Puedes mover a mano con ▲▼; para volver a este orden, toca «Ordenar ruta»." :
+  $("ordInfo").textContent = modoDirecciones() ? "Los pedidos nuevos entran en su lugar. Puedes mover a mano: toca el número de una parada o usa «Orden manual»; para volver a este orden, toca «Ordenar ruta»." :
     "La app calcula el recorrido más corto con el mapa. Waze solo navega a cada parada: no recibe la lista completa.";
   const parts = [];
   parts.push(currentOrigin() && currentOrigin().id ? "Desde tu última entrega" : state.startGPS ? "Desde " + (state.startGPS.dirMapa || state.startGPS.cruce || (state.startGPS.dir ? "≈ " + state.startGPS.dir : "tu ubicación")) : state.start ? "Desde " + state.start : (zone().on && zone().entry ? "Entrada por " + (ZONE_ENTRIES[zone().entry]||"la zona").replace(/ \(.*\)$/,"") : "Sin punto de partida"));
@@ -276,9 +278,11 @@ function render(){
   const html = state.stops.map((s,idx)=>{
     const isDone = s.status==="done", isFail = s.status==="fail", unk = s.x===null, sinDir = sinDirBod(s);
     const numTxt = isDone ? "✓" : String(s.num);
-    const cls = "stop" + (isDone?" done":"") + (isFail?" fail":"") + (unk&&!isDone?" unk":"") + (compactas?" compacta":"") + (compactas && abiertas.has(s.id)?" abierta":"");
+    const cls = "stop" + (isDone?" done":"") + (isFail?" fail":"") + (tocando && !isDone && tocando.indexOf(s.id) >= 0 ? " tocada" : "") + (unk&&!isDone?" unk":"") + (compactas?" compacta":"") + (compactas && abiertas.has(s.id)?" abierta":"");
     return `<li class="${cls}" data-id="${s.id}">
-      <div class="num" aria-label="Parada ${numTxt}${(s.qty||1)>1?", "+s.qty+" paquetes":""}">${numTxt}${(s.qty||1)>1?`<span class="qty">×${s.qty}</span>`:""}</div>
+      ${isDone || s.example
+        ? `<div class="num" aria-label="Parada ${numTxt}${(s.qty||1)>1?", "+s.qty+" paquetes":""}">${numTxt}${(s.qty||1)>1?`<span class="qty">×${s.qty}</span>`:""}</div>`
+        : `<button type="button" class="num numBtn" data-act="puesto" aria-label="Parada ${numTxt}${(s.qty||1)>1?", "+s.qty+" paquetes":""}. Tocar para cambiar el número">${numTxt}${(s.qty||1)>1?`<span class="qty">×${s.qty}</span>`:""}${tocando && tocando.indexOf(s.id) >= 0 ? `<span class="toque" aria-hidden="true">${tocando.indexOf(s.id)+1}</span>` : ""}</button>`}
       <div>
         <div class="addr">${sinDir ? "Falta la dirección" : esc(s.label || s.addr)}</div>
         ${s.guia ? `<div class="guiaLine">${guias(s).map(g=>`<span>${esc(g)}</span>`).join("")}</div>` : ""}
@@ -337,6 +341,7 @@ function render(){
     // Con todo entregado lo dice la tarjeta «¡Ruta terminada!» (arriba); aquí no se repite.
     (doneStops.some(s=>!s.example) ? "" : `<li class="empty">${doneStops.length ? "¡No quedan pendientes! Las entregadas están abajo, en «Pedidos entregados»." : "Sin paquetes."}</li>`);
   $("listDone").innerHTML = state.stops.map((s,i)=>s.status==="done" ? html[i] : "").join("");
+  renderOrdMan();
 }
 
 function toggleDone(s){
@@ -375,7 +380,19 @@ function toggleFail(s){
   if(typeof bodegaReportar === "function") bodegaReportar(s, antes);
   save(); render();
 }
+// ▲▼ (v2.69): con la ruta en curso también se intercambian los números, para que la lista siga en orden.
+function intercambiar(a, b){
+  const A = state.stops[a], B = state.stops[b];
+  [state.stops[a], state.stops[b]] = [B, A];
+  if(rutaEnCurso() && A.status!=="done" && B.status!=="done" && A.num && B.num) [A.num, B.num] = [B.num, A.num];
+  state.ordenManual = true;
+}
 function onListClick(e){
+  // v2.69: «Orden manual» (modo tocar): cada toque en una tarjeta pendiente la pone en el siguiente puesto.
+  if(tocando && e.currentTarget.id === "list"){
+    const li = e.target.closest("li.stop"); if(!li) return;
+    e.preventDefault(); e.stopPropagation(); tocarParada(li.dataset.id); return;
+  }
   const b = e.target.closest("button[data-act]"); if(!b) return;
   const id = b.closest("li").dataset.id;
   const i = state.stops.findIndex(s=>s.id===id); if(i<0) return;
@@ -385,8 +402,9 @@ function onListClick(e){
     case "fail": toggleFail(s); return;
     case "devol": pedirDevolucion(s); return;
     case "guia": startAssign([s.id]); return;
-    case "up": if(i>0){ [state.stops[i-1],state.stops[i]]=[state.stops[i],state.stops[i-1]]; } break;
-    case "down": if(i<state.stops.length-1){ [state.stops[i+1],state.stops[i]]=[state.stops[i],state.stops[i+1]]; } break;
+    case "up": if(i>0) intercambiar(i-1, i); break;
+    case "down": if(i<state.stops.length-1) intercambiar(i, i+1); break;
+    case "puesto": abrirPuesto(s); return;
     case "edit": openEdit(s); return;
     case "mas": if(abiertas.has(s.id)) abiertas.delete(s.id); else abiertas.add(s.id); render(); return;
     case "del": confirmBox("Borrar paquete", `¿Borrar ${s.label||s.addr}?`, ()=>{ state.stops.splice(i,1); save(); render(); }); return;
@@ -396,6 +414,67 @@ function onListClick(e){
 $("list").addEventListener("click", onListClick);
 $("listDone").addEventListener("click", onListClick);
 $("doneCard").addEventListener("toggle", e=>{ if(!!state.doneOpen !== e.target.open){ state.doneOpen = e.target.open; save(); } });
+
+/* ============ Orden manual (v2.69) — lógica en js/02-ruta.js (moverAPuesto, aplicarOrdenManual) ============ */
+// A) Tocar el número de una parada → escribir el número nuevo.
+function abrirPuesto(s){
+  puestoDe = s;
+  const pend = state.stops.filter(x=>x.status!=="done"), g = grupoMover(s), enCurso = rutaEnCurso();
+  $("puTitle").textContent = `Cambiar la parada ${stopNum(s)}`;
+  $("puMsg").textContent = (s.label || s.addr || "") + ". " + (enCurso
+    ? "La ruta ya empezó: el número que escribas queda como número de esta parada. Si ya lo tiene otra, esa y las siguientes se corren uno."
+    : `Escribe el puesto en la ruta (1 a ${pend.length}). Las demás se corren.`) +
+    (g.length > 1 ? ` Los ${g.length} pedidos de esta dirección se mueven juntos.` : "");
+  $("puIn").value = ""; $("puErr").hidden = true;
+  $("dlgPuesto").showModal();
+  $("puIn").focus();
+}
+$("puNo").onclick = ()=>{ $("dlgPuesto").close(); puestoDe = null; };
+$("frmPuesto").addEventListener("submit", e=>{
+  e.preventDefault();
+  const s = puestoDe, v = $("puIn").value.trim(), n = parseInt(v, 10);
+  const pend = state.stops.filter(x=>x.status!=="done").length, enCurso = rutaEnCurso();
+  const err = !/^\d{1,3}$/.test(v) || n < 1 ? "Escribe un número (1, 2, 3…)." : !enCurso && n > pend ? `Solo hay ${pend} paradas pendientes: escribe un número del 1 al ${pend}.` : "";
+  if(err){ $("puErr").textContent = err; $("puErr").hidden = false; $("puIn").focus(); return; }   // el aviso va dentro del diálogo
+  $("dlgPuesto").close(); puestoDe = null;
+  if(s && moverAPuesto(s, n)){ save(); render(); toast(enCurso ? `Ahora es la parada ${stopNum(s)}.` : `Movida al puesto ${n}.`); }
+});
+// B) «Orden manual»: tocar las paradas en el orden de entrega.
+function renderOrdMan(){
+  const pend = state.stops.filter(x=>x.status!=="done" && !x.example);
+  const box = $("ordMan");
+  box.hidden = !tocando && pend.length < 2;
+  box.classList.toggle("activo", !!tocando);
+  $("list").classList.toggle("tocando", !!tocando);
+  $("omIdle").hidden = !!tocando; $("omActivo").hidden = !tocando;
+  if(tocando){
+    const enCurso = rutaEnCurso();
+    $("omTxt").textContent = tocando.length
+      ? `${tocando.length} de ${pend.length} en orden. Sigue tocando; las que no toques quedan después, como estaban.`
+      : "Toca las paradas en el orden en que las vas a entregar (la primera que toques será la 1)." + (enCurso ? " La ruta ya empezó: las pendientes se numeran de nuevo." : "");
+    $("omOk").disabled = !tocando.length; $("omUndo").disabled = !tocando.length;
+  }
+}
+function tocarParada(id){
+  const s = state.stops.find(x=>x.id===id); if(!s || s.status==="done" || s.example) return;
+  const g = grupoMover(s).map(x=>x.id);
+  if(tocando.indexOf(id) >= 0) tocando = tocando.filter(x=>!g.includes(x));      // tocar otra vez la quita
+  else for(const x of g) if(!tocando.includes(x)) tocando.push(x);               // los de la misma dirección van juntos
+  render();
+}
+$("btnOrdMan").onclick = ()=>{ tocando = []; abiertas.clear(); render(); };
+$("omCancel").onclick = ()=>{ tocando = null; render(); };
+$("omUndo").onclick = ()=>{
+  if(!tocando || !tocando.length) return;
+  const s = state.stops.find(x=>x.id===tocando[tocando.length-1]);
+  const g = s ? grupoMover(s).map(x=>x.id) : [tocando[tocando.length-1]];
+  tocando = tocando.filter(x=>!g.includes(x)); render();
+};
+$("omOk").onclick = ()=>{
+  const ids = tocando || []; tocando = null;
+  if(aplicarOrdenManual(ids)){ save(); toast(`Orden manual guardado: ${ids.length} parada(s) primero.`); }
+  render();
+};
 
 /* ============ Diálogos ============ */
 let editing = null, serieUlt = "";   // serieUlt: último aviso de la serie, para no perderlo al terminar

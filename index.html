@@ -165,6 +165,20 @@
     <div class="pasoBtns" id="pasoBtns"></div>
   </section>
 
+  <div class="ordMan" id="ordMan" hidden>
+    <div class="omFila" id="omIdle">
+      <button type="button" class="small" id="btnOrdMan">Orden manual</button>
+      <span class="hint">O toca el número de una parada para cambiarlo.</span>
+    </div>
+    <div id="omActivo" hidden>
+      <p class="omTxt" id="omTxt" aria-live="polite"></p>
+      <div class="row">
+        <button type="button" class="small" id="omUndo">Deshacer</button>
+        <button type="button" class="small" id="omCancel">Cancelar</button>
+        <button type="button" class="small primary" id="omOk">Listo</button>
+      </div>
+    </div>
+  </div>
   <ol class="route" id="list" aria-live="polite"></ol>
 
   <section class="card" id="doneWrap" hidden>
@@ -575,6 +589,19 @@
       <button type="button" id="histCsv">Excel resumen</button>
       <button type="button" class="danger" id="histClear">Borrar historial</button>
       <button type="submit" class="primary">Cerrar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dlgPuesto" aria-labelledby="puTitle">
+  <form id="frmPuesto">
+    <h2 id="puTitle">Cambiar el número</h2>
+    <p class="hint" id="puMsg" style="margin:0"></p>
+    <input id="puIn" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="3" autocomplete="off" enterkeyhint="done" aria-label="Número nuevo de la parada" aria-describedby="puMsg puErr">
+    <p class="hint puErr" id="puErr" role="alert" hidden></p>
+    <div class="row">
+      <button type="button" id="puNo">Cancelar</button>
+      <button type="submit" class="primary" id="puOk">Mover</button>
     </div>
   </form>
 </dialog>

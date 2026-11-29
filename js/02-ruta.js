@@ -362,6 +362,69 @@ function numerar(){
     vistos.add(s.num);
   }
 }
+/* ============ Orden manual (v2.69) ============
+   A) moverAPuesto: el repartidor escribe el número de una parada.
+      - Antes de la primera entrega: es el puesto en la lista (1 = la primera) y los números se recalculan 1, 2, 3…
+      - Con la ruta en curso: es el NÚMERO nuevo de la parada (p. ej. el que escribió en el paquete). Si ya lo tiene
+        otra, esa y las siguientes que choquen se corren +1; la parada queda en la lista antes de la siguiente en número.
+   B) aplicarOrdenManual: las tocadas, en ese orden, van primero; las demás siguen en el orden que tenían. Con la ruta en
+      curso, las pendientes se numeran de nuevo desde el número pendiente más bajo.
+   En los dos, los pedidos de la misma dirección se mueven juntos. Lo entregado no se toca. El orden y los números son de
+   cada celular (no se sincronizan). state.ordenManual avisa a «Ordenar ruta» que se perdería este orden. */
+function grupoMover(s){
+  const k = stopKey(s);
+  return state.stops.filter(x=>x===s || (x.status!=="done" && !x.example && !s.example && stopKey(x)===k));
+}
+function recomponer(pend){
+  state.stops = [...pend, ...state.stops.filter(x=>x.status==="done")];
+}
+function moverAPuesto(s, n){
+  if(!s || s.status==="done") return false;
+  n = Math.floor(Number(n)); if(!(n >= 1)) return false;
+  const grupo = grupoMover(s), enG = new Set(grupo);
+  const resto = state.stops.filter(x=>x.status!=="done" && !enG.has(x));
+  if(!rutaEnCurso()){
+    const i = Math.min(n - 1, resto.length);
+    resto.splice(i, 0, ...grupo);
+    recomponer(resto);
+  } else {
+    // Números del grupo: n, n+1… Los demás (también entregados) que choquen se corren hacia arriba en cascada.
+    const usados = new Set();
+    grupo.forEach((g, j)=>{ g.num = n + j; usados.add(g.num); });
+    const otros = state.stops.filter(x=>!enG.has(x)).sort((a, b)=>(a.num||0) - (b.num||0));
+    for(const o of otros){
+      if(!o.num) continue;
+      if(usados.has(o.num)){ let m = o.num; while(usados.has(m)) m++; o.num = m; }
+      usados.add(o.num);
+    }
+    const ult = n + grupo.length - 1;
+    let i = resto.findIndex(x=>(x.num||0) > ult);
+    if(i < 0) i = resto.length;
+    resto.splice(i, 0, ...grupo);
+    recomponer(resto);
+  }
+  state.ordenManual = true;
+  return true;
+}
+function aplicarOrdenManual(ids){
+  const porId = new Map(state.stops.map(x=>[x.id, x]));
+  const elegidas = [], vistos = new Set();
+  for(const id of ids){
+    const s = porId.get(id); if(!s || s.status==="done" || vistos.has(s)) continue;
+    for(const g of grupoMover(s)) if(!vistos.has(g)){ vistos.add(g); elegidas.push(g); }
+  }
+  if(!elegidas.length) return false;
+  const pend = [...elegidas, ...state.stops.filter(x=>x.status!=="done" && !vistos.has(x))];
+  if(rutaEnCurso()){
+    let n = Math.min(...pend.map(x=>x.num || Infinity));
+    if(!isFinite(n)) n = 1;
+    const tomados = new Set(state.stops.filter(x=>x.status==="done").map(x=>x.num));
+    for(const x of pend){ while(tomados.has(n)) n++; x.num = n++; }
+  }
+  recomponer(pend);
+  state.ordenManual = true;
+  return true;
+}
 /* v2.48: los pedidos de la misma dirección van seguidos en la lista (siguen siendo paradas aparte, cada una con su guía).
    El cálculo con la cuadrícula (calle + carrera) da costo 0 a meter una parada en cualquier punto «de paso», así que
    un pedido repetido podía quedar lejos de su gemelo (p. ej. 17 arriba y 25, 26 abajo). Se juntan en el lugar del
@@ -501,6 +564,7 @@ let optimizing = null, pendingOpt = false, optEstable = false, baseConocidas = n
 // Sin «estable» («Ordenar ruta», cambiar opciones de la ruta) se reordena todo.
 function optimize(silent, opts){
   const estable = !!(opts && opts.estable);
+  if(!estable) state.ordenManual = false;   // v2.69: reordenar todo reemplaza el orden manual
   if(optimizing){ pendingOpt = true; optEstable = optEstable && estable; return optimizing; }
   optEstable = estable;
   optimizing = optimizeNow(silent).catch(err=>console.error(err)).finally(()=>{
