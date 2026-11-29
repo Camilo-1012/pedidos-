@@ -48,11 +48,10 @@ function etaProximos(n, ahora = Date.now()){
   return out;
 }
 const horaCorta = t => new Date(t).toLocaleTimeString("es-CO", {hour:"numeric", minute:"2-digit"}).replace(/\s?a\.?\s?m\.?/i," a. m.").replace(/\s?p\.?\s?m\.?/i," p. m.");
-// Empresa que aparece en el mensaje («el domiciliario de Temu»). Se puede cambiar en la ventana de Avisar.
-const empresa = ()=> (state.empresa == null ? "Temu" : state.empresa).trim();
+// empresa(), transportadora() y quienEscribe() están en 05-pantalla.js.
 function avisoTexto(x){
-  const s = x.s, nombre = s.name ? " " + titleCase(s.name.split(" ")[0]) : "", emp = empresa();
-  return `Hola${nombre}, le escribe el domiciliario${emp ? " de " + emp : ""}. Voy en camino con su pedido para ${s.label || s.addr}${s.unit ? " (" + s.unit + ")" : ""}. ` +
+  const s = x.s, nombre = s.name ? " " + titleCase(s.name.split(" ")[0]) : "";
+  return `Hola${nombre}, le escribe ${quienEscribe(s)}. Voy en camino con su pedido para ${s.label || s.addr}${s.unit ? " (" + s.unit + ")" : ""}. ` +
     `Llego aproximadamente entre las ${horaCorta(x.desde)} y las ${horaCorta(x.hasta)}`.replace(/\.?$/, ".") + " ¿Hay alguien para recibir?";
 }
 let avisoTimer = null, avisoFirma = "";

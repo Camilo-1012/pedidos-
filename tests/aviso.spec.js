@@ -152,3 +152,31 @@ test.describe("aviso con la hora real", () => {
     expect(errs).toEqual([]);
   });
 });
+
+// v2.68: los dos mensajes (Avisar y el WhatsApp de la tarjeta) dicen de qué tienda y transportadora es el paquete.
+test("mensajes con la tienda y la transportadora (Temu · Xcargo / iMile)", async ({ page }) => {
+  const errs = vigilarErrores(page);
+  await entrar(page);
+  await cargar(page, [
+    { addr: "Calle 130A # 124-09", name: "maria lopez", phone: "3112223344", guia: "1234567890123456" },   // 16 dígitos = Xcargo
+    { addr: "Calle 130A # 124-30", phone: "3205556677", guia: "1234567890123" },                           // 13 dígitos = iMile
+    { addr: "Calle 131 # 124-10", phone: "3001112233" }                                                    // sin guía
+  ]);
+  const txt = await page.evaluate(() => state.stops.map(s => waText(s)));
+  expect(txt[0]).toBe("Hola Maria, le escribe el domiciliario de Temu (Xcargo). Voy en camino con su paquete a Calle 130A # 124-09. ¿Me confirma si hay alguien para recibir?");
+  expect(txt[1]).toContain("le escribe el domiciliario de Temu (iMile).");
+  expect(txt[2]).toContain("le escribe el domiciliario de Temu. Voy");
+  // El que mandó la bodega manda sobre la guía
+  expect(await page.evaluate(() => { const s = state.stops[2]; s.bodega = { emp: "Xcargo" }; return waText(s); })).toContain("de Temu (Xcargo).");
+  // Botón WhatsApp de la tarjeta
+  const href = await page.locator("#list li.stop").first().getByRole("link", { name: "WhatsApp" }).getAttribute("href");
+  expect(decodeURIComponent(href.split("?text=")[1])).toContain("domiciliario de Temu (Xcargo)");
+  // Avisar usa lo mismo
+  await page.click("#btnAviso");
+  const wa = decodeURIComponent((await page.locator("#avList .found").first().getByRole("link", { name: "WhatsApp" }).getAttribute("href")).split("?text=")[1]);
+  expect(wa).toMatch(/^Hola Maria, le escribe el domiciliario de Temu \(Xcargo\)\. Voy en camino con su pedido para Calle 130A # 124-09\./);
+  // Sin tienda: solo la transportadora
+  await page.fill("#avEmpresa", ""); await page.locator("#avEmpresa").dispatchEvent("change");
+  expect(await page.evaluate(() => waText(state.stops[0]))).toContain("le escribe el domiciliario (Xcargo).");
+  expect(errs).toEqual([]);
+});

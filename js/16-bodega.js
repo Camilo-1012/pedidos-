@@ -12,9 +12,7 @@ const BOD_CADA = 20000;   // cada cuánto se pregunta a la bodega qué hay asign
 const bod = Object.assign({rid:null, ult:0, cola:[], asignados:[], sinFuncion:false}, store.get(BOD_KEY) || {});
 bod.sinDatos = false;   // se vuelve a intentar en cada arranque (por si ya se corrió datos-entrega.sql)
 const guardarBod = ()=>store.set(BOD_KEY, bod);
-const gNorm = g=>String(g||"").trim().toUpperCase();
-// Empresa por el formato del código (igual que en Bodega): Xcargo = 16 dígitos (TN), iMile = 13 dígitos.
-const empDeGuia = g=>/^\d{16}$/.test(gNorm(g)) ? "Xcargo" : /^\d{13}$/.test(gNorm(g)) ? "iMile" : "";
+// gNorm y empDeGuia están en 05-pantalla.js (los usa también el mensaje de WhatsApp desde el primer dibujo).
 const esDeBodega = s=>!!(s && s.bodega);
 // Parada de la bodega a la que le falta la dirección (no se puede ubicar en el mapa).
 const sinDireccion = s=>esDeBodega(s) && s.status!=="done" && !parseAddress(s.label || s.addr);
