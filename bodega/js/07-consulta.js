@@ -83,7 +83,8 @@ let conFiltro = "";
 function listaConsulta(f){
   conFiltro = f;
   const def = {
-    bodega: ["En bodega", p => p.estado === "BODEGA", p => `Hace ${diasDesde(p.recibido)} día(s)` + (p.motivo ? " · devuelta: " + esc(p.motivo) : ""), (a, b) => a.recibido.localeCompare(b.recibido)],
+    bodega: ["En bodega (nuevos)", enBodegaNuevo, p => `Recibido hace ${diasDesde(p.recibido)} día(s)`, (a, b) => a.recibido.localeCompare(b.recibido)],
+    dev: ["Devueltos en bodega", esDevuelto, p => `Devuelto ${fechaHora(p.devAt)}${p.ultRid ? " por " + esc(repNombre(p.ultRid)) : ""} · ${esc(p.motivo || "sin motivo")}`, (a, b) => String(b.devAt).localeCompare(String(a.devAt))],
     ruta: ["En ruta", p => p.estado === "RUTA", p => "Con " + esc(repNombre(p.rid)) + " desde " + fechaHora(p.asignado), (a, b) => repNombre(a.rid).localeCompare(repNombre(b.rid), "es")],
     conf: ["Conflictos", p => !!p.conflicto, p => esc(p.conflicto), null],
     nov: ["Con novedad", p => p.nov.length && p.estado !== "ENTREGADO", p => esc(p.nov.map(n => n.nota).join("; ")), null]
@@ -94,6 +95,7 @@ function listaConsulta(f){
 }
 $("conBodega").onclick = () => listaConsulta("bodega");
 $("conRuta").onclick = () => listaConsulta("ruta");
+$("conDevueltos").onclick = () => listaConsulta("dev");
 $("conConflictos").onclick = () => listaConsulta("conf");
 $("conNovedades").onclick = () => listaConsulta("nov");
 $("conZonas").onclick = () => {

@@ -1,7 +1,7 @@
 /* Arranque de la pantalla Bodega: versión, navegación entre secciones, menú, repartidores, actualizaciones y carga de datos.
    Es la misma app que Ruta de Entregas: al publicar, el mismo número aquí, en js/09-arranque.js (APP_VERSION) y en sw.js (CACHE). */
 "use strict";
-const APP_VERSION = "2.60";
+const APP_VERSION = "2.61";
 
 /* ---- Secciones ---- */
 const VISTAS = ["vRecibir", "vDespachar", "vDevolver", "vConsultar"];
@@ -16,9 +16,9 @@ function pintarVista(){
   ({vRecibir: pintarRecibir, vDespachar: pintarDespachar, vDevolver: pintarDevolver, vConsultar: pintarConsultar})[prefs.vista]();
 }
 function pintarCabecera(){
-  let b = 0, r = 0, a = 0, e = 0; const d = hoy();
-  for(const p of PAQ.values()){ if(p.estado === "BODEGA") b++; else if(p.estado === "RUTA"){ if(diaDe(p.asignado) === d) r++; else a++; } else if(p.estado === "ENTREGADO" && diaDe(p.cerrado) === d) e++; }
-  $("stBodega").textContent = b; $("stRuta").textContent = r; $("stAntes").textContent = a; $("stEntHoy").textContent = e;
+  let b = 0, v = 0, r = 0, a = 0, e = 0; const d = hoy();
+  for(const p of PAQ.values()){ if(p.estado === "BODEGA"){ if(p.esDev) v++; else b++; } else if(p.estado === "RUTA"){ if(diaDe(p.asignado) === d) r++; else a++; } else if(p.estado === "ENTREGADO" && diaDe(p.cerrado) === d) e++; }
+  $("stBodega").textContent = b; $("stDev").textContent = v; $("stDevBox").classList.toggle("warn", v > 0); $("stRuta").textContent = r; $("stAntes").textContent = a; $("stEntHoy").textContent = e;
   $("stAntesBox").classList.toggle("warn", a > 0);
 }
 // v2.60: tocar «de días anteriores» muestra quién tiene pendientes de otros días.
@@ -29,6 +29,14 @@ $("stAntesBox").onclick = () => {
        <ul class="lista">${filas.map(([r, l]) => `<li class="paq" data-rid="${esc(r.rid)}"><div><b>${esc(r.nombre)}</b> <span class="chip warn">${l.length}</span></div><div class="hint">${esc(txtEmp(l))} · desde ${esc(fechaHora(l[l.length - 1].asignado))}</div></li>`).join("")}</ul>`
     : `<p class="hint">No hay paquetes de días anteriores en ruta.</p>`);
   $("ltBody").querySelectorAll("li[data-rid]").forEach(li => li.onclick = () => { $("dlgLista").close(); prefs.rep = li.dataset.rid; savePrefs(); mostrarVista("vDevolver"); scrollTo(0, 0); });
+};
+// v2.61: tocar «devueltos» muestra cuáles volvieron de la ruta (motivo, de quién, cuándo) y esperan volver a cargarse.
+$("stDevBox").onclick = () => {
+  const ps = paquetes(esDevuelto).sort((a, b) => String(b.devAt).localeCompare(String(a.devAt)));
+  mostrarListado(`Devueltos en bodega (${ps.length})`, ps.length
+    ? `<p class="hint">Volvieron de la ruta y están en bodega para cargarse otra vez. Al despacharlos salen de esta lista. Toca uno para ver su recorrido.</p>
+       <ul class="lista">${ps.map(p => liPaq(p, `Devuelto ${fechaHora(p.devAt)}${p.ultRid ? " por " + esc(repNombre(p.ultRid)) : ""} · ${esc(p.motivo || "sin motivo")}`)).join("")}</ul>`
+    : `<p class="hint">No hay devoluciones en bodega.</p>`);
 };
 function pintarTodo(){ pintarCabecera(); pintarVista(); if(SC.cfg) pintarEscaner(); }
 // Lo que llega de otros celulares se pinta, salvo que haya un formulario abierto (no se le mueve la pantalla a nadie).

@@ -52,7 +52,7 @@ function calcPaq(guia){
   const evs = (POR_GUIA.get(guia) || []).slice().sort(ordenEv);
   const anulados = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
   const p = {guia, emp:"", estado:"", espLote:"", recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
-    devs:0, motivo:"", nov:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, evs:[]};
+    devs:0, motivo:"", nov:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, devAt:"", evs:[]};
   for(const e of evs){
     if(e.tipo === "ANULAR" || anulados.has(e.id)) continue;
     p.evs.push(e); p.ult = e.at;
@@ -62,7 +62,7 @@ function calcPaq(guia){
       case "ESPERADO": if(!p.estado) p.estado = "ESPERADO"; if(!p.espLote) p.espLote = d.lid || ""; break;
       case "RECIBIDO":
         if(p.estado === "BODEGA" && p.recibido) break;           // repetida: no cambia nada
-        p.estado = "BODEGA"; if(!p.recibido){ p.recibido = e.at; p.recLote = d.lid || ""; }
+        p.estado = "BODEGA"; p.esDev = false; if(!p.recibido){ p.recibido = e.at; p.recLote = d.lid || ""; }
         break;
       case "ASIGNADO":
         // Dos celulares asignaron la misma guía a repartidores distintos sin ver la otra lectura (sin señal).
@@ -70,9 +70,9 @@ function calcPaq(guia){
         p.conflicto = p.estado === "RUTA" && p.rid && p.rid !== d.rid && !d.reasigna
           ? `Asignada a ${repNombre(p.rid)} y a ${repNombre(d.rid)} (lecturas de dos celulares, quizá sin señal).` : "";
         if(p.estado !== "BODEGA" && p.estado !== "RUTA") p.sinRecibir = true;
-        p.estado = "RUTA"; p.rid = p.ultRid = d.rid; p.asignado = e.at; p.cerrado = ""; p.noEstaba = ""; p.porRep = false;
+        p.estado = "RUTA"; p.rid = p.ultRid = d.rid; p.asignado = e.at; p.cerrado = ""; p.noEstaba = ""; p.porRep = false; p.esDev = false;
         break;
-      case "DEVUELTO": p.noEstaba = ""; p.conflicto = ""; p.estado = "BODEGA"; p.devs++; p.motivo = d.motivo || ""; p.ultRid = d.rid || p.rid; p.rid = ""; break;
+      case "DEVUELTO": p.noEstaba = ""; p.conflicto = ""; p.estado = "BODEGA"; p.esDev = true; p.devAt = e.at; p.devs++; p.motivo = d.motivo || ""; p.ultRid = d.rid || p.rid; p.rid = ""; break;
       // Entregado: al liquidar (despachador) o reportado por el repartidor desde su Ruta (d.por_rep), que es definitivo.
       case "ENTREGADO": p.conflicto = ""; p.noEstaba = ""; p.estado = "ENTREGADO"; p.cerrado = e.at; p.ultRid = d.rid || p.rid; p.porRep = !!d.por_rep; break;
       // «No estaba» reportado desde la Ruta: sigue en ruta con él y debe volver a la bodega (o reintentar).
@@ -223,6 +223,9 @@ function statsLote(lid){
   return {esp, esperado, rec, faltan: esp ? esp - recEsp : Math.max(0, esperado - rec), sobr: esp ? sobr : 0};
 }
 // Lo que tiene un repartidor: en ruta (por liquidar) y lo de un día (asignados, devueltos, entregados, faltantes).
+// v2.61: en bodega por devolución (volvió de la ruta y espera volver a cargarse) vs. en bodega nuevo (llegó en un cargue).
+const esDevuelto = p => p.estado === "BODEGA" && !!p.esDev;
+const enBodegaNuevo = p => p.estado === "BODEGA" && !p.esDev;
 function delRepartidor(rid, dia){
   dia = dia || hoy();
   const r = {enRuta:[], asignadosDia:[], devueltosDia:[], entregadosDia:[], faltantesDia:[]};

@@ -100,7 +100,8 @@ li.lec.mal span{color:var(--bad)}
 /* v2.60: el aviso flotante no tapa los toques (cubría «Escanear guías» 3 s) */
 .toast{pointer-events:none}
 /* v2.60: cabecera con 4 indicadores (en ruta de días anteriores se toca para ver quién) y separadores por día */
-header.top .stats{grid-template-columns:repeat(4,minmax(0,1fr))}
+header.top .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
+@media (max-width:599px){ header.top .stats{grid-template-columns:repeat(3,minmax(0,1fr))} }
 .statBtn{all:unset;box-sizing:border-box;background:rgba(255,255,255,.08);border-radius:8px;padding:6px 8px;cursor:pointer;display:block;min-width:0}
 .statBtn b,.statBtn span{display:block}
 .statBtn.warn{background:rgba(242,184,7,.22);outline:1px solid rgba(242,184,7,.6)}
