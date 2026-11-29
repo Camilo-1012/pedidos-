@@ -89,22 +89,25 @@ test("zonas: crear con aviso de cruce, ubicar al recibir, despachar con aviso de
   await page.click("#desScan");
   expect((await A.leer(page, "ZON0000001")).txt).toBe("Para Jairo · Z1 Tibabuyes");
   const r2 = await A.leer(page, "ZON0000002");
-  expect(r2.txt).toBe("Para Jairo · Z2 Lisboa · ⚠ no es de sus zonas (es de Pedro)"); expect(r2.cls).toBe("aviso");
-  expect((await A.leer(page, "ZON0000004")).txt).toBe("Para Jairo · Sin zona");   // v2.56: se dice que va sin zona
+  // v2.64: la zona de la salida (Jairo tiene una sola: Z1) manda sobre la dirección; se avisa dónde cae la dirección.
+  expect(r2.txt).toBe("Para Jairo · Z1 Tibabuyes (dirección en Z2 Lisboa)"); expect(r2.cls).toBe("aviso");
+  expect((await A.leer(page, "ZON0000004")).txt).toBe("Para Jairo · Z1 Tibabuyes");
   await page.click("#scClose");
   await page.click("#desPlanilla");
   const zonasPlanilla = await page.locator("#planilla tbody tr:not(.plZona) td:nth-child(5)").allTextContents();
-  expect(zonasPlanilla).toEqual(["Sin zona", "Z1 Tibabuyes", "Z2 Lisboa"]);
-  await expect(page.locator("#planilla .plZona")).toHaveText(["Sin zona · 1 paquete(s)", "Z1 Tibabuyes · 1 paquete(s)", "Z2 Lisboa · 1 paquete(s)"]);
+  // v2.64: los tres van en la 1ª salida de Jairo (zona Z1), aunque las direcciones caigan en otras zonas.
+  expect(zonasPlanilla).toEqual(["Z1 Tibabuyes", "Z1 Tibabuyes", "Z1 Tibabuyes"]);
+  await expect(page.locator("#planilla .plZona")).toHaveText(["Z1 Tibabuyes · 3 paquete(s)"]);
+  await expect(page.locator("#planilla .plSal")).toHaveText("1ª salida · Z1 Tibabuyes");
   // v2.56: cuadro «Paquetes por zona» con el subtotal de cada zona y el total.
   await expect(page.locator("#planilla .plTbZ thead th")).toHaveText(["Zona", "Xcargo", "Total"]);
-  await expect(page.locator("#planilla .plTbZ tbody tr")).toHaveText(["Sin zona11", "Z1 Tibabuyes11", "Z2 Lisboa11", "Total33"]);
+  await expect(page.locator("#planilla .plTbZ tbody tr")).toHaveText(["Z1 Tibabuyes33", "Total33"]);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
   const pl = Object.values(A.leerXlsx(await dl.path()))[0];
   expect(pl[0].slice(0, 5)).toEqual(["#", "Guía", "Zona", "Calle", "Carrera"]);
-  expect(pl[2].slice(1, 5)).toEqual(["ZON0000001", "Z1 Tibabuyes", "140", "110"]);
+  expect(pl[1].slice(1, 5)).toEqual(["ZON0000001", "Z1 Tibabuyes", "140", "110"]);
   const iz = pl.findIndex(f => f[0] === "Paquetes por zona");
-  expect(pl.slice(iz, iz + 4).map(f => f.slice(0, 3))).toEqual([["Paquetes por zona", "Total", "Xcargo"], ["Sin zona", 1, 1], ["Z1 Tibabuyes", 1, 1], ["Z2 Lisboa", 1, 1]]);
+  expect(pl.slice(iz, iz + 2).map(f => f.slice(0, 3))).toEqual([["Paquetes por zona", "Total", "Xcargo"], ["Z1 Tibabuyes", 3, 3]]);
   await page.locator("#dlgLista .dlgHead button").click();
 
   // Consulta: ubicar a mano un paquete sin zona y ver el resumen por zona.
@@ -117,7 +120,7 @@ test("zonas: crear con aviso de cruce, ubicar al recibir, despachar con aviso de
   await expect(page.locator("#conRes .linea")).toContainText("Ubicación Calle 130 · Carrera ?");
   await page.click("#conZonas");
   const filas = await page.locator("#conListaBox tbody tr").evaluateAll(trs => trs.map(t => [...t.children].slice(1).map(c => c.textContent).join("/")));
-  expect(filas).toEqual(["0/1", "1/1", "1/0", "0/1"]);   // Z1, Z2, Z3, Sin zona (bodega/ruta)
+  expect(filas).toEqual(["0/3", "1/0", "1/0", "0/0"]);   // Z1, Z2, Z3, Sin zona (bodega/ruta); v2.64: en ruta, zona de la salida
 
   // Cambiar el rango rezonifica sin tocar los paquetes: Z1 ampliada hasta la Calle 160 y la Carrera 150 absorbe ZON0000002 (gana por nombre).
   await page.evaluate(() => { const z = [...ZONAS.values()].find(x => x.nombre.startsWith("Z1")); registrar("ZONA", null, {...datosZona(z), cl:[132, 160], kr:[104, 150]}); });
@@ -168,14 +171,18 @@ test("Despachar: marcar las zonas de cada repartidor (una zona puede tener vario
   await page.locator('#desZonasRep button[data-zid="zc"]').click();
   await expect(page.locator('#desZonasRep button[data-zid="zb"]')).toContainText("Jairo");      // muestra quién más la lleva
   await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  // v2.64: con dos zonas, al escanear sin salida pide la zona de la 1ª salida (por defecto su primera zona).
   await page.click("#desScan");
-  await expect(page.locator("#scTarget")).toContainText("Para: Jairo · Alcaparros, Bilbao");
+  await expect(page.locator("#pdTitle")).toHaveText("1ª salida de Jairo");
+  await expect(page.locator("#pd_zid")).toHaveValue("za");
+  await A.responder(page, {});
+  await expect(page.locator("#scTarget")).toContainText("Para: Jairo · 1ª salida · Alcaparros (0)");
   expect((await A.leer(page, "ZR00000001")).txt).toBe("Para Jairo · Alcaparros");
   const r = await A.leer(page, "ZR00000003");
-  expect(r.txt).toBe("Para Jairo · Lombardia · ⚠ no es de sus zonas (es de John)"); expect(r.cls).toBe("aviso");
+  expect(r.txt).toBe("Para Jairo · Alcaparros (dirección en Lombardia)"); expect(r.cls).toBe("aviso");
   await page.click("#scClose");
   await page.click("#desPlanilla");
-  await expect(page.locator("#planilla .plInfo")).toContainText("Zonas asignadasAlcaparros, Bilbao");
+  await expect(page.locator("#planilla .plInfo")).toContainText("Salida1ª salida · Alcaparros");
   await page.locator("#dlgLista .dlgHead button").click();
   // Quitar una zona con otro toque; se guarda como evento (queda en el histórico y se sincroniza).
   await page.locator('#desZonasRep button[data-zid="zb"]').click();
@@ -236,7 +243,7 @@ test("con zonas creadas, despachar exige marcarle zona al repartidor (sin zonas 
   await page.evaluate(() => { registrar("ZONA", null, {zid: "za", nombre: "Alcaparros", color: "#1f8a4c", cl: [130, 139], kr: [null, null], activa: true}); pintarTodo(); });
   await expect(page.locator("#desScan")).toHaveClass(/bloq/);
   await expect(page.locator("#desZonasRep .uerr")).toContainText("Obligatorio");
-  await page.click("#desScan", { force: true });       // aria-disabled: igual se puede tocar y avisa
+  await page.locator("#desScan").evaluate(b => b.click());   // aria-disabled: igual se puede tocar y avisa
   await expect(page.locator("#dlgScan")).toBeHidden();
   await expect(page.locator("#toast")).toContainText("Primero marca la zona de Jairo");
   expect(await page.evaluate(() => asignarGuia("ZO00000001").then(r => r.txt))).toBe("Marca primero la zona de Jairo.");
@@ -244,7 +251,7 @@ test("con zonas creadas, despachar exige marcarle zona al repartidor (sin zonas 
   await expect(page.locator("#desScan")).not.toHaveClass(/bloq/);
   await page.click("#desScan");
   // v2.54: recibido solo con la guía (sin datos): toma la zona del repartidor al despacharlo.
-  expect((await A.leer(page, "ZO00000001")).txt).toBe("Para Jairo · Alcaparros (sin datos: su zona)");
+  expect((await A.leer(page, "ZO00000001")).txt).toBe("Para Jairo · Alcaparros");   // v2.64: zona de su 1ª salida
   await page.click("#scClose");
   expect(errs).toEqual([]);
 });
@@ -296,7 +303,7 @@ test("v2.46: planilla de salida: presentación de empresa, imprime arriba de la 
   for(const g of ["2600000000000001", "6100000000002"]) await A.leer(page, g);
   await page.click("#scClose");
   await page.click("#desPlanilla");
-  await expect(page.locator("#planilla .plNum b")).toHaveText(/^PS-\d{6}-\d{4}-JC$/);
+  await expect(page.locator("#planilla .plNum b")).toHaveText(/^PS-\d{6}-\d{4}-JC-S1$/);
   await expect(page.locator("#planilla .plRes")).toContainText("2paquetes en total1Xcargo1iMile");
   await expect(page.locator("#planilla .plFirmas")).toContainText("Recibí conforme (repartidor)");
   // Compartir: con «compartir» del celular se manda la imagen PNG.

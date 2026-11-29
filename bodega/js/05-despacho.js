@@ -22,6 +22,7 @@ function pintarDespachar(){
   const x = delRepartidor(r.rid);
   pintarZonasRep(r);
   pintarZonasDespacho(r.rid);
+  pintarSalida(r);
   const sinZona = faltaZona(r);
   ["desScan", "desEscribir"].forEach(id => { $(id).classList.toggle("bloq", sinZona); $(id).setAttribute("aria-disabled", String(sinZona)); });
   kpis($("desKpis"), [[x.asignadosDia.length, "asignados hoy"], [x.enRutaHoy.length, "en ruta de hoy", "zone"], [x.enRutaAntes.length, "en ruta de días anteriores", x.enRutaAntes.length ? "warn" : ""], [x.devueltosDia.length, "devueltos hoy"], [x.entregadosDia.length, "entregados hoy", "ok"]]);
@@ -37,15 +38,71 @@ function pintarDespachar(){
     ...(x.enRutaAntes.length ? [sep("De días anteriores (por liquidar)", x.enRutaAntes.length), ...x.enRutaAntes.map(filaL)] : [])], 40, "Todavía no lleva paquetes.");
 }
 
+/* ===== v2.64: salidas del día (1ª, 2ª, 3ª…), cada una con su zona =====
+   Lo escaneado en una salida queda en la zona de la salida (ASIGNADO d.sal, d.zsal), aunque la dirección caiga en
+   otra zona; la dirección no se borra. La planilla sale por salida o todas las del día. Sin cambios en Supabase. */
+const ordSal = n => n + "ª";
+function salidasDe(rid, dia){
+  dia = dia || hoy();
+  const m = new Map();
+  for(const p of PAQ.values()) for(const e of p.evs){
+    const d = e.d || {};
+    if(e.tipo !== "ASIGNADO" || d.rid !== rid || !d.sal || diaDe(e.at) !== dia) continue;
+    const o = m.get(d.sal) || {n: +d.sal, zid: d.zsal || "", at: e.at}; if(e.at < o.at) o.at = e.at; m.set(d.sal, o);
+  }
+  return [...m.values()].sort((a, b) => a.n - b.n);
+}
+function salidaActual(rid){
+  const s = (prefs.salAct || {})[rid];
+  if(s && s.dia === hoy()) return s;
+  const l = salidasDe(rid); return l.length ? {...l[l.length - 1], dia: hoy()} : null;
+}
+const paqDeSalida = (rid, n) => paquetes(p => p.ultRid === rid && p.sal === n && diaDe(p.asignado) === hoy() && p.estado !== "BODEGA");
+function fijarSalida(rid, n, zid){ prefs.salAct = {...(prefs.salAct || {}), [rid]: {dia: hoy(), n, zid: zid || ""}}; savePrefs(); }
+async function nuevaSalida(r){
+  const n = Math.max(0, ...salidasDe(r.rid).map(o => o.n), ...(salidaActual(r.rid) ? [salidaActual(r.rid).n] : [])) + 1;
+  const zs = zonasActivas();
+  if(!zs.length){ fijarSalida(r.rid, n, ""); pintarDespachar(); return true; }
+  const mias = zonasDeRep(r.rid), usadas = new Set(salidasDe(r.rid).map(o => o.zid));
+  const orden = [...mias, ...zs.filter(z => !mias.some(m => m.zid === z.zid))];
+  const def = (mias.find(z => !usadas.has(z.zid)) || mias[0] || zs[0]).zid;
+  const v = await pedir({title: `${ordSal(n)} salida de ${r.nombre}`, msg: "Elige la zona de esta salida. Todo lo que escanees queda en esta zona, aunque la dirección sea de otra.",
+    fields: [{id: "zid", label: "Zona", type: "select", options: orden.map(z => [z.zid, z.nombre + (mias.some(m => m.zid === z.zid) ? "" : " (no es de sus zonas)")]), value: def}], yes: "Empezar " + ordSal(n) + " salida"});
+  if(!v) return false;
+  fijarSalida(r.rid, n, v.zid); pintarDespachar(); return true;
+}
+// Antes de escanear: si no hay salida hoy, se crea (con una sola zona del repartidor, sola; con varias, se pregunta).
+async function exigirSalida(){
+  const r = repActual(); if(!r) return false;
+  if(salidaActual(r.rid)) return true;
+  const mias = zonasDeRep(r.rid);
+  if(!zonasActivas().length || mias.length === 1){ fijarSalida(r.rid, 1, mias.length === 1 ? mias[0].zid : ""); pintarDespachar(); return true; }
+  return nuevaSalida(r);
+}
+function pintarSalida(r){
+  const box = $("desSalida"); if(!box) return;
+  const s = salidaActual(r.rid), l = salidasDe(r.rid);
+  if(s && !l.some(o => o.n === s.n)) l.push(s);
+  const zn = zid => { const z = ZONAS.get(zid); return z ? z.nombre : ""; };
+  box.innerHTML = `<div class="salAct"><div><span class="hint">Salida actual</span><b>${s ? ordSal(s.n) + " salida" + (s.zid ? " · " + esc(zn(s.zid)) : "") : "Ninguna hoy"}</b></div>
+      <button type="button" class="small" id="desNuevaSal">Nueva salida</button></div>
+    ${l.length > 1 || (l.length && paqDeSalida(r.rid, l[0].n).length) ? `<div class="salLista">${l.map(o => `<span class="chip${s && o.n === s.n ? " zona" : ""}"${s && o.n === s.n && ZONAS.get(o.zid) ? ` style="--zc:${esc(ZONAS.get(o.zid).color)}"` : ""}>${ordSal(o.n)}${o.zid ? " · " + esc(zn(o.zid)) : ""} · ${paqDeSalida(r.rid, o.n).length}</span>`).join("")}</div>` : ""}
+    <p class="hint" style="margin:0">${s && s.zid ? "Lo que escanees queda en <b>" + esc(zn(s.zid)) + "</b>, aunque la dirección sea de otra zona." : "Cada salida (1ª, 2ª, 3ª…) sale aparte en la planilla."}</p>`;
+  $("desNuevaSal").onclick = () => nuevaSalida(r);
+}
+function datosSalida(rid){ const s = salidaActual(rid); return s ? {sal: s.n, zsal: s.zid || ""} : {}; }
+function zonaRuta(p, rid, ds){ const z = ds && ds.zsal && ZONAS.get(ds.zsal); return {...zonaParaRuta(p, rid), ...(z ? {zona: z.nombre} : {})}; }
 async function asignarGuia(g){
   const r = repActual(); if(!r) return {tipo:"mal", txt:"Elige primero el repartidor."};
   if(faltaZona(r)) return {tipo:"mal", txt:"Marca primero la zona de " + r.nombre + "."};
+  if(!salidaActual(r.rid) && !await exigirSalida()) return {tipo:"mal", txt:"Elige primero la salida (Nueva salida)."};
+  const ds = datosSalida(r.rid);
   const p = paq(g), evs = [];
   if(p && p.estado === "RUTA"){
     if(p.rid === r.rid) return {tipo:"rep", txt:"Ya la lleva " + r.nombre};
     if(!await preguntarEnEscaner(`${g} la tiene ${repNombre(p.rid)}. ¿Pasársela a ${r.nombre}?`, "Pasar a " + r.nombre)) return {tipo:"mal", txt:"Omitida: la sigue teniendo " + repNombre(p.rid)};
-    const u = zonaAlDespachar(g, r.rid); if(u) evs.push(u.id);
-    evs.push(registrar("ASIGNADO", g, {rid: r.rid, reasigna: true, de: p.rid, ...zonaParaRuta(paq(g), r.rid)}).id);
+    const u = ds.zsal ? null : zonaAlDespachar(g, r.rid); if(u) evs.push(u.id);
+    evs.push(registrar("ASIGNADO", g, {rid: r.rid, reasigna: true, de: p.rid, ...zonaRuta(paq(g), r.rid, ds), ...ds}).id);
     return {tipo:"ok", txt:`Pasada de ${repNombre(p.rid)} a ${r.nombre}`, evs};
   }
   let recibida = false;
@@ -62,13 +119,14 @@ async function asignarGuia(g){
     recibida = true;
   }
   // v2.54: sin datos (solo la guía): toma la zona del repartidor, que es como el despachador organizó los paquetes.
-  const u = zonaAlDespachar(g, r.rid); if(u) evs.push(u.id);
-  evs.push(registrar("ASIGNADO", g, {rid: r.rid, ...zonaParaRuta(paq(g), r.rid)}).id);
-  const q = paq(g), z = zonaDe(q);
+  const u = ds.zsal ? null : zonaAlDespachar(g, r.rid); if(u) evs.push(u.id);
+  evs.push(registrar("ASIGNADO", g, {rid: r.rid, ...zonaRuta(paq(g), r.rid, ds), ...ds}).id);
+  const q = paq(g), z = zonaDe(q), zd = ds.zsal ? zonaDir(q) : null;
+  const dirOtra = zd && z && zd.zid !== z.zid ? " (dirección en " + zd.nombre + ")" : "";
   // Paquete de una zona que no es de este repartidor: solo se avisa (puede ser un apoyo), no se bloquea.
   const mias = zonasDeRep(r.rid), otraZona = z && mias.length && !mias.some(m => m.zid === z.zid);
   const deQuien = otraZona ? repsDeZona(z.zid).map(x => x.nombre).join(", ") : "";
-  return {tipo:"ok", txt:(recibida ? "Recibida y para " : "Para ") + r.nombre + (VINC.has(r.rid) ? " · ya le sale en su app" : "") + (z ? " · " + z.nombre + (u ? " (sin datos: su zona)" : "") : zonasActivas().length ? " · Sin zona" : "") + (otraZona ? " · ⚠ no es de sus zonas" + (deQuien ? " (es de " + deQuien + ")" : "") : "") + (q.nov.length ? " · tiene novedad: " + q.nov[q.nov.length - 1].nota : ""), evs, cls: q.nov.length || otraZona ? "aviso" : ""};
+  return {tipo:"ok", txt:(recibida ? "Recibida y para " : "Para ") + r.nombre + (VINC.has(r.rid) ? " · ya le sale en su app" : "") + (z ? " · " + z.nombre + dirOtra + (u ? " (sin datos: su zona)" : "") : zonasActivas().length ? " · Sin zona" : "") + (otraZona ? " · ⚠ no es de sus zonas" + (deQuien ? " (es de " + deQuien + ")" : "") : "") + (q.nov.length ? " · tiene novedad: " + q.nov[q.nov.length - 1].nota : ""), evs, cls: q.nov.length || otraZona || dirOtra ? "aviso" : ""};
 }
 /* ---- Corregir una asignación equivocada (v2.37) ----
    Desde Despachar → «Lleva» (tocar el paquete) o desde Consultar. Nada se borra: queda en el histórico que se asignó
@@ -102,8 +160,9 @@ function corregirAsignacion(g, alTerminar){
   $("ccReps").querySelectorAll("button[data-rid]").forEach(b => b.onclick = () => {
     const r = REPS.get(b.dataset.rid); if(!r) return;
     if(faltaZona(r)){ toast(`${r.nombre} no tiene zona: márcasela primero en Despachar.`); return; }
-    zonaAlDespachar(g, r.rid);
-    registrar("ASIGNADO", g, {rid: r.rid, reasigna: true, de: p.rid, motivo: "Corrección", ...zonaParaRuta(paq(g), r.rid)});
+    const ds = datosSalida(r.rid);
+    if(!ds.zsal) zonaAlDespachar(g, r.rid);
+    registrar("ASIGNADO", g, {rid: r.rid, reasigna: true, de: p.rid, motivo: "Corrección", ...zonaRuta(paq(g), r.rid, ds), ...ds});
     fin(`${g}: pasada de ${quien} a ${r.nombre}.`);
   });
 }
@@ -120,7 +179,9 @@ function zonaParaRuta(p, rid){
 }
 const cfgDespacho = () => ({
   titulo:"Despachar", alLeer: asignarGuia,
-  objetivo: () => { const r = repActual(); if(!r) return ""; const zs = zonasDeRep(r.rid).map(z => z.nombre); const l = delRepartidor(r.rid).enRuta; return `Para: ${r.nombre}${zs.length ? " · " + zs.join(", ") : ""} · lleva ${l.length}${l.length ? " (" + txtEmp(l) + ")" : ""}`; },
+  objetivo: () => { const r = repActual(); if(!r) return ""; const s = salidaActual(r.rid), zs = zonasDeRep(r.rid).map(z => z.nombre); const l = delRepartidor(r.rid).enRuta;
+    const sal = s ? ` · ${ordSal(s.n)} salida${s.zid && ZONAS.get(s.zid) ? " · " + ZONAS.get(s.zid).nombre : ""} (${paqDeSalida(r.rid, s.n).length})` : (zs.length ? " · " + zs.join(", ") : "");
+    return `Para: ${r.nombre}${sal} · lleva ${l.length}${l.length ? " (" + txtEmp(l) + ")" : ""}`; },
   contador: () => "asignadas en esta pasada", alCerrar: pintarTodo
 });
 // v2.37: con zonas creadas, es obligatorio marcarle al repartidor su(s) zona(s) antes de despachar (para que no se olvide).
@@ -133,26 +194,31 @@ function exigirZona(){
   if(box){ box.scrollIntoView({behavior: "smooth", block: "center"}); box.classList.remove("falta"); void box.offsetWidth; box.classList.add("falta"); }
   return false;
 }
-$("desScan").onclick = () => exigirZona() && abrirEscaner(cfgDespacho());
-$("desEscribir").onclick = () => exigirZona() && escribirGuia(cfgDespacho());
+$("desScan").onclick = async () => { if(exigirZona() && await exigirSalida()) abrirEscaner(cfgDespacho()); };
+$("desEscribir").onclick = async () => { if(exigirZona() && await exigirSalida()) escribirGuia(cfgDespacho()); };
 
 /* ---- Planilla de salida ---- */
 // Planilla agrupada por zona (y dentro, por calle y carrera): así el repartidor carga en orden.
 const nomZona = p => (zonaDe(p) || {nombre: ZONAS.size ? "Sin zona" : ""}).nombre;
 function ordenPlanilla(lista){ return lista.slice().sort((a, b) => nomZona(a).localeCompare(nomZona(b), "es", {numeric:true}) || (a.cl ?? 999) - (b.cl ?? 999) || (a.kr ?? 999) - (b.kr ?? 999) || a.guia.localeCompare(b.guia)); }
-function textoPlanilla(r, x){
-  x = {...x, enRuta: x.enRutaHoy || x.enRuta};   // v2.60: la planilla es la salida de hoy
+function textoPlanilla(r, x, sal){
+  x = {...x, enRuta: deSalida(x.enRutaHoy || x.enRuta, sal)};   // v2.60: la planilla es la salida de hoy (v2.64: o una salida)
+  const st = sal ? datosPlanilla(r, sal).salTxt : "";
   const porEmp = Object.fromEntries(conteoEmp(x.enRuta).map(([e, n]) => [e || "Sin empresa", n]));
   const zs = zonasDeRep(r.rid).map(z => z.nombre);
   const pz = ZONAS.size && x.enRuta.length ? "Por zona: " + resumenZonas(ordenPlanilla(x.enRuta)).map(o => `${o.z} ${o.n}`).join(" · ") + "\n" : "";
-  return `Planilla de salida · ${r.nombre}${zs.length ? " · Zonas: " + zs.join(", ") : ""} · ${fechaHora(new Date().toISOString())}\nTotal: ${x.enRuta.length} (${Object.entries(porEmp).map(([k, v]) => k + " " + v).join(", ")})${conteoProv(x.enRuta).some(([pv]) => pv) ? " · Proveedor: " + txtProv(x.enRuta) : ""}\n` + pz +
+  return `Planilla de salida · ${r.nombre}${st ? " · " + st : zs.length ? " · Zonas: " + zs.join(", ") : ""} · ${fechaHora(new Date().toISOString())}\nTotal: ${x.enRuta.length} (${Object.entries(porEmp).map(([k, v]) => k + " " + v).join(", ")})${conteoProv(x.enRuta).some(([pv]) => pv) ? " · Proveedor: " + txtProv(x.enRuta) : ""}\n` + pz +
     ordenPlanilla(x.enRuta).map((p, i) => `${i + 1}. ${p.guia}${p.emp ? " · " + p.emp : ""}${nomZona(p) ? " · " + nomZona(p) : ""}`).join("\n");
 }
 /* v2.46: planilla con presentación de empresa (impresión / PDF) y para compartir por WhatsApp como imagen. */
-function datosPlanilla(r){
-  const x = delRepartidor(r.rid), ps = ordenPlanilla(x.enRutaHoy), ahora = new Date();   // v2.60: la salida de hoy
+// v2.64: sal = número de salida (solo esa), -1 = las de hoy sin número, nada = todo lo de hoy.
+const deSalida = (ps, sal) => !sal ? ps : ps.filter(p => sal === -1 ? !p.sal : p.sal === sal);
+function datosPlanilla(r, sal){
+  const x = delRepartidor(r.rid), ps = ordenPlanilla(deSalida(x.enRutaHoy, sal)), ahora = new Date();   // v2.60: la salida de hoy
   const ini = r.nombre.split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
-  return {r, ps, ahora, num: `PS-${String(ahora.getFullYear()).slice(2)}${pad2(ahora.getMonth()+1)}${pad2(ahora.getDate())}-${pad2(ahora.getHours())}${pad2(ahora.getMinutes())}-${ini}`,
+  const so = sal > 0 ? (salidasDe(r.rid).find(o => o.n === sal) || salidaActual(r.rid) || {n: sal}) : null;
+  const salTxt = so ? ordSal(so.n) + " salida" + (so.zid && ZONAS.get(so.zid) ? " · " + ZONAS.get(so.zid).nombre : "") : sal === -1 ? "Sin número de salida" : "";
+  return {r, ps, ahora, sal: sal || 0, salTxt, num: `PS-${String(ahora.getFullYear()).slice(2)}${pad2(ahora.getMonth()+1)}${pad2(ahora.getDate())}-${pad2(ahora.getHours())}${pad2(ahora.getMinutes())}-${ini}${sal > 0 ? "-S" + sal : ""}`,
     fecha: fechaHora(ahora.toISOString()), zonas: zonasDeRep(r.rid).map(z => z.nombre), emp: conteoEmp(ps), prov: conteoProv(ps).filter(([pv]) => pv),
     porZona: (() => { const m = new Map(); ps.forEach(p => { const z = nomZona(p) || "—"; m.set(z, (m.get(z) || 0) + 1); }); return m; })(),
     resZonas: resumenZonas(ps), antes: x.enRutaAntes.length};
@@ -183,11 +249,11 @@ function htmlPlanilla(d){
     filas += `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(provDe(p) || "")}</td><td>${esc(ZONAS.size ? z : "")}</td><td>${esc(ubicCorta(p))}${p.nov.length ? `<div class="plNov">Novedad: ${esc(p.nov.map(n => n.nota).join("; "))}</div>` : ""}</td><td class="c"><span class="plChk"></span></td></tr>`;
   });
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de salida</h1></div>
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de salida</h1>${d.salTxt ? `<div class="plSal">${esc(d.salTxt)}</div>` : ""}</div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
-      <div><span>Zonas asignadas</span><b>${esc(d.zonas.join(", ") || "—")}</b></div>
+      <div><span>${d.salTxt ? "Salida" : "Zonas asignadas"}</span><b>${esc(d.salTxt || d.zonas.join(", ") || "—")}</b></div>
       <div><span>Despachó</span><b>${esc(USER.name)}</b></div>
       <div><span>Fecha y hora</span><b>${esc(d.fecha)}</b></div>
     </section>
@@ -218,11 +284,11 @@ function imagenPlanilla(d){
   g.fillStyle = "#1f2a2a"; g.fillRect(0, 0, W, 150);
   g.fillStyle = "#f5c22d"; g.fillRect(0, 150, W, 8);
   txt("RUTA DE ENTREGAS · BODEGA", P, 58, F("700", 22), "#f5c22d");
-  txt("Planilla de salida", P, 112, F("800", 46), "#fff");
+  txt("Planilla de salida" + (d.salTxt ? " · " + d.salTxt : ""), P, 112, F("800", d.salTxt ? 36 : 46), "#fff");
   txt("N.º " + d.num, W - P, 70, F("700", 24), "#fff", "right");
   txt(d.fecha, W - P, 108, F("500", 22), "#cfd8d8", "right");
   // Datos
-  const info = [["Repartidor", d.r.nombre], ["Zonas asignadas", d.zonas.join(", ") || "—"], ["Despachó", USER.name], ["Fecha y hora", d.fecha]];
+  const info = [["Repartidor", d.r.nombre], d.salTxt ? ["Salida", d.salTxt] : ["Zonas asignadas", d.zonas.join(", ") || "—"], ["Despachó", USER.name], ["Fecha y hora", d.fecha]];
   info.forEach(([k, v], i) => { const x = P + (i % 2) * ((W - 2 * P) / 2), y = 205 + Math.floor(i / 2) * 64; txt(k.toUpperCase(), x, y, F("600", 17), "#6b7676"); txt(corta(v, (W - 2 * P) / 2 - 20, F("700", 26)), x, y + 32, F("700", 26)); });
   // Resumen
   let y = 350; const cajas = [[d.ps.length, "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv])];
@@ -277,7 +343,7 @@ function imagenPlanilla(d){
 }
 async function compartirPlanilla(d){
   const nombre = `planilla-${d.r.nombre.replace(/\s+/g, "-").toLowerCase()}-${d.num}.png`;
-  const texto = `Planilla de salida ${d.num}\nRepartidor: ${d.r.nombre}\nPaquetes: ${d.ps.length}` + (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + (d.zonas.length ? `\nZonas: ${d.zonas.join(", ")}` : "") + (ZONAS.size && d.ps.length ? "\nPor zona: " + d.resZonas.map(o => `${o.z} ${o.n}`).join(" · ") : "");
+  const texto = `Planilla de salida ${d.num}${d.salTxt ? " · " + d.salTxt : ""}\nRepartidor: ${d.r.nombre}\nPaquetes: ${d.ps.length}` + (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + (d.zonas.length ? `\nZonas: ${d.zonas.join(", ")}` : "") + (ZONAS.size && d.ps.length ? "\nPor zona: " + d.resZonas.map(o => `${o.z} ${o.n}`).join(" · ") : "");
   try{
     const blob = await imagenPlanilla(d), file = new File([blob], nombre, {type: "image/png"});
     if(navigator.canShare && navigator.canShare({files: [file]})){ await navigator.share({files: [file], title: "Planilla de salida", text: texto}); return; }
@@ -287,14 +353,39 @@ async function compartirPlanilla(d){
     toast("Imagen descargada: adjúntala en el chat de WhatsApp que se abrió.");
   }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
 }
-$("desPlanilla").onclick = () => {
-  const r = repActual(); if(!r) return;
-  const d = datosPlanilla(r);
-  mostrarListado("Planilla · " + r.nombre, htmlPlanilla(d),
-    [["Compartir (WhatsApp)", () => compartirPlanilla(d), "primary"],
+// v2.64: con salidas numeradas se elige 1ª, 2ª… o «Todas las del día» (cada salida en su hoja al imprimir).
+function opcionesSalida(r){
+  const hoyPs = delRepartidor(r.rid).enRutaHoy, ops = salidasDe(r.rid).filter(o => hoyPs.some(p => p.sal === o.n)).map(o => o.n);
+  if(hoyPs.some(p => !p.sal) && ops.length) ops.push(-1);
+  return ops;
+}
+function abrirPlanilla(r, sel){
+  const ops = opcionesSalida(r);
+  if(!ops.length) sel = 0; else if(sel === undefined){ const s = salidaActual(r.rid); sel = s && ops.includes(s.n) ? s.n : ops[ops.length - 1]; }
+  const lista = sel === "todas" ? ops : [sel];
+  const ds = lista.map(s => datosPlanilla(r, s));
+  const etq = s => s === -1 ? "Sin número" : datosPlanilla(r, s).salTxt;
+  const selector = ops.length ? `<div class="salSel" role="group" aria-label="Salida">${ops.map(s => `<button type="button" class="chip" data-sal="${s}" aria-pressed="${s === sel}">${esc(etq(s))} · ${deSalida(delRepartidor(r.rid).enRutaHoy, s).length}</button>`).join("")}${ops.length > 1 ? `<button type="button" class="chip" data-sal="todas" aria-pressed="${sel === "todas"}">Todas las del día</button>` : ""}</div>` : "";
+  const html = ds.map((d, i) => i ? htmlPlanilla(d).replace('id="planilla"', "") : htmlPlanilla(d)).join("");
+  mostrarListado("Planilla · " + r.nombre, selector + html,
+    [["Compartir (WhatsApp)", () => ds.length > 1 ? compartirVarias(ds) : compartirPlanilla(ds[0]), "primary"],
      ["Imprimir / PDF", () => window.print()],
-     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(textoPlanilla(r, delRepartidor(r.rid))); toast("Planilla copiada."); }catch(e){ toast("No se pudo copiar."); } }],
-     ["Excel", () => excelPlanilla(r.rid)]]);
+     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(lista.map(s => textoPlanilla(r, delRepartidor(r.rid), s)).join("\n\n")); toast("Planilla copiada."); }catch(e){ toast("No se pudo copiar."); } }],
+     ["Excel", () => excelPlanilla(r.rid, lista)]]);
   $("dlgLista").classList.add("conPlanilla");
   $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
-};
+  $("ltBody").querySelectorAll(".salSel button").forEach(b => b.onclick = () => abrirPlanilla(r, b.dataset.sal === "todas" ? "todas" : +b.dataset.sal));
+}
+// Varias salidas: se comparten todas las imágenes juntas (o se descargan si el equipo no deja compartir archivos).
+async function compartirVarias(ds){
+  try{
+    const files = [];
+    for(const d of ds) files.push(new File([await imagenPlanilla(d)], `planilla-${d.r.nombre.replace(/\s+/g, "-").toLowerCase()}-${d.num}.png`, {type: "image/png"}));
+    const texto = ds.map(d => `${d.salTxt || "Planilla"}: ${d.ps.length} paquete(s)`).join("\n");
+    if(navigator.canShare && navigator.canShare({files})){ await navigator.share({files, title: "Planillas de salida", text: texto}); return; }
+    files.forEach(f => { const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); });
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+    toast("Imágenes descargadas: adjúntalas en el chat de WhatsApp que se abrió.");
+  }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
+}
+$("desPlanilla").onclick = () => { const r = repActual(); if(r) abrirPlanilla(r); };

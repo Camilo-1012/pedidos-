@@ -1,6 +1,7 @@
-// v2.54: paquetes sin datos (no vinieron en un listado con dirección): se reciben solo con la guía, sin pedir calle
-// ni carrera, y al despacharlos toman la zona del repartidor (así los organiza el despachador). El repartidor completa
-// la dirección en su Ruta escaneando la etiqueta (eso ya lo cubre conexion.spec.js).
+// Paquetes sin datos (v2.54) y salidas del día con su zona (v2.64).
+// Sin datos: se reciben solo con la guía (sin pedir calle ni carrera). Al despachar, cada salida (1ª, 2ª…) tiene una
+// zona y todo lo escaneado en ella queda en esa zona, aunque la dirección caiga en otra (la dirección no se borra).
+// La planilla sale por salida o «Todas las del día». El repartidor completa la dirección en su Ruta (conexion.spec.js).
 const { test, expect } = require("@playwright/test");
 const A = require("./ayuda");
 
@@ -14,9 +15,10 @@ async function preparar(page){
     pintarTodo();
   });
 }
-const zonaYUbic = (page, g) => page.evaluate(x => { const p = paq(x); const z = zonaDe(p); return {zona: z ? z.nombre : "", ubic: ubicTxt(p), auto: !!p.zonaAuto, estado: p.estado}; }, g);
+const zonaYUbic = (page, g) => page.evaluate(x => { const p = paq(x); const z = zonaDe(p); return {zona: z ? z.nombre : "", ubic: ubicTxt(p), estado: p.estado, sal: p.sal}; }, g);
+const leerEn = async (page, g, cl) => { const p = A.leer(page, g); await expect(page.locator("#scUbic")).toBeVisible(); await page.fill("#ubCl", String(cl)); await page.fill("#ubKr", "100"); await page.click("#ubOk"); await p; };
 
-test("recibir sin datos no pide calle ni carrera; al despachar toma la zona elegida del repartidor y Deshacer la quita", async ({ page }) => {
+test("recibir sin datos no pide calle ni carrera; la salida elegida pone la zona; Deshacer la quita", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await preparar(page);
   await A.nuevoLote(page, "Xcargo", "Sin listado");
@@ -24,104 +26,113 @@ test("recibir sin datos no pide calle ni carrera; al despachar toma la zona eleg
   await expect(page.locator("#recUbic")).not.toBeChecked();
   await page.click("#recScan");
   for(const g of ["SD00000001", "SD00000002", "SD00000003"]){
-    const r = await A.leer(page, g);
-    expect(r.txt).toBe("Recibida → sin zona");
+    expect((await A.leer(page, g)).txt).toBe("Recibida → sin zona");
     await expect(page.locator("#scUbic")).toBeHidden();
   }
   await page.click("#scClose");
   await expect(page.locator("#recZonas .zcell", { hasText: "Sin zona" })).toHaveText("3Sin zonaXC 3");
 
-  // Jairo lleva dos zonas: aparece «Paquetes sin datos van a la zona», por defecto la primera.
   await page.click('nav.tabs button[data-v="vDespachar"]');
   await page.locator("#desReps button", { hasText: "Jairo" }).click();
   await page.locator('#desZonasRep button[data-zid="za"]').click();
-  await expect(page.locator("#desZonaSin")).toHaveCount(0);                // con una sola zona no hace falta elegir
   await page.locator('#desZonasRep button[data-zid="zb"]').click();
-  await expect(page.locator("#desZonaSin button")).toHaveText(["Alcaparros", "Bilbao"]);
-  // v2.56: con varias zonas no se adivina: sin elegir, el paquete sin datos queda «Sin zona».
-  await expect(page.locator('#desZonaSin button[aria-pressed="true"]')).toHaveCount(0);
+  await expect(page.locator("#desSalida")).toContainText("Ninguna hoy");
+  // Dos zonas: al escanear pide la zona de la 1ª salida.
   await page.click("#desScan");
-  expect((await A.leer(page, "SD00000003")).txt).toBe("Para Jairo · Sin zona");
-  expect(await zonaYUbic(page, "SD00000003")).toMatchObject({zona: "", auto: false});
-  await page.click("#scClose");
-  await page.locator('#desZonaSin button[data-zsin="zb"]').click();
-  await expect(page.locator('#desZonaSin button[aria-pressed="true"]')).toHaveText("Bilbao");
-
-  await page.click("#desScan");
-  expect((await A.leer(page, "SD00000001")).txt).toBe("Para Jairo · Bilbao (sin datos: su zona)");
-  expect((await A.leer(page, "SD00000002")).txt).toBe("Para Jairo · Bilbao (sin datos: su zona)");
-  expect(await zonaYUbic(page, "SD00000001")).toEqual({zona: "Bilbao", ubic: "Sin datos · zona del repartidor al despachar", auto: true, estado: "RUTA"});
-  // La zona viaja con la asignación (le llega al repartidor en su Ruta).
-  expect(await page.evaluate(() => (POR_GUIA.get("SD00000001") || []).filter(e => e.tipo === "ASIGNADO").pop().d.zona)).toBe("Bilbao");
-  // Deshacer quita la asignación y la zona puesta al despachar.
+  await expect(page.locator("#pdTitle")).toHaveText("1ª salida de Jairo");
+  await expect(page.locator("#pd_zid option")).toHaveText(["Alcaparros", "Bilbao", "Lombardia (no es de sus zonas)"]);
+  await A.responder(page, {zid: "zb"});
+  expect((await A.leer(page, "SD00000001")).txt).toBe("Para Jairo · Bilbao");
+  expect((await A.leer(page, "SD00000002")).txt).toBe("Para Jairo · Bilbao");
+  expect(await zonaYUbic(page, "SD00000001")).toEqual({zona: "Bilbao", ubic: "Sin ubicación", estado: "RUTA", sal: 1});
+  expect(await page.evaluate(() => (POR_GUIA.get("SD00000001") || []).filter(e => e.tipo === "ASIGNADO").pop().d)).toMatchObject({zona: "Bilbao", sal: 1, zsal: "zb"});
   await page.click("#scUndo");
-  expect(await zonaYUbic(page, "SD00000002")).toEqual({zona: "", ubic: "Sin ubicación", auto: false, estado: "BODEGA"});
+  expect(await zonaYUbic(page, "SD00000002")).toEqual({zona: "", ubic: "Sin ubicación", estado: "BODEGA", sal: 0});
   await page.click("#scClose");
+  await expect(page.locator("#desSalida .salAct b")).toHaveText("1ª salida · Bilbao");
+  await expect(page.locator("#desZonaSin")).toHaveCount(0);        // con salida, el selector de «sin datos» sobra
   expect(errs).toEqual([]);
 });
 
-test("pasar a otro repartidor cambia la zona puesta al despachar; una zona escrita a mano o por calle no se toca", async ({ page }) => {
+test("la zona de la salida manda sobre la dirección (con aviso); al corregir o devolver vuelve la de la dirección", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await preparar(page);
   await A.nuevoLote(page, "Xcargo", "Mixto");
   await page.check("#recUbic");
   await page.click("#recScan");
-  const p = A.leer(page, "SD00000010"); await expect(page.locator("#scUbic")).toBeVisible();
-  await page.fill("#ubCl", "155"); await page.fill("#ubKr", "100"); await page.click("#ubOk"); await p;      // Lombardia por calle
+  await leerEn(page, "SD00000010", 155);                                                                   // dirección en Lombardia
   const q = A.leer(page, "SD00000011"); await expect(page.locator("#scUbic")).toBeVisible(); await page.click("#ubSaltar"); await q;   // sin datos
   await page.click("#scClose");
   await page.uncheck("#recUbic");
-
   await page.click('nav.tabs button[data-v="vDespachar"]');
   await page.locator("#desReps button", { hasText: "John" }).click();
   await page.locator('#desZonasRep button[data-zid="zc"]').click();
   await page.locator("#desReps button", { hasText: "Jairo" }).click();
   await page.locator('#desZonasRep button[data-zid="za"]').click();
-  await page.click("#desScan");
+  await page.click("#desScan");                                        // una sola zona: la 1ª salida se crea sola
   const r = await A.leer(page, "SD00000010");
-  expect(r.txt).toBe("Para Jairo · Lombardia · ⚠ no es de sus zonas (es de John)");   // tenía calle: conserva su zona
-  expect((await A.leer(page, "SD00000011")).txt).toBe("Para Jairo · Alcaparros (sin datos: su zona)");
+  expect(r.txt).toBe("Para Jairo · Alcaparros (dirección en Lombardia)"); expect(r.cls).toBe("aviso");
+  expect((await A.leer(page, "SD00000011")).txt).toBe("Para Jairo · Alcaparros");
   await page.click("#scClose");
-
-  // Corregir: pasar el paquete sin datos a John → toma la zona de John.
-  await page.locator('#desLista li[data-guia="SD00000011"]').click();
+  // Corregir: pasar SD00000010 a John (sin salida hoy) → vuelve la zona de su dirección.
+  await page.locator('#desLista li[data-guia="SD00000010"]').click();
   await page.locator("#ccReps button", { hasText: "John" }).click();
-  expect(await zonaYUbic(page, "SD00000011")).toEqual({zona: "Lombardia", ubic: "Sin datos · zona del repartidor al despachar", auto: true, estado: "RUTA"});
-  expect(await zonaYUbic(page, "SD00000010")).toMatchObject({zona: "Lombardia", auto: false});
+  expect(await zonaYUbic(page, "SD00000010")).toMatchObject({zona: "Lombardia", estado: "RUTA", sal: 0});
+  // Devolver SD00000011: vuelve a bodega sin la zona de la salida.
+  await page.click('nav.tabs button[data-v="vDevolver"]');
+  await page.locator("#devReps button", { hasText: "Jairo" }).click();
+  await page.click("#devScan"); await A.leer(page, "SD00000011"); await page.click("#scClose");
+  expect(await zonaYUbic(page, "SD00000011")).toEqual({zona: "", ubic: "Sin ubicación", estado: "BODEGA", sal: 0});
   expect(errs).toEqual([]);
 });
 
-test("v2.56: planilla con subtotal por zona y empresa (como el caso de Alejandro: varias zonas, Xcargo e iMile)", async ({ page }) => {
+test("varias salidas en el día: cada una con su zona; planilla por salida y «Todas las del día» (subtotal por zona y empresa)", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await preparar(page);
-  const leerEn = async (g, cl) => { const p = A.leer(page, g); await expect(page.locator("#scUbic")).toBeVisible(); await page.fill("#ubCl", String(cl)); await page.fill("#ubKr", "100"); await page.click("#ubOk"); await p; };
   await A.nuevoLote(page, "Xcargo", "XC");
   await page.check("#recUbic");
   await page.click("#recScan");
-  await leerEn("2600000000000001", 132); await leerEn("2600000000000002", 133);   // Alcaparros: 2 XC
-  await leerEn("2600000000000003", 145);                                           // Bilbao: 1 XC
-  await leerEn("2600000000000004", 155);                                           // Lombardia: 1 XC
+  await leerEn(page, "2600000000000001", 132); await leerEn(page, "2600000000000002", 155); await leerEn(page, "2600000000000003", 145);
   await page.click("#scClose");
   await A.nuevoLote(page, "iMile", "IM");
-  await page.click("#recScan");
-  await leerEn("6111000000001", 135); await leerEn("6111000000002", 156);           // Alcaparros 1 iM · Lombardia 1 iM
-  await page.click("#scClose");
+  await page.click("#recScan"); await leerEn(page, "6111000000001", 135); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
   await page.locator("#desReps button", { hasText: "Jairo" }).click();
   for(const z of ["za", "zb", "zc"]) await page.locator(`#desZonasRep button[data-zid="${z}"]`).click();
-  await page.click("#desScan");
-  for(const g of ["2600000000000001", "2600000000000002", "6111000000001", "2600000000000003", "2600000000000004", "6111000000002"]) await A.leer(page, g);
+  // 1ª salida: Alcaparros (2 XC + 1 iM; uno con dirección en Lombardia).
+  await page.click("#desScan"); await A.responder(page, {zid: "za"});
+  for(const g of ["2600000000000001", "2600000000000002", "6111000000001"]) await A.leer(page, g);
   await page.click("#scClose");
+  // 2ª salida: Bilbao.
+  await page.click("#desNuevaSal");
+  await expect(page.locator("#pdTitle")).toHaveText("2ª salida de Jairo");
+  await expect(page.locator("#pd_zid")).toHaveValue("zb");             // propone la zona que aún no salió
+  await A.responder(page, {});
+  await page.click("#desScan"); await A.leer(page, "2600000000000003"); await page.click("#scClose");
+  await expect(page.locator("#desSalida .salLista .chip")).toHaveText(["1ª · Alcaparros · 3", "2ª · Bilbao · 1"]);
+
+  // Planilla: abre en la salida actual (2ª).
   await page.click("#desPlanilla");
+  await expect(page.locator("#ltBody .salSel button")).toHaveText(["1ª salida · Alcaparros · 3", "2ª salida · Bilbao · 1", "Todas las del día"]);
+  await expect(page.locator("#ltBody .salSel button[aria-pressed='true']")).toHaveText("2ª salida · Bilbao · 1");
+  await expect(page.locator("#planilla .plSal")).toHaveText("2ª salida · Bilbao");
+  await expect(page.locator("#planilla .plNum b")).toHaveText(/-S2$/);
+  await expect(page.locator("#planilla .plTb tbody tr:not(.plZona)")).toHaveCount(1);
+  // 1ª salida: subtotal por zona y empresa.
+  await page.locator("#ltBody .salSel button", { hasText: "1ª salida" }).click();
+  await expect(page.locator("#planilla .plSal")).toHaveText("1ª salida · Alcaparros");
   await expect(page.locator("#planilla .plTbZ thead th")).toHaveText(["Zona", "Xcargo", "iMile", "Total"]);
-  await expect(page.locator("#planilla .plTbZ tbody tr")).toHaveText(["Alcaparros213", "Bilbao101", "Lombardia112", "Total426"]);
-  await expect(page.locator("#planilla .plZona")).toHaveText(["Alcaparros · 3 paquete(s)", "Bilbao · 1 paquete(s)", "Lombardia · 2 paquete(s)"]);
-  // Imagen para WhatsApp y texto: también llevan el subtotal por zona.
-  const img = await page.evaluate(async () => { const b = await imagenPlanilla(datosPlanilla(REPS.get(prefs.rep))); return b.size; });
+  await expect(page.locator("#planilla .plTbZ tbody tr")).toHaveText(["Alcaparros213", "Total213"]);
+  // Todas: una planilla por salida (cada una en su hoja al imprimir).
+  await page.locator("#ltBody .salSel button", { hasText: "Todas" }).click();
+  await expect(page.locator("#ltBody .pl")).toHaveCount(2);
+  await expect(page.locator("#ltBody .pl .plSal")).toHaveText(["1ª salida · Alcaparros", "2ª salida · Bilbao"]);
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  expect(Object.keys(A.leerXlsx(await dl.path()))).toEqual(["1ª salida · Alcaparros", "2ª salida · Bilbao"]);
+  const rid = await page.evaluate(() => prefs.rep);
+  expect(await page.evaluate(r => textoPlanilla(REPS.get(r), delRepartidor(r), 1), rid)).toContain("Planilla de salida · Jairo · 1ª salida · Alcaparros");
+  const img = await page.evaluate(async r => (await imagenPlanilla(datosPlanilla(REPS.get(r), 1))).size, rid);
   expect(img).toBeGreaterThan(10000);
-  expect(await page.evaluate(() => textoPlanilla(REPS.get(prefs.rep), delRepartidor(prefs.rep)))).toContain("Por zona: Alcaparros 3 · Bilbao 1 · Lombardia 2");
-  await page.screenshot({ path: test.info().outputPath("planilla-zonas.png"), fullPage: false });
-  const png = await page.evaluate(async () => { const b = await imagenPlanilla(datosPlanilla(REPS.get(prefs.rep))); return await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); }); });
-  require("fs").writeFileSync(test.info().outputPath("planilla-whatsapp.png"), Buffer.from(png.split(",")[1], "base64"));
+  await page.screenshot({ path: test.info().outputPath("salidas.png") });
   expect(errs).toEqual([]);
 });

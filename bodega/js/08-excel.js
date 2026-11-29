@@ -52,15 +52,20 @@ function excelDia(dia){
     [C.tot("TOTAL"), C.tot(evHoy.length + " movimiento(s)"), C.tot(""), C.tot(""), C.tot("")], [10,22,24,40,16]);
   descargarXlsx([resumen, paqHoy, porZona, hojaBod, movs], `bodega-${dia}.xlsx`);
 }
-function excelPlanilla(rid){
-  const x0 = delRepartidor(rid), n = repNombre(rid), x = {...x0, enRuta: x0.enRutaHoy};   // v2.60: salida de hoy
-  descargarXlsx([{nombre:"Planilla " + n, anchos:[6,22,18,9,9,12,30,13], filas:[["#","Guía","Zona","Calle","Carrera","Empresa","Novedad","Asignado"],
+function excelPlanilla(rid, sals){
+  sals = sals && sals.length && sals[0] ? sals : [0];   // v2.64: una hoja por salida
+  const n = repNombre(rid);
+  descargarXlsx(sals.map(sal => hojaPlanilla(rid, sal)), `planilla-${nombreArchivo(n, "repartidor")}-${hoy()}${sals.length === 1 && sals[0] > 0 ? "-salida" + sals[0] : ""}.xlsx`);
+}
+function hojaPlanilla(rid, sal){
+  const x0 = delRepartidor(rid), n = repNombre(rid), x = {...x0, enRuta: deSalida(x0.enRutaHoy, sal)};   // v2.60: salida de hoy
+  const st = sal ? datosPlanilla(REPS.get(rid) || {rid, nombre: n}, sal).salTxt : "";
+  return {nombre: (st ? st.replace("Sin número de salida", "Sin numero") : "Planilla " + n).slice(0, 31), anchos:[6,22,18,9,9,12,30,13], filas:[["#","Guía","Zona","Calle","Carrera","Empresa","Novedad","Asignado"],
     ...ordenPlanilla(x.enRuta).map((p, i) => [i + 1, p.guia, nomZona(p), txtVia(p.cl), txtViaKr(p.kr), p.emp, p.nov.map(v => v.nota).join("; "), fechaHora(p.asignado)]),
     [], [{v:"Total", b:true}, {v:x.enRuta.length, b:true}],
     ...(ZONAS.size && x.enRuta.length ? [[], [{v:"Paquetes por zona", b:true}, {v:"Total", b:true}, ...empsDe(x.enRuta).map(e => ({v:e, b:true}))],
       ...resumenZonas(ordenPlanilla(x.enRuta)).map(o => [o.z, o.n, ...empsDe(x.enRuta).map(e => o.emp[e] || 0)])] : []),
-    [], ["Repartidor", n], ["Zonas", zonasDeRep(rid).map(z => z.nombre).join(", ")], ["Despachó", USER.name], ["Fecha", fechaHora(new Date().toISOString())]]}],
-    `planilla-${nombreArchivo(n, "repartidor")}-${hoy()}.xlsx`);
+    [], ["Repartidor", n], st ? ["Salida", st] : ["Zonas", zonasDeRep(rid).map(z => z.nombre).join(", ")], ["Despachó", USER.name], ["Fecha", fechaHora(new Date().toISOString())]]};
 }
 /* Excel de la recepción de un lote (v2.51): lo que llegó a la bodega en ese cargue, con formato de empresa.
    Hojas: Resumen (conteos por empresa y zona), Recibidos (en el orden en que se leyeron), Faltan y Fuera del listado. */

@@ -97,6 +97,17 @@ li.lec.mal span{color:var(--bad)}
 
 /* v2.33: separación entre los bloques de cada sección (antes quedaban pegados) */
 #recInfo,#desInfo,#devInfo{display:flex;flex-direction:column;gap:12px}
+/* v2.64: salidas del día */
+.salBox{display:flex;flex-direction:column;gap:6px;border:1px solid var(--line,#d7dddd);border-radius:10px;padding:8px 10px}
+.salAct{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.salAct b{display:block;font-size:18px}
+.salAct .hint{display:block;margin:0;font-size:12px}
+.salLista,.salSel{display:flex;flex-wrap:wrap;gap:6px}
+.salSel{margin-bottom:10px}
+.salSel button[aria-pressed="true"]{background:var(--accent,#f2b807);color:#1f2a2a;border-color:var(--accent,#f2b807)}
+.plSal{color:#f5c22d;font-weight:700;font-size:18px;margin-top:2px}
+.pl + .pl{margin-top:24px}
+@media print{ .salSel{display:none!important} .pl + .pl{break-before:page;margin-top:0} }
 /* v2.63: marcar rápido en la liquidación */
 .lqBusca{border:1px solid var(--line,#d7dddd);border-radius:10px;padding:8px 10px;display:flex;flex-direction:column;gap:8px;margin:0}
 .lqBusca legend{font-size:13px;font-weight:700;padding:0 4px}

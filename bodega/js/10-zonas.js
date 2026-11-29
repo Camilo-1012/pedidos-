@@ -43,6 +43,13 @@ function zonasDeRep(rid){
 const repsDeZona = zid => repsActivos().filter(r => zonasDeRep(r.rid).some(z => z.zid === zid));
 function zonaDe(p){
   if(!p) return null;
+  // v2.64: despachado en una salida con zona: esa zona manda (aunque la dirección caiga en otra). Al volver a bodega se quita.
+  if(p.zsal){ const z = ZONAS.get(p.zsal); if(z && z.activa) return z; }
+  return zonaDir(p);
+}
+// Zona según la dirección (calle/carrera) o la elegida a mano, sin la de la salida.
+function zonaDir(p){
+  if(!p) return null;
   if(p.zidManual){ const z = ZONAS.get(p.zidManual); return z && z.activa ? z : null; }
   return zonaPorUbic(p.cl, p.kr);
 }
@@ -211,7 +218,7 @@ function pintarZonasRep(r){
     <div class="zsel" role="group" aria-label="Zonas de ${esc(r.nombre)}">${zs.map(z => {
       const otros = repsDeZona(z.zid).filter(x => x.rid !== r.rid).map(x => x.nombre);
       return `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zid="${esc(z.zid)}" aria-pressed="${mias.has(z.zid)}">${esc(z.nombre)}${otros.length ? `<small> · ${esc(otros.join(", "))}</small>` : ""}</button>`;
-    }).join("")}</div>` + (mias.size > 1 ? (() => { const zs2 = zonasDeRep(r.rid), sel = zonaSinDatosDe(r.rid);
+    }).join("")}</div>` + (mias.size > 1 && !(salidaActual(r.rid) || {}).zid ? (() => { const zs2 = zonasDeRep(r.rid), sel = zonaSinDatosDe(r.rid);
       return `<p class="hint" style="margin:8px 0 0">Paquetes sin datos (sin calle ni carrera) van a la zona: <small>(si no eliges, quedan «Sin zona»)</small></p>
     <div class="zsel" id="desZonaSin" role="group" aria-label="Zona de los paquetes sin datos">${zs2.map(z => `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zsin="${esc(z.zid)}" aria-pressed="${sel && sel.zid === z.zid}">${esc(z.nombre)}</button>`).join("")}</div>`; })() : "");
   box.querySelectorAll("button[data-zid]").forEach(b => b.onclick = () => {

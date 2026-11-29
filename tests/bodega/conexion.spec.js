@@ -216,8 +216,15 @@ test("la zona del paquete y las zonas del repartidor le llegan a su Ruta (v2.36)
   await bo.page.locator("#desReps button", { hasText: "Andrea" }).click();
   await bo.page.locator('#desZonasRep button[data-zid="za"]').click();
   await bo.page.locator('#desZonasRep button[data-zid="zb"]').click();
+  // v2.64: 1ª salida Alcaparros y 2ª salida Bilbao; la zona de cada salida le llega a su Ruta.
   await bo.page.click("#desScan");
-  await A.leer(bo.page, "2696271051298372"); await A.leer(bo.page, "6110586210761");
+  await A.responder(bo.page, {zid: "za"});
+  await A.leer(bo.page, "2696271051298372");
+  await bo.page.click("#scClose");
+  await bo.page.click("#desNuevaSal");
+  await A.responder(bo.page, {zid: "zb"});
+  await bo.page.click("#desScan");
+  await A.leer(bo.page, "6110586210761");
   await bo.page.click("#scClose");
   await bo.page.evaluate(() => syncNow(false));
 
