@@ -1,0 +1,75 @@
+// v2.65: devolución olvidada después de liquidar (pasa de entregado a devuelto y sale de pagos) e historial de
+// devoluciones con filtros (fechas, repartidor, motivo, proveedor, guía), dónde está hoy el paquete y Excel.
+const { test, expect } = require("@playwright/test");
+const A = require("./ayuda");
+
+test("devolución después de liquidar e historial de devoluciones para reclamos", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "Jairo"); await A.agregarRep(page, "Leydi");
+  await A.nuevoLote(page, "Xcargo", "L1");
+  const gs = ["HD00000001", "HD00000002", "HD00000003", "HD00000004"];
+  await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await page.click("#desScan"); for(const g of gs.slice(0, 3)) await A.leer(page, g); await page.click("#scClose");
+  await page.locator("#desReps button", { hasText: "Leydi" }).click();
+  await page.click("#desScan"); await A.leer(page, "HD00000004"); await page.click("#scClose");
+
+  // Jairo: devuelve HD1 (Dirección errada) y se liquida (HD2 y HD3 entregados).
+  await page.click('nav.tabs button[data-v="vDevolver"]');
+  await page.locator("#devReps button", { hasText: "Jairo" }).click();
+  await page.selectOption("#devMotivo", "Dirección errada");
+  await page.click("#devScan"); await A.leer(page, "HD00000001"); await page.click("#scClose");
+  await page.click("#devCerrar"); await page.click("#ltActs button.primary");
+  await expect(page.locator("#dlgLista")).toBeHidden();
+  expect(await page.evaluate(() => paq("HD00000002").estado)).toBe("ENTREGADO");
+  const entJairo = () => page.evaluate(() => entregadosDe(repsActivos().find(r => r.nombre === "Jairo").rid).length);
+  expect(await entJairo()).toBe(2);
+  // Se olvidó HD2: después de liquidar se escanea en Devolver → pregunta y queda devuelto; sale de pagos.
+  await page.selectOption("#devMotivo", "Rechazado por el cliente");
+  await page.click("#devScan");
+  const q = A.leer(page, "HD00000002");
+  await expect(page.locator("#scAsk")).toContainText("HD00000002 figura como entregado. ¿Registrarla como devuelta a la bodega?");
+  await page.click("#scAskYes");
+  expect((await q).txt).toBe("Devuelta · Rechazado por el cliente");
+  await page.click("#scClose");
+  expect(await page.evaluate(() => [paq("HD00000002").estado, paq("HD00000002").esDev, repNombre(paq("HD00000002").ultRid)])).toEqual(["BODEGA", true, "Jairo"]);
+  expect(await entJairo()).toBe(1);
+  // Leydi: HD4 marcada Devolución en la liquidación (motivo por defecto: el elegido en Devolver).
+  await page.locator("#devReps button", { hasText: "Leydi" }).click();
+  await page.click("#devCerrar");
+  await page.selectOption('#ltBody select[data-guia="HD00000004"]', "DEVUELTO");
+  await page.click("#ltActs button.primary"); await A.responder(page, {});
+
+  // Historial.
+  await page.click("#devHist");
+  await expect(page.locator("#ltTitle")).toHaveText("Historial de devoluciones");
+  await expect(page.locator("#hdN")).toHaveText("3 devolución(es) · 3 Xcargo");
+  const filas = page.locator("#hdLista li.paq");
+  await expect(filas).toHaveCount(3);
+  await expect(filas.nth(0)).toContainText("HD00000004");
+  await expect(filas.nth(0)).toContainText(/Rechazado por el cliente · repartidor Leydi · registró Camilo \(en la liquidación\)/);
+  await expect(filas.nth(1)).toContainText(/HD00000002.*Rechazado por el cliente · repartidor Jairo/s);
+  await expect(filas.nth(2)).toContainText("Hoy: En bodega (devuelto)");
+  // Filtros.
+  await page.selectOption("#hdRep", { label: "Jairo" });
+  await expect(page.locator("#hdN")).toHaveText("2 devolución(es) · 2 Xcargo");
+  await page.selectOption("#hdMot", "Dirección errada");
+  await expect(filas).toHaveCount(1);
+  await page.selectOption("#hdMot", ""); await page.selectOption("#hdRep", "");
+  await page.fill("#hdGuia", "0004");
+  await expect(filas).toHaveCount(1);
+  await page.fill("#hdGuia", "");
+  await page.fill("#hdDe", "2020-01-01"); await page.fill("#hdA", "2020-01-31"); await page.locator("#hdA").dispatchEvent("change");
+  await expect(page.locator("#hdLista")).toContainText("No hay devoluciones con esos filtros.");
+  await page.fill("#hdA", await page.evaluate(() => hoy())); await page.locator("#hdA").dispatchEvent("change");
+  await expect(filas).toHaveCount(3);
+  // Excel.
+  const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  const hoja = A.leerXlsx(await dl.path())["Devoluciones"];
+  expect(hoja[0]).toEqual(["Fecha y hora", "Guía", "Empresa", "Proveedor", "Repartidor", "Motivo", "Registró", "En liquidación", "Dónde está hoy"]);
+  expect(hoja.slice(1, 4).map(f => [f[1], f[4], f[5], f[7] || ""])).toEqual([["HD00000004", "Leydi", "Rechazado por el cliente", "Sí"], ["HD00000002", "Jairo", "Rechazado por el cliente", ""], ["HD00000001", "Jairo", "Dirección errada", ""]]);
+  await page.screenshot({ path: test.info().outputPath("historial.png") });
+  expect(errs).toEqual([]);
+});

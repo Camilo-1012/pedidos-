@@ -258,3 +258,74 @@ function pintarDevProv(){
   const n = paquetes(esDevuelto).length;
   $("devProvN").textContent = n; $("devProvN").hidden = !n;
 }
+
+/* ===== v2.65: historial de devoluciones (para reclamos) =====
+   Cada devolución registrada (escaneada, en la liquidación o después de liquidar) con fecha y hora, guía, empresa,
+   proveedor, repartidor, motivo, quién la registró y dónde está hoy el paquete. Filtros por fechas, repartidor,
+   motivo, proveedor y guía; exporta a Excel. Usa lo que tiene este celular (últimos 30 días); para más atrás,
+   Consultar → «Excel por fechas» (nube). Las devoluciones deshechas no salen. */
+function devolucionesHist(f){
+  const de = f.de ? new Date(f.de + "T00:00:00").toISOString() : "", a = f.a ? (() => { const d = new Date(f.a + "T00:00:00"); d.setDate(d.getDate() + 1); return d.toISOString(); })() : "";
+  const g = (f.g || "").toUpperCase().replace(/[^A-Z0-9-]/g, "");
+  const out = [];
+  for(const p of PAQ.values()) for(const e of p.evs){
+    if(e.tipo !== "DEVUELTO") continue;
+    const d = e.d || {};
+    if(de && e.at < de || a && e.at >= a) continue;
+    if(f.rid && d.rid !== f.rid) continue;
+    if(f.mot && (d.motivo || "Sin motivo") !== f.mot) continue;
+    if(f.prov && provDe(p) !== f.prov) continue;
+    if(g && !p.guia.includes(g)) continue;
+    out.push({p, e});
+  }
+  return out.sort((x, y) => String(y.e.at).localeCompare(String(x.e.at)));
+}
+function dondeEsta(p){
+  if(p.estado === "RETORNADO") return `Entregado al proveedor ${p.retProv || ""}${p.retActa ? " (acta " + p.retActa + ")" : ""} · ${fechaHora(p.retAt)}`;
+  if(p.estado === "BODEGA") return p.esDev ? "En bodega (devuelto)" : "En bodega";
+  if(p.estado === "RUTA") return "En ruta con " + repNombre(p.rid) + " desde " + fechaHora(p.asignado);
+  return (ESTADOS[p.estado] || p.estado || "—") + (p.cerrado ? " · " + fechaHora(p.cerrado) : "");
+}
+function filtrosHist(){
+  const v = id => ($(id) || {}).value || "";
+  return {de: v("hdDe"), a: v("hdA"), rid: v("hdRep"), mot: v("hdMot"), prov: v("hdProv"), g: v("hdGuia")};
+}
+function pintarHist(){
+  const l = devolucionesHist(filtrosHist());
+  $("hdN").textContent = `${l.length} devolución(es)` + (l.length ? " · " + txtEmp(l.map(x => x.p)) : "");
+  pintarLista($("hdLista"), l.map(({p, e}) => liPaq(p, `<b>Devuelto ${esc(fechaHora(e.at))}</b><br>${esc((e.d || {}).motivo || "Sin motivo")} · repartidor ${esc(repNombre((e.d || {}).rid))} · registró ${esc(e.por || "—")}${e.d && e.d.liq ? " (en la liquidación)" : ""}<br>Hoy: ${esc(dondeEsta(p))}`)), 50, "No hay devoluciones con esos filtros.");
+}
+$("devHist").onclick = () => {
+  const d = hoy(), d7 = diaDe(new Date(Date.now() - 6 * 864e5).toISOString());
+  const reps = [...REPS.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  const todos = devolucionesHist({});
+  const mots = [...new Set(todos.map(x => (x.e.d || {}).motivo || "Sin motivo"))].sort((a, b) => a.localeCompare(b, "es"));
+  const provs = [...new Set(todos.map(x => provDe(x.p)).filter(Boolean))].sort((a, b) => a.localeCompare(b, "es"));
+  const op = (v, t) => `<option value="${esc(v)}">${esc(t)}</option>`;
+  mostrarListado("Historial de devoluciones",
+    `<p class="hint">Cada devolución con su motivo, repartidor, quién la registró y dónde está hoy el paquete. Este celular guarda los últimos 30 días; para más atrás usa Consultar → «Excel por fechas».</p>
+    <div class="hdFiltros">
+      <label>Desde<input type="date" id="hdDe" value="${d7}"></label>
+      <label>Hasta<input type="date" id="hdA" value="${d}"></label>
+      <label>Repartidor<select id="hdRep">${op("", "Todos")}${reps.map(r => op(r.rid, r.nombre)).join("")}</select></label>
+      <label>Motivo<select id="hdMot">${op("", "Todos")}${mots.map(m => op(m, m)).join("")}</select></label>
+      <label>Proveedor<select id="hdProv">${op("", "Todos")}${provs.map(pv => op(pv, pv)).join("")}</select></label>
+      <label>Guía<input id="hdGuia" placeholder="Guía o parte" autocomplete="off"></label>
+    </div>
+    <p class="hint" id="hdN" role="status"></p>
+    <ul class="lista" id="hdLista"></ul>`,
+    [["Excel", () => excelHist(filtrosHist())], ["Cerrar", () => $("dlgLista").close(), "primary"]]);
+  ["hdDe", "hdA", "hdRep", "hdMot", "hdProv"].forEach(id => $(id).onchange = pintarHist);
+  $("hdGuia").oninput = pintarHist;
+  pintarHist();
+};
+function excelHist(f){
+  const l = devolucionesHist(f);
+  if(!l.length){ toast("No hay devoluciones con esos filtros."); return; }
+  descargarXlsx([{nombre: "Devoluciones", anchos: [16, 22, 10, 12, 20, 24, 14, 10, 40], filas: [
+    ["Fecha y hora", "Guía", "Empresa", "Proveedor", "Repartidor", "Motivo", "Registró", "En liquidación", "Dónde está hoy"],
+    ...l.map(({p, e}) => [fechaHora(e.at), p.guia, p.emp || "", provDe(p), repNombre((e.d || {}).rid), (e.d || {}).motivo || "Sin motivo", e.por || "", e.d && e.d.liq ? "Sí" : "", dondeEsta(p)]),
+    [], [{v: "Total", b: true}, {v: l.length, b: true}],
+    ["Filtros", `${f.de || "…"} a ${f.a || "…"}${f.rid ? " · " + repNombre(f.rid) : ""}${f.mot ? " · " + f.mot : ""}${f.prov ? " · " + f.prov : ""}${f.g ? " · guía " + f.g : ""}`]]}],
+    `devoluciones-${f.de || "inicio"}-a-${f.a || hoy()}.xlsx`);
+}
