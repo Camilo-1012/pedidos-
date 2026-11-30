@@ -204,6 +204,9 @@ function render(){
   // Ruta desplegable: cerrada muestra paradas, km y desde dónde arranca. Abierta por defecto la primera vez.
   const kmTxt = $("stKm").textContent + (real ? " km reales" : " km aprox.");
   $("routeSum").textContent = pend.length ? `${pend.length} ${pend.length===1?"parada":"paradas"} · ${kmTxt} · ${parts[0]}` : `Sin paradas pendientes · ${parts[0]}`;
+  // v2.69: «Agregar paquete» también se despliega y se recoge (abierta por defecto; se recuerda por celular).
+  const aOpen = state.addOpen !== false;
+  if($("addCard").open !== aOpen) $("addCard").open = aOpen;
   const rOpen = state.rutaOpen !== false;
   if($("routeCard").open !== rOpen) $("routeCard").open = rOpen;
   if($("routeOpts").open !== !!state.optsOpen) $("routeOpts").open = !!state.optsOpen;

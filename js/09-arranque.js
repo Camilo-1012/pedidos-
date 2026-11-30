@@ -186,6 +186,7 @@ for(const id of ["vehCarro","vehMoto","vehPie"]) $(id).addEventListener("change"
     : `Tiempos estimados para ${e.target.value === "moto" ? "moto" : "carro"}.`);
   optimize(true, {estable:true});
 });
+$("addCard").addEventListener("toggle", e=>{ if((state.addOpen !== false) !== e.target.open){ state.addOpen = e.target.open; save(); } });
 $("routeCard").addEventListener("toggle", e=>{ if(state.rutaOpen !== e.target.open){ state.rutaOpen = e.target.open; save(); } });
 $("btnCopy").onclick = async ()=>{
   let n=0;

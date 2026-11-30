@@ -422,7 +422,7 @@ li.stop.compacta .actions{grid-template-columns:1fr 1fr 1.25fr auto}
 li.stop.compacta .actions .masBtn{min-width:52px}
 li.stop.compacta.abierta .masBtn{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 /* Método de carga más usado: botón grande */
-#hAdd + .row > .usoTop{flex-basis:100%;order:-1}
+#addBtns > .usoTop{flex-basis:100%;order:-1}
 
 /* Teclado numérico: letras y «Bis» para los números de la dirección (v2.29) */
 .letras{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}

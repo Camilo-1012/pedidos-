@@ -54,8 +54,10 @@
 
 <main>
   <section class="card" aria-labelledby="hAdd">
-    <h2 id="hAdd">Agregar paquete</h2>
-    <div class="row">
+   <details id="addCard" class="sec">
+    <summary><h2 id="hAdd">Agregar paquete</h2><span class="secSum" id="addSum">Escanear, foto, pegar texto, escribir o dictar</span></summary>
+    <div class="secBody">
+    <div class="row" id="addBtns">
       <button type="button" class="primary" id="btnScan" style="flex-basis:100%">Escanear etiqueta (código o QR)</button>
       <label class="btn" id="photoLbl" for="photo" style="flex-direction:row;color:var(--ink);font-size:15px">Foto</label>
       <input id="photo" type="file" accept="image/*" capture="environment" hidden>
@@ -68,7 +70,9 @@
       <p class="hint" id="ocrMsg">Leyendo etiqueta…</p>
       <div class="progress"><i id="ocrBar"></i></div>
     </div>
-    <p class="hint">«Escanear» lee en vivo el código, la dirección y el teléfono de la etiqueta y guarda solo. Todo se procesa en el celular. Si la etiqueta está muy arrugada, usa «Copiar texto» de Google Lens y «Pegar texto».</p>
+    <p class="hint" style="margin:0">«Escanear» lee en vivo el código, la dirección y el teléfono de la etiqueta y guarda solo. Todo se procesa en el celular. Si la etiqueta está muy arrugada, usa «Copiar texto» de Google Lens y «Pegar texto».</p>
+    </div>
+   </details>
   </section>
 
   <section class="card" aria-labelledby="hRoute">

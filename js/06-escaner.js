@@ -383,7 +383,7 @@ $("scanShot").onclick = async ()=>{
   }
   live.guia = live.codeGuia || live.ocrGuia;
   const keep = {...live}; stopScan(); $("scanShot").disabled = false;
-  $("ocrBox").hidden = false; $("ocrBar").style.width = "0%"; $("ocrMsg").textContent = "Leyendo la etiqueta…";
+  $("ocrBox").hidden = false; $("addCard").open = true; $("ocrBar").style.width = "0%"; $("ocrMsg").textContent = "Leyendo la etiqueta…";
   let d; try{ d = still ? await ocrSource(still) : {addr:"",raw:""}; }catch(e){ d = {addr:"", raw:""}; }
   $("ocrBox").hidden = true;
   // Si la foto no sacó la dirección pero la lectura en vivo sí, se usa la de en vivo.
@@ -408,7 +408,7 @@ $("photo").addEventListener("change", async e=>{
     toast("La lectura de fotos no funciona abriendo el archivo directo. Abre la app desde su dirección https://.");
     return;
   }
-  $("ocrBox").hidden = false; $("ocrBar").style.width="0%"; $("ocrMsg").textContent = "Preparando lector…";
+  $("ocrBox").hidden = false; $("addCard").open = true; $("ocrBar").style.width="0%"; $("ocrMsg").textContent = "Preparando lector…";
   try{
     const bmp = await createImageBitmap(f);
     $("ocrMsg").textContent = "Buscando el código de barras…";
