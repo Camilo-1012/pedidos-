@@ -51,6 +51,7 @@ test("Consultar → «Nuevos al despachar»: los paquetes creados en Despachar s
   await expect(page.locator("#conLista")).toContainText("BG-26111482CLAM7TF4");
   await expect(page.locator("#conLista")).toContainText("número raro");
   await expect(page.locator("#conLista")).not.toContainText("1111222233334441");
+  await page.addStyleTag({ content: ".toast{display:none!important}" });
   await page.locator("#conListaBox").screenshot({ path: test.info().outputPath("nuevos.png") });
   // Tocar uno abre su ficha con «Quitar: guía mal leída».
   await page.locator('#conLista li[data-guia="BG-26111482CLAM7TF4"]').click();
