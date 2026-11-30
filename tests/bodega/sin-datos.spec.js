@@ -136,3 +136,39 @@ test("varias salidas en el día: cada una con su zona; planilla por salida y «T
   await page.screenshot({ path: test.info().outputPath("salidas.png") });
   expect(errs).toEqual([]);
 });
+
+test("v2.68: pasar una salida completa a otro repartidor (se despachó al que no era)", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await preparar(page);
+  await A.nuevoLote(page, "Xcargo", "L1");
+  const gs = ["PS00000001", "PS00000002", "PS00000003", "PS00000004"];
+  await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "John" }).click();
+  await page.locator('#desZonasRep button[data-zid="zc"]').click();
+  await page.click("#desScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
+  // Uno ya devuelto: no se mueve.
+  await page.click('nav.tabs button[data-v="vDevolver"]');
+  await page.locator("#devReps button", { hasText: "John" }).click();
+  await page.click("#devScan"); await A.leer(page, "PS00000004"); await page.click("#scClose");
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.click("#desPasarSal");
+  await expect(page.locator("#pd_sal option")).toHaveText(["1ª salida · Lombardia · 3 en ruta"]);
+  await page.selectOption("#pd_rid", { label: "Jairo" });
+  await page.click("#pdYes");
+  await expect(page.locator("#dlgPedir")).toContainText("3 paquete(s) de la 1ª salida · Lombardia pasan de John a Jairo");
+  await page.click("#pdYes");
+  await expect(page.locator("#dlgPedir")).toBeHidden();
+  const est = await page.evaluate(() => ["PS00000001", "PS00000002", "PS00000003", "PS00000004"].map(g => { const p = paq(g); return [p.estado, repNombre(p.rid || p.ultRid), zonaDe(p) ? zonaDe(p).nombre : "", p.sal]; }));
+  expect(est).toEqual([["RUTA", "Jairo", "Lombardia", 1], ["RUTA", "Jairo", "Lombardia", 1], ["RUTA", "Jairo", "Lombardia", 1], ["BODEGA", "John", "", 0]]);
+  expect(await page.evaluate(() => POR_GUIA.get("PS00000001").filter(e => e.tipo === "ASIGNADO").pop().d)).toMatchObject({reasigna: true, motivo: "Salida pasada", zona: "Lombardia", sal: 1, zsal: "zc"});
+  await expect(page.locator("#desReps button", { hasText: "John" })).toContainText("Hoy 0");
+  await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("Hoy 3");
+  // En la planilla de Jairo sale su 1ª salida · Lombardia con los 3.
+  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await expect(page.locator("#desSalida .salAct b")).toHaveText("1ª salida · Lombardia");
+  await page.click("#desPlanilla");
+  await expect(page.locator("#planilla .plSal")).toHaveText("1ª salida · Lombardia");
+  await expect(page.locator("#planilla .plTb tbody tr:not(.plZona)")).toHaveCount(3);
+  expect(errs).toEqual([]);
+});

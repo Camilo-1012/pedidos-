@@ -85,10 +85,34 @@ function pintarSalida(r){
   if(s && !l.some(o => o.n === s.n)) l.push(s);
   const zn = zid => { const z = ZONAS.get(zid); return z ? z.nombre : ""; };
   box.innerHTML = `<div class="salAct"><div><span class="hint">Salida actual</span><b>${s ? ordSal(s.n) + " salida" + (s.zid ? " · " + esc(zn(s.zid)) : "") : "Ninguna hoy"}</b></div>
-      <button type="button" class="small" id="desNuevaSal">Nueva salida</button></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="desNuevaSal">Nueva salida</button>${l.some(o => paqDeSalida(r.rid, o.n).some(p => p.estado === "RUTA" && p.rid === r.rid)) ? `<button type="button" class="small" id="desPasarSal">Pasar salida a otro…</button>` : ""}</div></div>
     ${l.length > 1 || (l.length && paqDeSalida(r.rid, l[0].n).length) ? `<div class="salLista">${l.map(o => `<span class="chip${s && o.n === s.n ? " zona" : ""}"${s && o.n === s.n && ZONAS.get(o.zid) ? ` style="--zc:${esc(ZONAS.get(o.zid).color)}"` : ""}>${ordSal(o.n)}${o.zid ? " · " + esc(zn(o.zid)) : ""} · ${paqDeSalida(r.rid, o.n).length}</span>`).join("")}</div>` : ""}
     <p class="hint" style="margin:0">${s && s.zid ? "Lo que escanees queda en <b>" + esc(zn(s.zid)) + "</b>, aunque la dirección sea de otra zona." : "Cada salida (1ª, 2ª, 3ª…) sale aparte en la planilla."}</p>`;
   $("desNuevaSal").onclick = () => nuevaSalida(r);
+  if($("desPasarSal")) $("desPasarSal").onclick = () => pasarSalida(r);
+}
+/* v2.68: pasar una salida completa a otro repartidor (se despachó al que no era). Mueve los paquetes de esa salida
+   que siguen en ruta con este repartidor; conservan la zona y quedan en una salida nueva del otro (mismo número de
+   orden siguiente). Los ya entregados o devueltos no se tocan. Le llegan a la Ruta del otro y salen de la de este. */
+async function pasarSalida(r){
+  const sals = salidasDe(r.rid).map(o => ({...o, ps: paqDeSalida(r.rid, o.n).filter(p => p.estado === "RUTA" && p.rid === r.rid)})).filter(o => o.ps.length);
+  if(!sals.length){ toast("No hay salidas de hoy con paquetes en ruta."); return; }
+  const zn = zid => (ZONAS.get(zid) || {}).nombre || "sin zona";
+  const otros = repsActivos().filter(x => x.rid !== r.rid);
+  const s0 = salidaActual(r.rid);
+  const v = await pedir({title: "Pasar salida de " + r.nombre, msg: "Los paquetes de la salida que siguen en ruta pasan al repartidor que elijas, con la misma zona. Los entregados o devueltos no se mueven.",
+    fields: [{id: "sal", label: "Salida", type: "select", options: sals.map(o => [String(o.n), `${ordSal(o.n)} salida · ${zn(o.zid)} · ${o.ps.length} en ruta`]), value: String(s0 && sals.some(o => o.n === s0.n) ? s0.n : sals[sals.length - 1].n)},
+      {id: "rid", label: "Pasar a", type: "select", options: [["", "Elige el repartidor…"], ...otros.map(x => [x.rid, x.nombre])]}],
+    yes: "Continuar", check: v => v.rid ? "" : "Elige a quién se la pasas."});
+  if(!v) return;
+  const o = sals.find(x => x.n === +v.sal), dest = REPS.get(v.rid);
+  if(!await confirmar("Pasar salida", `${o.ps.length} paquete(s) de la ${ordSal(o.n)} salida · ${zn(o.zid)} pasan de ${r.nombre} a ${dest.nombre}. Queda registrado con tu nombre y la hora.`, "Pasar " + o.ps.length)) return;
+  const n2 = Math.max(0, ...salidasDe(dest.rid).map(x => x.n), ...(salidaActual(dest.rid) ? [salidaActual(dest.rid).n] : [])) + 1;
+  const ds = {sal: n2, zsal: o.zid || ""};
+  o.ps.forEach(p => registrar("ASIGNADO", p.guia, {rid: dest.rid, reasigna: true, de: r.rid, motivo: "Salida pasada", ...zonaRuta(p, dest.rid, ds), ...ds}));
+  if(!salidaActual(dest.rid) || salidaActual(dest.rid).n < n2) fijarSalida(dest.rid, n2, ds.zsal);
+  pintarTodo();
+  toast(`${o.ps.length} paquete(s) pasados a ${dest.nombre} (${ordSal(n2)} salida · ${zn(o.zid)}).`);
 }
 function datosSalida(rid){ const s = salidaActual(rid); return s ? {sal: s.n, zsal: s.zid || ""} : {}; }
 function zonaRuta(p, rid, ds){ const z = ds && ds.zsal && ZONAS.get(ds.zsal); return {...zonaParaRuta(p, rid), ...(z ? {zona: z.nombre} : {})}; }
