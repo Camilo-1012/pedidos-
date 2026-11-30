@@ -342,7 +342,8 @@ function importarAhora(){
   if(imp.filaEnc >= 0 && imp.manual.size){ const m = store.get(MAPAS_KEY) || {}; m[firmaEnc(imp.tabla[imp.filaEnc])] = Object.fromEntries([...imp.manual].map(k => [k, imp.map[k] ?? null])); store.set(MAPAS_KEY, m); }
   const vistos = new Set(), otrasL = []; let nuevas = 0, zonas = 0, otras = 0, recibidas = 0;
   const datos = [];   // v2.41: datos de entrega para la Ruta del repartidor (van a otra tabla, no al histórico)
-  const celda = (f, k) => imp.map[k] !== undefined ? String(f[imp.map[k]] ?? "").replace(/\s+/g, " ").trim() : "";
+  // v2.72: el listado de iMile trae «0» en nombre y teléfono cuando no hay dato: se deja vacío (no «0» en la Ruta).
+  const celda = (f, k) => { const v = imp.map[k] !== undefined ? String(f[imp.map[k]] ?? "").replace(/\s+/g, " ").trim() : ""; return v === "0" ? "" : v; };
   for(const f of filasDatos()){
     const g = normGuia(f[imp.map.guia]); if(!g || vistos.has(g)) continue; vistos.add(g);
     const dat = {guia: g, direccion: direccionLegible(celda(f, "dir")).slice(0, 200), telefono: celda(f, "tel").replace(/[^\d+ ]/g, "").slice(0, 40), nombre: celda(f, "nom").slice(0, 80), barrio: celda(f, "bar").slice(0, 80), unidad: celda(f, "uni").slice(0, 120)};
