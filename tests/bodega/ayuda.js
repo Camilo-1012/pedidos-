@@ -20,7 +20,8 @@ async function entrar(page, nombre = "Camilo", pin = PIN, nube){
   await page.click("#lkSetup button[type=submit]");
   await expect(page.locator("#lock")).toBeHidden({ timeout: 15000 });
   await page.waitForFunction(() => window.BODEGA_DATOS === true);
-  await page.evaluate(() => { prefs.sonido = false; savePrefs(); });
+  // Las pruebas usan guías inventadas (QT0001…): el aviso de números raros (v2.71) se prueba aparte.
+  await page.evaluate(() => { prefs.sonido = false; prefs.avisoRaras = false; savePrefs(); });
 }
 async function menu(page, id){
   if(await page.locator("#hdrMenu").isHidden()) await page.click("#btnMenu");

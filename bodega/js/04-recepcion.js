@@ -180,6 +180,7 @@ async function recibirGuia(g){
   if(p && (p.estado === "ENTREGADO" || p.estado === "FALTANTE")){
     if(!await preguntarEnEscaner(`${g} figura como ${ESTADOS[p.estado].toLowerCase()}. ¿Volver a ingresarla a la bodega?`, "Ingresar")) return {tipo:"mal", txt:"Omitida: figura como " + ESTADOS[p.estado].toLowerCase()};
   }
+  if(!p && l.emp !== "Otra" && guiaRara(g) && !await preguntarEnEscaner(AVISO_RARA(g) + " ¿Guardarla así?", "Sí, es la guía")) return {tipo:"mal", txt:"Omitida: número raro, revisa la etiqueta"};
   const e = registrar("RECIBIDO", g, {lid: l.lid, emp: l.emp}), evs = [e.id];
   const enListado = p && p.espLote === l.lid;
   let txt = enListado ? "Recibida · en el listado" : p && p.espLote ? "Recibida · estaba en el listado de otro lote" : s.esp ? "Recibida · NO está en el listado" : "Recibida";

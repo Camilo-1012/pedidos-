@@ -94,3 +94,39 @@ test("quitar una guía mal leída que ya se despachó (un paso)", async ({ page 
   await page.screenshot({ path: test.info().outputPath("quitar-despachado.png") });
   expect(errs).toEqual([]);
 });
+
+// v2.71 (B): número que no tiene forma de guía (Xcargo 16 números, iMile 13) → se pregunta antes de guardarlo, en
+// Recibir y en Despachar. Las guías normales y las de un listado importado pasan sin preguntar.
+test("aviso de número raro al recibir y al despachar", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await page.evaluate(() => { prefs.avisoRaras = true; savePrefs(); });
+  await A.agregarRep(page, "Javier");
+  await A.nuevoLote(page, "Xcargo", "L1");
+  await page.click("#recScan");
+  expect((await A.leer(page, "1234567890123456")).tipo).toBe("ok");        // Xcargo: sin pregunta
+  expect((await A.leer(page, "1234567890123")).tipo).toBe("ok");           // iMile: sin pregunta
+  const p = A.leer(page, "BG-26111482CLAM7TF4");
+  await expect(page.locator("#scAskTxt")).toContainText("no parece una guía");
+  await page.locator("#scAsk").screenshot({ path: test.info().outputPath("aviso-raro.png") });
+  await page.click("#scAskNo");
+  expect(await p).toEqual(expect.objectContaining({ tipo: "mal", txt: "Omitida: número raro, revisa la etiqueta" }));
+  expect(await page.evaluate(() => paq("BG-26111482CLAM7TF4") || null)).toBeNull();
+  expect((await A.leerConRespuesta(page, "QT00000001", "si")).tipo).toBe("ok"); // si es la guía, se guarda
+  await page.click("#scClose");
+
+  // Despachar: el aviso reemplaza la pregunta de «no está en ningún listado».
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await page.click("#desScan");
+  const q = A.leer(page, "PO-211-0099887766");
+  await page.locator("#dlgPedir:visible, #scAsk:visible").first().waitFor();
+  if(await page.locator("#dlgPedir").isVisible()) await A.responder(page, {});
+  await expect(page.locator("#scAskTxt")).toContainText("no parece una guía");
+  await expect(page.locator("#scAskYes")).toHaveText("Sí, es la guía");
+  await page.click("#scAskNo");
+  expect((await q).tipo).toBe("mal");
+  expect((await A.leer(page, "1234567890123456")).tipo).toBe("ok");        // ya recibida: sin pregunta
+  await page.click("#scClose");
+  expect(errs).toEqual([]);
+});

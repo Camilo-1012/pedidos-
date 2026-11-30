@@ -61,6 +61,10 @@ const EMPRESAS = ["Xcargo", "iMile", "Otra"];
 // Si el código no encaja en ningún formato, se usa la empresa del listado importado o la del lote.
 const EMP_PATRONES = [["Xcargo", /^\d{16}$/], ["iMile", /^\d{13}$/]];
 function empresaPorGuia(g){ for(const [emp, re] of EMP_PATRONES) if(re.test(g)) return emp; return ""; }
+// v2.71: número que no tiene forma de guía de Xcargo (16 números) ni de iMile (13): casi siempre es otro código de la
+// etiqueta leído por error. Se pregunta antes de guardarlo (Recibir y Despachar). Se apaga con prefs.avisoRaras = false.
+const guiaRara = g => prefs.avisoRaras !== false && !empresaPorGuia(g);
+const AVISO_RARA = g => `⚠ ${g} no parece una guía: las de Xcargo tienen 16 números y las de iMile 13. Puede ser otro código de la etiqueta.`;
 // «3 Xcargo · 2 iMile» (las que no se sabe, al final como «sin empresa»).
 function conteoEmp(lista){
   const m = new Map(); lista.forEach(p => m.set(p.emp || "", (m.get(p.emp || "") || 0) + 1));

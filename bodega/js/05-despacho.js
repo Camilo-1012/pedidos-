@@ -137,7 +137,8 @@ async function asignarGuia(g){
   } else if(!p || p.estado === "ENTREGADO" || p.estado === "FALTANTE"){
     // Fuera de todo listado, o ya cerrada: se confirma, porque puede ser un error de lectura o de otra bodega.
     const por = !p ? "no está en ningún listado ni se ha recibido" : "figura como " + ESTADOS[p.estado].toLowerCase();
-    if(!await preguntarEnEscaner(`${g} ${por}. ¿Recibirla y entregarla a ${r.nombre}?`, "Recibir y entregar")) return {tipo:"mal", txt:"Omitida: " + por};
+    const rara = !p && guiaRara(g);
+    if(!await preguntarEnEscaner(rara ? `${AVISO_RARA(g)} Tampoco está en ningún listado. ¿Es la guía y se la entregas a ${r.nombre}?` : `${g} ${por}. ¿Recibirla y entregarla a ${r.nombre}?`, rara ? "Sí, es la guía" : "Recibir y entregar")) return {tipo:"mal", txt: rara ? "Omitida: número raro, revisa la etiqueta" : "Omitida: " + por};
     const l = loteActual(), lid = l && !l.cerrado ? l.lid : "";
     evs.push(registrar("RECIBIDO", g, {lid, emp: (p && p.emp) || (l && l.emp) || "", al_despachar: true}).id);
     recibida = true;
