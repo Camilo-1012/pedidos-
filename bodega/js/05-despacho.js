@@ -180,7 +180,8 @@ function corregirAsignacion(g, alTerminar){
       if(!ult){ toast("No se encontró la asignación."); return; }
       registrar("ANULAR", g, {ref: ult.id, motivo: "Asignación equivocada"});
       fin(antes ? `${g}: vuelve a ${antes}.` : `${g}: quitada a ${quien}, vuelve a bodega.`);
-    }, "danger"], ["Cancelar", () => $("dlgLista").close()]]);
+    }, "danger"], ...(quitable(p) ? [["Guía mal leída: quitar", async () => { $("dlgLista").close(); await quitarPaquete(g); pintarTodo(); if(alTerminar) alTerminar(); }, "danger"]] : []),
+    ["Cancelar", () => $("dlgLista").close()]]);
   $("ccReps").querySelectorAll("button[data-rid]").forEach(b => b.onclick = () => {
     const r = REPS.get(b.dataset.rid); if(!r) return;
     if(faltaZona(r)){ toast(`${r.nombre} no tiene zona: márcasela primero en Despachar.`); return; }

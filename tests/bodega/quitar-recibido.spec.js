@@ -31,11 +31,12 @@ test("quitar un paquete recibido por error: sale de la bodega y de la lista Sin 
   expect((await A.leer(page, "QT00000002")).txt).toBe("Recibida → sin zona");
   await page.click("#scClose");
 
-  // Uno que ya salió (despachado) no ofrece «Quitar».
+  // Uno que ya se entregó no ofrece «Quitar».
   await page.click('nav.tabs button[data-v="vDespachar"]');
   await page.locator("#desReps button", { hasText: "Jairo" }).click();
   await page.locator('#desZonasRep button[data-zid="za"]').click();
   await page.click("#desScan"); await A.leer(page, "QT00000003"); await page.click("#scClose");
+  await page.evaluate(() => { registrar("ENTREGADO", "QT00000003", {rid: paq("QT00000003").rid}); pintarTodo(); });
   await page.click('nav.tabs button[data-v="vConsultar"]');
   await page.fill("#conGuia", "QT00000003"); await page.click("#conForm button[type=submit]");
   await expect(page.locator("#conRes .guiaG")).toHaveText("QT00000003");
@@ -45,5 +46,51 @@ test("quitar un paquete recibido por error: sale de la bodega y de la lista Sin 
   await page.click("#conQuitar"); await A.responder(page, {}, "no");
   expect(await page.evaluate(() => paq("QT00000001").estado)).toBe("BODEGA");
   await page.screenshot({ path: test.info().outputPath("quitar.png") });
+  expect(errs).toEqual([]);
+});
+
+// v2.71: guía mal leída al despacharla (el paquete se recibe solo al despacharlo): se quita en un paso desde Consultar
+// o desde «Corregir asignación»; sale de la ruta del repartidor y de la bodega. Si el repartidor ya lo reportó, no.
+test("quitar una guía mal leída que ya se despachó (un paso)", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "Javier");
+  await page.evaluate(() => { registrar("ZONA", null, {zid: "zb", nombre: "Berlin", color: "#2a6fdb", cl: [140, 149], kr: [null, null], activa: true}); pintarTodo(); });
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await page.locator('#desZonasRep button[data-zid="zb"]').click();
+  await page.click("#desScan");
+  for(const g of ["BG-26111482CLAM7TF4", "QT00000009", "QT00000010"]) await A.leerConRespuesta(page, g, "si");
+  await page.click("#scClose");
+  expect(await page.evaluate(() => paq("BG-26111482CLAM7TF4").estado)).toBe("RUTA");
+
+  // Desde Consultar: botón «Quitar: guía mal leída».
+  await page.click('nav.tabs button[data-v="vConsultar"]');
+  await page.fill("#conGuia", "BG-26111482CLAM7TF4"); await page.click("#conForm button[type=submit]");
+  await expect(page.locator("#conQuitar")).toHaveText("Quitar: guía mal leída");
+  await page.locator("#conRes").screenshot({ path: test.info().outputPath("boton-guia-mal-leida.png") });
+  await page.click("#conQuitar");
+  await expect(page.locator("#dlgPedir")).toContainText("Se le quita a Javier");
+  await page.locator("#dlgPedir").screenshot({ path: test.info().outputPath("confirmar.png") });
+  await A.responder(page, {});
+  await expect(page.locator("#conRes")).toContainText("Quitado de la bodega");
+  expect(await page.evaluate(() => paq("BG-26111482CLAM7TF4") || null)).toBeNull();
+  expect(await page.evaluate(() => delRepartidor([...REPS.values()].find(r => r.nombre === "Javier").rid).enRuta.length)).toBe(2);
+
+  // Desde «Corregir asignación» (lista de Despachar).
+  await page.click('nav.tabs button[data-v="vDespachar"]');
+  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await page.locator('#desLista li[data-guia="QT00000009"]').click();
+  await page.locator("#ltActs button", { hasText: "Guía mal leída: quitar" }).click();
+  await A.responder(page, {});
+  expect(await page.evaluate(() => paq("QT00000009") || null)).toBeNull();
+
+  // Si el repartidor ya lo reportó (No estaba), no se ofrece.
+  await page.evaluate(() => { registrar("NO_ENTREGADO", "QT00000010", {rid: paq("QT00000010").rid, motivo: "No estaba"}); pintarTodo(); });
+  await page.click('nav.tabs button[data-v="vConsultar"]');
+  await page.fill("#conGuia", "QT00000010"); await page.click("#conForm button[type=submit]");
+  await expect(page.locator("#conRes .guiaG")).toHaveText("QT00000010");
+  await expect(page.locator("#conQuitar")).toHaveCount(0);
+  await page.screenshot({ path: test.info().outputPath("quitar-despachado.png") });
   expect(errs).toEqual([]);
 });
