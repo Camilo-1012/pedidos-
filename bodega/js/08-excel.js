@@ -71,10 +71,10 @@ function hojaPlanilla(rid, sal){
    Hojas: Resumen (conteos por empresa y zona), Recibidos (en el orden en que se leyeron), Faltan y Fuera del listado. */
 function excelLote(lid){
   const l = LOTES.get(lid) || {nombre:"lote"}, s = statsLote(lid), C = xlC;
-  const delLote = paquetes(p => p.espLote === lid || p.recLote === lid);
+  const delLote = paquetes(p => delLoteP(p, lid));
   const evRec = p => p.evs.filter(e => e.tipo === "RECIBIDO" && (e.d || {}).lid === lid).pop() || {};
-  const rec = delLote.filter(p => p.recLote === lid).sort((a, b) => String(a.recibido).localeCompare(String(b.recibido)) || a.guia.localeCompare(b.guia));
-  const falt = delLote.filter(p => p.espLote === lid && p.estado === "ESPERADO").sort((a, b) => a.guia.localeCompare(b.guia));
+  const rec = delLote.filter(p => p.recLote === lid || (p.esps.includes(lid) && p.recibido)).sort((a, b) => String(a.recibido).localeCompare(String(b.recibido)) || a.guia.localeCompare(b.guia));
+  const falt = delLote.filter(p => p.esps.includes(lid) && p.estado === "ESPERADO").sort((a, b) => a.guia.localeCompare(b.guia));
   const sobr = s.esp ? rec.filter(p => !p.espLote) : [];
   const gen = `Generado: ${fechaHora(new Date().toISOString())} por ${USER.name}`;
   const datos = [l.prov && "Proveedor: " + l.prov, l.emp && "Empresa del lote: " + l.emp, l.at && "Creado: " + fechaHora(l.at),

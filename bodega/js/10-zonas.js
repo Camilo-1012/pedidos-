@@ -131,9 +131,9 @@ function pintarZonasRecibir(){
   const box = $("recZonas"), l = loteActual();
   if(!box) return;
   if(!zonasActivas().length || !l){ box.innerHTML = ""; return; }
-  const {m, sin, e} = conteoZonas(p => p.recLote === l.lid && p.estado === "BODEGA");
+  const {m, sin, e} = conteoZonas(p => delLoteP(p, l.lid) && p.estado === "BODEGA");
   box.innerHTML = `<h3>En bodega de este lote, por zona</h3><div class="zgrid">${zonasActivas().map(z => `<button type="button" class="zcell" style="--zc:${esc(z.color)}" data-zid="${esc(z.zid)}"><b>${m.get(z.zid) || 0}</b><span>${esc(z.nombre)}</span><small class="zemp">${desgloseEmp(e.get(z.zid))}</small></button>`).join("")}<button type="button" class="zcell sin" data-zid=""><b>${sin}</b><span>Sin zona</span><small class="zemp">${desgloseEmp(e.get(""))}</small></button></div>`;
-  box.querySelectorAll("button").forEach(b => b.onclick = () => listaZona(b.dataset.zid, p => p.recLote === l.lid && p.estado === "BODEGA"));
+  box.querySelectorAll("button").forEach(b => b.onclick = () => listaZona(b.dataset.zid, p => delLoteP(p, l.lid) && p.estado === "BODEGA"));
 }
 // Despachar: zonas del repartidor elegido primero, con lo que hay en bodega de cada una.
 function pintarZonasDespacho(rid){

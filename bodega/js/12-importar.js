@@ -309,7 +309,7 @@ function pintarPaso2(){
     <label>Guardar en<select id="imDest">${l && !l.cerrado ? `<option value="actual">El lote abierto: ${esc(l.nombre)}</option>` : ""}<option value="nuevo">Un lote nuevo: ${esc(imp.nombre.replace(/\.[^.]+$/, "").slice(0, 30))} · (proveedor)</option></select></label>
     <label class="peCheck"><input type="checkbox" id="imRecibir"${prefs.importarRecibe === false ? "" : " checked"}> Ya están en bodega <small>(quedan como recibidos; el control es la asignación a cada repartidor)</small></label>
     <div class="kpis"><div class="kpi ok"><b>${r.validas}</b><span>guías a importar</span></div><div class="kpi${r.rep ? " warn" : ""}"><b>${r.rep}</b><span>repetidas en el archivo</span></div><div class="kpi${r.sinGuia ? " warn" : ""}"><b>${r.sinGuia}</b><span>filas sin guía válida</span></div><div class="kpi"><b>${imp.map.dir !== undefined ? r.conDir : "—"}</b><span>con dirección (zona)</span></div></div>
-    ${r.yaEst ? `<p class="hint">${r.yaEst} guía(s) ya estaban en un listado: se dejan en su cargue (no cuentan en el nuevo).</p>${htmlYaEstaban(r.porLote)}` : ""}
+    ${r.yaEst ? `<p class="hint">${r.yaEst} guía(s) también venían en el listado de otro cargue: cuentan en este también (en bodega siguen siendo un solo paquete, con su estado).</p>${htmlYaEstaban(r.porLote)}` : ""}
     <p class="hint">En el histórico solo queda la guía y la calle/carrera (para la zona). Dirección, teléfono, nombre, barrio y apto van aparte, solo para el repartidor al que se le asigne cada paquete, y se borran solos a los 30 días (Ley 1581).</p>`;
   $("imProv").onchange = () => { $("imProvNL").hidden = $("imProv").value !== ""; };
   box.querySelectorAll("select[data-campo]").forEach(s => s.onchange = () => { imp.map[s.dataset.campo] = s.value === "" ? undefined : +s.value; imp.manual.add(s.dataset.campo); pintarPaso2(); });
@@ -350,10 +350,12 @@ function importarAhora(){
     if(dat.direccion || dat.telefono || dat.nombre) datos.push(dat);
     const emp = empFila(f, g), l = loteDe(emp);
     const p = paq(g);
-    if(p && p.espLote && p.espLote !== l.lid){
+    if(p && p.espLote && !p.esps.includes(l.lid)){
+      // v2.74: ya venía en el listado de otro cargue: cuenta también en este (el archivo carga completo). No cambia su
+      // estado ni su repartidor; si seguía sin recibir, queda recibida en este cargue.
       otras++; otrasL.push(g);
-      // Ya estaba esperada en otro lote: se deja en su lote, pero si llegó, queda en bodega.
-      if(recibir && p.estado === "ESPERADO"){ registrar("RECIBIDO", g, {lid: p.espLote, emp: p.emp || empFija, al_importar: true}); recibidas++; }
+      registrar("ESPERADO", g, {lid: l.lid, emp});
+      if(recibir && p.estado === "ESPERADO"){ registrar("RECIBIDO", g, {lid: l.lid, emp: p.emp || emp, al_importar: true}); recibidas++; }
       continue;
     }
     if(!p || !p.espLote){ registrar("ESPERADO", g, {lid: l.lid, emp}); nuevas++; }
@@ -371,6 +373,6 @@ function importarAhora(){
   toast(`Importadas ${nuevas} guía(s)` + (porLote ? ` (${porLote})` : "") + (recibidas ? ` · ${recibidas} en bodega` : "") + (zonas ? ` · ${zonas} con zona` : "") + (otras ? ` · ${otras} ya estaban en otro lote` : "") + ".");
   // v2.72: las que ya estaban en otro cargue no se pierden en un aviso que se va: se muestran con su estado.
   if(otras){ const m = new Map(); otrasL.map(paq).filter(Boolean).forEach(p => { const a = m.get(p.espLote); a ? a.push(p) : m.set(p.espLote, [p]); });
-    mostrarListado(`${otras} guía(s) ya estaban en otro cargue`, `<p style="margin:0">El archivo traía <b>${vistos.size}</b> guías: <b>${vistos.size - otras}</b> quedaron en este cargue y estas <b>${otras}</b> siguen en el cargue donde llegaron antes (no se cuentan dos veces). Revisa si alguna sigue en ruta de otro día.</p>${htmlYaEstaban(m)}`, [["Entendido", () => $("dlgLista").close()]]); }
+    mostrarListado(`${otras} guía(s) también venían en otro cargue`, `<p style="margin:0">El archivo traía <b>${vistos.size}</b> guías y <b>las ${vistos.size} quedaron en este cargue</b>. Estas <b>${otras}</b> también venían en el listado de otro cargue: cuentan en los dos, pero en bodega y en el acumulado del día son un solo paquete (no cambian de estado ni de repartidor). Revisa si alguna sigue en ruta de otro día.</p>${htmlYaEstaban(m)}`, [["Entendido", () => $("dlgLista").close()]]); }
 }
 $("recManifiesto").onclick = abrirImportar;

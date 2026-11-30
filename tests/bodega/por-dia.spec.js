@@ -31,7 +31,7 @@ test("los contadores empiezan en cero; lo de ayer queda aparte y se puede revisa
   await expect(page.locator("#recLote optgroup[label='Abiertos de días anteriores'] option")).toHaveCount(1);
   await A.nuevoLote(page, "Xcargo", "Hoy");
   await page.click("#recScan"); await A.leer(page, "HY00000001"); await A.leer(page, "HY00000002"); await page.click("#scClose");
-  await expect(page.locator("#recAcum h3")).toHaveText("Acumulado de hoy · 1 carga(s) abierta(s)");
+  await expect(page.locator("#recAcum h3")).toHaveText("Acumulado de hoy · 1 cargue(s)");
   await page.click("#recCerrarViejos");
   await A.responder(page, {});
   await expect(page.locator("#recAcum .avisoDia")).toHaveCount(0);

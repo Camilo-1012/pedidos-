@@ -65,8 +65,10 @@ function pintarAcumulado(){
   const viejos = lotesViejosAbiertos();
   const aviso = viejos.length ? `<div class="avisoDia"><span>${viejos.length} cargue(s) abierto(s) de días anteriores (${esc(viejos.map(l => l.nombre).join(", ").slice(0, 120))}).</span>
     <button type="button" class="small" id="recCerrarViejos">Cerrar cargues de días anteriores</button></div>` : "";
-  const abiertos = new Set(lotesAbiertos().filter(esDeHoy).map(l => l.lid));
-  const ps = paquetes(p => abiertos.has(p.espLote) || abiertos.has(p.recLote));
+  // v2.74: todos los cargues de hoy (abiertos y cerrados, menos los anulados); cada paquete cuenta una vez.
+  const deHoyT = [...LOTES.values()].filter(l => !l.anulado && esDeHoy(l)), abiertos = new Set(deHoyT.map(l => l.lid));
+  const nAb = deHoyT.filter(l => !l.cerrado).length;
+  const ps = paquetes(p => abiertos.has(p.recLote) || p.esps.some(x => abiertos.has(x)));
   if(!ps.length || abiertos.size < 1){ box.innerHTML = aviso; enlazarViejos(); return; }
   const fila = (nombre, l) => {
     const c = est => l.filter(p => p.estado === est).length;
@@ -74,7 +76,7 @@ function pintarAcumulado(){
   };
   // Por proveedor (Daniel, Javier…); debajo de cada uno, cuántos de cada empresa.
   const porProv = conteoProv(ps).map(([pv]) => [pv || "Sin proveedor", ps.filter(p => provDe(p) === pv)]);
-  box.innerHTML = aviso + `<h3 style="margin:0 0 6px">Acumulado de hoy · ${abiertos.size} carga(s) abierta(s)</h3>
+  box.innerHTML = aviso + `<h3 style="margin:0 0 6px">Acumulado de hoy · ${abiertos.size} cargue(s)${nAb !== abiertos.size ? ` (${nAb} abierto(s))` : ""}</h3>
     <div class="acum"><span></span><span class="h">Total</span><span class="h">En bodega</span><span class="h">En ruta</span><span class="h">Entregados</span><span class="h">Por recibir</span>
     ${porProv.map(([pv, l]) => fila(pv, l)).join("")}${porProv.length > 1 ? fila("Total", ps) : ""}</div>
     <p class="hint" style="margin:4px 0 0">${esc(txtEmp(ps))}</p>`;
@@ -107,7 +109,7 @@ function pintarRecibir(){
   $("recCerrar").textContent = cerrado ? "Reabrir lote" : "Cerrar lote";
   $("recNota").textContent = (l.emp ? l.emp + " · " : "") + "Creado " + fechaHora(l.at) + (cerrado ? " · Cerrado " + fechaHora(l.cerrado) : "") +
     (s.esp ? "" : " · Sin listado esperado: los faltantes se calculan con la cantidad que escribiste.");
-  const todos = paquetes(p => p.recLote === l.lid);
+  const todos = paquetes(p => delLoteP(p, l.lid) && !!p.recibido);
   // v2.45: filtro por empresa (Todas · Xcargo · iMile) y dos vistas: «Últimas» (en orden de lectura) y «Por zona».
   const empresas = conteoEmp(todos);
   if(prefs.recEmp && !empresas.some(([e]) => e === prefs.recEmp)) prefs.recEmp = "";
@@ -122,7 +124,7 @@ function pintarRecibir(){
   document.querySelector(".recVer").hidden = !zonasActivas().length;
   $("recListaT").textContent = ver === "zona" ? "Paquetes por zona" : "Últimas lecturas";
   $("recLista").hidden = ver === "zona"; $("recGrupos").hidden = ver !== "zona";
-  const linea = p => liPaq(p, (ver === "zona" ? ubicTxt(p) + " · " : "") + "Recibido " + fechaHora(p.recibido) + (p.espLote === l.lid || !s.esp ? "" : " · fuera del listado"));
+  const linea = p => liPaq(p, (ver === "zona" ? ubicTxt(p) + " · " : "") + "Recibido " + fechaHora(p.recibido) + (p.esps.includes(l.lid) || !s.esp ? "" : " · fuera del listado") + (p.recLote && p.recLote !== l.lid ? " · llegó antes en «" + ((LOTES.get(p.recLote) || {}).nombre || "otro cargue") + "»" : ""));
   if(ver === "ultimas"){
     pintarLista($("recLista"), lista.sort((a, b) => b.recibido.localeCompare(a.recibido)).map(linea), 30, "Aún no hay paquetes recibidos en este lote.");
     return;
@@ -182,7 +184,7 @@ async function recibirGuia(g){
   }
   if(!p && l.emp !== "Otra" && guiaRara(g) && !await preguntarEnEscaner(AVISO_RARA(g) + " ¿Guardarla así?", "Sí, es la guía")) return {tipo:"mal", txt:"Omitida: número raro, revisa la etiqueta"};
   const e = registrar("RECIBIDO", g, {lid: l.lid, emp: l.emp}), evs = [e.id];
-  const enListado = p && p.espLote === l.lid;
+  const enListado = p && p.esps.includes(l.lid);
   let txt = enListado ? "Recibida · en el listado" : p && p.espLote ? "Recibida · estaba en el listado de otro lote" : s.esp ? "Recibida · NO está en el listado" : "Recibida";
   // Zonificación: el paquete sin datos (no vino en un listado con dirección) se recibe solo con la guía.
   // v2.54: ya no se pregunta por defecto; la zona se le pone al despacharlo (la del repartidor). Si se marca
@@ -210,17 +212,18 @@ function guardarManifiesto(lid){
   let nuevas = 0, otras = 0;
   gs.forEach(g => {
     const p = paq(g);
-    if(p && p.espLote){ if(p.espLote !== lid) otras++; return; }
+    if(p && p.esps.includes(lid)) return;
+    if(p && p.espLote) otras++;
     registrar("ESPERADO", g, {lid, emp: l.emp}); nuevas++;
   });
   $("dlgLista").close(); pintarTodo();
-  toast(`${nuevas} guía(s) agregadas al listado` + (otras ? ` · ${otras} ya estaban en el listado de otro lote` : "") + ".");
+  toast(`${nuevas} guía(s) agregadas al listado` + (otras ? ` · ${otras} de ellas también venían en otro cargue` : "") + ".");
 }
 // v2.51: exportar lo recibido en el lote elegido (abierto o cerrado).
 $("recExcel").onclick = () => { const l = loteActual(); if(l) excelLote(l.lid); };
 $("recFaltan").onclick = () => {
   const l = loteActual(); if(!l) return;
-  const falt = paquetes(p => p.espLote === l.lid && p.estado === "ESPERADO").sort((a, b) => a.guia.localeCompare(b.guia));
+  const falt = paquetes(p => p.esps.includes(l.lid) && p.estado === "ESPERADO").sort((a, b) => a.guia.localeCompare(b.guia));
   const sobr = statsLote(l.lid).esp ? paquetes(p => p.recLote === l.lid && !p.espLote) : [];
   mostrarListado("Faltantes y sobrantes · " + l.nombre,
     `<h3>Faltan (${falt.length})</h3><ul class="lista">${falt.map(p => liPaq(p)).join("") || "<li class='vacio'>Ninguno.</li>"}</ul>
@@ -237,7 +240,9 @@ function revisarAnulable(l){
     if(!evs.some(e => (e.tipo === "ESPERADO" || e.tipo === "RECIBIDO") && e.d.lid === l.lid)) continue;
     guias.add(g);
     const p = paq(g);
-    if(p && (p.estado === "RUTA" || p.estado === "ENTREGADO" || p.estado === "FALTANTE" || p.devs)) bloq.push(p);
+    // v2.74: si el paquete llegó en otro cargue (este solo lo repetía en su listado), anular este no lo toca: no bloquea.
+    const propio = p && (p.recLote === l.lid || (!p.recLote && p.espLote === l.lid));
+    if(propio && (p.estado === "RUTA" || p.estado === "ENTREGADO" || p.estado === "FALTANTE" || p.devs)) bloq.push(p);
   }
   return {guias, bloq};
 }

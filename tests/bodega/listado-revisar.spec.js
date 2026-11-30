@@ -24,11 +24,13 @@ test("listado con guías que ya estaban en otro cargue: dice cuáles son y dónd
   await expect(page.locator("#imPaso2 .yaEst")).toContainText("1111222233334441");
   await expect(page.locator("#imPaso2 .yaEst")).toContainText("En ruta con Pedro");
   await page.click("#imOk");
-  await expect(page.locator("#ltTitle")).toHaveText("2 guía(s) ya estaban en otro cargue");
-  await expect(page.locator("#ltBody")).toContainText("traía 5 guías: 3 quedaron en este cargue");
+  await expect(page.locator("#ltTitle")).toHaveText("2 guía(s) también venían en otro cargue");
+  await expect(page.locator("#ltBody")).toContainText("traía 5 guías y las 5 quedaron en este cargue");
   await page.locator("#ltBody").screenshot({ path: test.info().outputPath("ya-estaban.png") });
   await page.locator("#ltActs button", { hasText: "Entendido" }).click();
-  expect(await A.kpi(page, "recKpis", 0)).toBe("3");
+  expect(await A.kpi(page, "recKpis", 0)).toBe("5");                              // v2.74: el archivo carga completo
+  expect(await A.kpi(page, "recKpis", 2)).toBe("0");                              // ninguna falta
+  expect(await page.evaluate(() => [paq("1111222233334441").estado, paq("1111222233334441").rid === [...REPS.values()][0].rid])).toEqual(["RUTA", true]);
   expect(await page.evaluate(() => paq("IM10000000852603").emp)).toBe("iMile");   // iMile con «IM» + 14 números
   expect(errs).toEqual([]);
 });

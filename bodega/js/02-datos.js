@@ -51,7 +51,7 @@ const ordenEv = (a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 
 function calcPaq(guia){
   const evs = (POR_GUIA.get(guia) || []).slice().sort(ordenEv);
   const anulados = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
-  const p = {guia, emp:"", estado:"", espLote:"", recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
+  const p = {guia, emp:"", estado:"", espLote:"", esps:[], recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
     devs:0, motivo:"", nov:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, devAt:"", sal:0, zsal:"", retAt:"", retProv:"", retActa:"", evs:[]};
   for(const e of evs){
     if(e.tipo === "ANULAR" || anulados.has(e.id)) continue;
@@ -59,7 +59,7 @@ function calcPaq(guia){
     const d = e.d || {};
     if(d.emp && !p.emp) p.emp = d.emp;
     switch(e.tipo){
-      case "ESPERADO": if(!p.estado) p.estado = "ESPERADO"; if(!p.espLote) p.espLote = d.lid || ""; break;
+      case "ESPERADO": if(!p.estado) p.estado = "ESPERADO"; if(!p.espLote) p.espLote = d.lid || ""; if(d.lid && !p.esps.includes(d.lid)) p.esps.push(d.lid); break;
       case "RECIBIDO":
         if(p.estado === "BODEGA" && p.recibido) break;           // repetida: no cambia nada
         p.estado = "BODEGA"; p.esDev = false; p.zsal = ""; p.sal = 0; if(!p.recibido){ p.recibido = e.at; p.recLote = d.lid || ""; }
@@ -208,6 +208,8 @@ function proveedores(){
 }
 // v2.50: lo que reportó el repartidor desde su Ruta («No estaba» o «Devolución: <motivo>»).
 const reporteNo = p => p.motivo && p.motivo.startsWith("Devolución") ? p.motivo : "No estaba";
+// v2.74: paquetes de un cargue = recibidos en él o que vienen en su listado (aunque hayan llegado antes en otro).
+const delLoteP = (p, lid) => p.recLote === lid || p.esps.includes(lid);
 const provDe = p => { const l = LOTES.get(p.espLote) || LOTES.get(p.recLote); return (l && l.prov) || ""; };
 function conteoProv(lista){
   const m = new Map(); lista.forEach(p => { const k = provDe(p); m.set(k, (m.get(k) || 0) + 1); });
@@ -217,9 +219,12 @@ const txtProv = lista => conteoProv(lista).map(([pv, n]) => n + " " + (pv || "si
 function statsLote(lid){
   let esp = 0, rec = 0, sobr = 0, recEsp = 0;
   for(const p of PAQ.values()){
-    const e = p.espLote === lid, r = p.recLote === lid;
+    // v2.74: una guía puede venir en el listado de varios cargues (p. ej. el 2.º listado del día repite guías del 1.º):
+    // cuenta en cada uno. Si ya se recibió en otro cargue, en este cuenta como recibida (no es faltante).
+    const e = p.esps.includes(lid), r = p.recLote === lid;
     if(e) esp++;
     if(r){ rec++; if(e) recEsp++; else if(!p.espLote) sobr++; }
+    else if(e && p.recibido){ rec++; recEsp++; }
   }
   const l = LOTES.get(lid) || {};
   const esperado = Math.max(esp, l.esperado || 0);
