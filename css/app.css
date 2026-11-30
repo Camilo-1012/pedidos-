@@ -472,3 +472,28 @@ ol.route.tocando .numBtn{pointer-events:none}
 .toque{position:absolute;top:-6px;right:-10px;background:var(--ok);color:#fff;font:700 15px/22px var(--body);min-width:22px;height:22px;border-radius:11px;padding:0 4px;text-decoration:none}
 #puIn{font:700 32px/1.2 var(--display);text-align:center;letter-spacing:.06em}
 .puErr{color:var(--bad)}
+/* v2.73: Recorrido del día (Historial → Ver recorrido) */
+#dlgRec form{max-width:560px}
+.hrow button[data-rec]{align-self:flex-start;margin-top:6px}
+.recRes{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:6px 0}
+.recRes>div{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column}
+.recRes b{font-family:var(--display);font-size:20px}
+.recRes span{font-size:12px;color:var(--muted)}
+.recRes .malo{border-color:var(--bad,#c0392b)}
+.recRes .malo b{color:var(--bad,#c0392b)}
+.recMapa{width:100%;height:auto;border:1px solid var(--line);border-radius:10px;margin:6px 0;background:var(--surface,transparent)}
+.recMapa .recReal{fill:none;stroke:#e8a317;stroke-width:2.5;stroke-linejoin:round}
+.recMapa .recSug{fill:none;stroke:var(--muted,#888);stroke-width:2;stroke-dasharray:5 4}
+.recMapa circle{fill:#1c2321;stroke:#fff;stroke-width:1.5}
+.recMapa text{fill:#fff;font-size:9px;font-weight:700;text-anchor:middle;font-family:system-ui,sans-serif}
+.recMapa .mal circle{fill:#b3261e}
+.recMapa .recN{fill:var(--muted,#888);text-anchor:end;font-size:10px}
+.recAviso{color:var(--bad,#c0392b);font-weight:600;margin:6px 0}
+.recLista{list-style:none;padding:0;margin:6px 0;display:flex;flex-direction:column;gap:6px;max-height:40vh;overflow:auto}
+.recLista li{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:6px 8px}
+.recLista li.conM{border-color:var(--bad,#c0392b)}
+.recLista li>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.recNr{font-family:var(--display);font-weight:700;min-width:24px;text-align:center}
+.recM{font-size:13px}
+.recM.espera{color:var(--warn,#b7791f)}
+.recM.vuelta,.recM.cuadra{color:var(--bad,#c0392b)}

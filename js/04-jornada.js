@@ -276,6 +276,7 @@ function renderHist(){
       <span>${x.paquetes} ${x.paquetes===1?"pedido entregado":"pedidos entregados"}${x.paqNoEntregados?` · ${x.paqNoEntregados} no ${x.paqNoEntregados===1?"entregado":"entregados"}`:""}${x.pendientes?` · ${x.pendientes} ${x.pendientes===1?"dirección pendiente":"direcciones pendientes"}`:""}</span>
       <span>${hhmm(x.inicio)} a ${hhmm(x.fin)} · ${Math.floor(x.minutos/60)} h ${x.minutos%60} min${x.promEntreEntregas?` · ${x.promEntreEntregas} min entre entregas`:""}${dayRate(x)!=null?` · ${num1(dayRate(x))} pedidos/hora`:""}</span>
       ${x.kmEstimados||x.ahorroKm ? `<span>${x.kmEstimados?`≈ ${fmtKm(x.kmEstimados)} recorridos`:""}${x.ahorroKm?`${x.kmEstimados?" · ":""}ahorro ${fmtKm(x.ahorroKm)}${x.ahorroMin?" / "+x.ahorroMin+" min":""}`:""}</span>` : ""}
+      ${(x.pedidos||[]).filter(p=>p.h).length > 1 ? `<button type="button" class="small" data-rec="${esc(x.id)}">Ver recorrido</button>` : ""}
     </div>`).join("") : `<p class="hint">Aún no hay jornadas. El resumen se guarda solo al marcar entregas.</p>`;
   const kb = (new Blob([JSON.stringify(histLoad())]).size/1024).toFixed(1).replace(".",",");
   $("histInfo").textContent = `${h.length} día(s) guardados · ocupa ${kb} KB · por pedido se guarda la guía, la dirección, el estado y la hora (sin nombres ni teléfonos) · se conservan los últimos ${HIST_DAYS} días.`;
