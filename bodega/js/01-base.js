@@ -59,12 +59,13 @@ const EMPRESAS = ["Xcargo", "iMile", "Otra"];
 // Empresa según el formato del código de barras (de las etiquetas reales):
 //   Xcargo: número TN de 16 dígitos (ej. 2696272261037341) · iMile: 13 dígitos (ej. 6110526489004).
 // Si el código no encaja en ningún formato, se usa la empresa del listado importado o la del lote.
-const EMP_PATRONES = [["Xcargo", /^\d{16}$/], ["iMile", /^\d{13}$/]];
+// v2.72: iMile también usa «IM» + 14 números (IM10000000852603), visto en el listado real del 30/11.
+const EMP_PATRONES = [["Xcargo", /^\d{16}$/], ["iMile", /^\d{13}$/], ["iMile", /^IM\d{14}$/]];
 function empresaPorGuia(g){ for(const [emp, re] of EMP_PATRONES) if(re.test(g)) return emp; return ""; }
 // v2.71: número que no tiene forma de guía de Xcargo (16 números) ni de iMile (13): casi siempre es otro código de la
 // etiqueta leído por error. Se pregunta antes de guardarlo (Recibir y Despachar). Se apaga con prefs.avisoRaras = false.
 const guiaRara = g => prefs.avisoRaras !== false && !empresaPorGuia(g);
-const AVISO_RARA = g => `⚠ ${g} no parece una guía: las de Xcargo tienen 16 números y las de iMile 13. Puede ser otro código de la etiqueta.`;
+const AVISO_RARA = g => `⚠ ${g} no parece una guía: las de Xcargo tienen 16 números y las de iMile 13 (o IM + 14). Puede ser otro código de la etiqueta.`;
 // «3 Xcargo · 2 iMile» (las que no se sabe, al final como «sin empresa»).
 function conteoEmp(lista){
   const m = new Map(); lista.forEach(p => m.set(p.emp || "", (m.get(p.emp || "") || 0) + 1));

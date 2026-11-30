@@ -274,15 +274,24 @@ function abrirImportar(){
 }
 function filasDatos(){ return imp.tabla.slice(imp.filaEnc + 1); }
 function resumenImport(){
-  const vistos = new Set(); let validas = 0, rep = 0, sinGuia = 0, conDir = 0, yaEst = 0;
+  const vistos = new Set(), porLote = new Map(); let validas = 0, rep = 0, sinGuia = 0, conDir = 0, yaEst = 0;
   for(const f of filasDatos()){
     const g = imp.map.guia !== undefined ? normGuia(f[imp.map.guia]) : "";
     if(!g){ if(f.some(x => x)) sinGuia++; continue; }
     if(vistos.has(g)){ rep++; continue; } vistos.add(g); validas++;
     if(imp.map.dir !== undefined && calleCarrera(f[imp.map.dir])) conDir++;
-    const p = paq(g); if(p && p.espLote) yaEst++;
+    const p = paq(g); if(p && p.espLote){ yaEst++; const a = porLote.get(p.espLote); a ? a.push(p) : porLote.set(p.espLote, [p]); }
   }
-  return {validas, rep, sinGuia, conDir, yaEst};
+  return {validas, rep, sinGuia, conDir, yaEst, porLote};
+}
+/* v2.72: «eran 554 y solo cuenta 550»: las guías del archivo que ya estaban en otro cargue se quedan allá. Se muestran
+   por cargue (con su estado y quién la tiene) para que el despachador vea cuáles son. Volver a subir el mismo archivo
+   sirve para revisar: muestra en qué cargue quedó cada guía (y se puede cancelar sin importar). */
+const filaYa = p => `<li data-guia="${esc(p.guia)}"><b>${esc(p.guia)}</b> <span class="hint">· ${esc(ESTADOS[p.estado] || p.estado)}${p.rid ? " con " + esc(repNombre(p.rid)) : ""}</span></li>`;
+function htmlYaEstaban(porLote){
+  const grupos = [...porLote].sort((a, b) => a[1].length - b[1].length);
+  return `<div class="yaEst">${grupos.map(([lid, ps]) => { const l = LOTES.get(lid) || {};
+    return `<details${ps.length <= 30 ? " open" : ""}><summary><b>${ps.length}</b> en «${esc(l.nombre || "cargue borrado")}»${l.at ? " · " + esc(fechaHora(l.at)) : ""}</summary><ul class="lista">${ps.slice(0, 200).map(filaYa).join("")}</ul></details>`; }).join("")}</div>`;
 }
 function pintarPaso2(){
   const enc = imp.filaEnc >= 0 ? imp.tabla[imp.filaEnc] : [];
@@ -300,7 +309,7 @@ function pintarPaso2(){
     <label>Guardar en<select id="imDest">${l && !l.cerrado ? `<option value="actual">El lote abierto: ${esc(l.nombre)}</option>` : ""}<option value="nuevo">Un lote nuevo: ${esc(imp.nombre.replace(/\.[^.]+$/, "").slice(0, 30))} · (proveedor)</option></select></label>
     <label class="peCheck"><input type="checkbox" id="imRecibir"${prefs.importarRecibe === false ? "" : " checked"}> Ya están en bodega <small>(quedan como recibidos; el control es la asignación a cada repartidor)</small></label>
     <div class="kpis"><div class="kpi ok"><b>${r.validas}</b><span>guías a importar</span></div><div class="kpi${r.rep ? " warn" : ""}"><b>${r.rep}</b><span>repetidas en el archivo</span></div><div class="kpi${r.sinGuia ? " warn" : ""}"><b>${r.sinGuia}</b><span>filas sin guía válida</span></div><div class="kpi"><b>${imp.map.dir !== undefined ? r.conDir : "—"}</b><span>con dirección (zona)</span></div></div>
-    ${r.yaEst ? `<p class="hint">${r.yaEst} guía(s) ya estaban en el listado de otro lote: se dejan donde están.</p>` : ""}
+    ${r.yaEst ? `<p class="hint">${r.yaEst} guía(s) ya estaban en un listado: se dejan en su cargue (no cuentan en el nuevo).</p>${htmlYaEstaban(r.porLote)}` : ""}
     <p class="hint">En el histórico solo queda la guía y la calle/carrera (para la zona). Dirección, teléfono, nombre, barrio y apto van aparte, solo para el repartidor al que se le asigne cada paquete, y se borran solos a los 30 días (Ley 1581).</p>`;
   $("imProv").onchange = () => { $("imProvNL").hidden = $("imProv").value !== ""; };
   box.querySelectorAll("select[data-campo]").forEach(s => s.onchange = () => { imp.map[s.dataset.campo] = s.value === "" ? undefined : +s.value; imp.manual.add(s.dataset.campo); pintarPaso2(); });
@@ -331,7 +340,7 @@ function importarAhora(){
   const loteDe = () => loteImp;
   const empFila = (f, g) => empresaPorGuia(g) || (imp.map.emp !== undefined && EMPRESAS.find(e => sinTilde(f[imp.map.emp]).includes(sinTilde(e)))) || empFija;
   if(imp.filaEnc >= 0 && imp.manual.size){ const m = store.get(MAPAS_KEY) || {}; m[firmaEnc(imp.tabla[imp.filaEnc])] = Object.fromEntries([...imp.manual].map(k => [k, imp.map[k] ?? null])); store.set(MAPAS_KEY, m); }
-  const vistos = new Set(); let nuevas = 0, zonas = 0, otras = 0, recibidas = 0;
+  const vistos = new Set(), otrasL = []; let nuevas = 0, zonas = 0, otras = 0, recibidas = 0;
   const datos = [];   // v2.41: datos de entrega para la Ruta del repartidor (van a otra tabla, no al histórico)
   const celda = (f, k) => imp.map[k] !== undefined ? String(f[imp.map[k]] ?? "").replace(/\s+/g, " ").trim() : "";
   for(const f of filasDatos()){
@@ -341,7 +350,7 @@ function importarAhora(){
     const emp = empFila(f, g), l = loteDe(emp);
     const p = paq(g);
     if(p && p.espLote && p.espLote !== l.lid){
-      otras++;
+      otras++; otrasL.push(g);
       // Ya estaba esperada en otro lote: se deja en su lote, pero si llegó, queda en bodega.
       if(recibir && p.estado === "ESPERADO"){ registrar("RECIBIDO", g, {lid: p.espLote, emp: p.emp || empFija, al_importar: true}); recibidas++; }
       continue;
@@ -359,5 +368,8 @@ function importarAhora(){
   if(datos.length) guardarDatosEntrega(datos);
   const porLote = [...lotesEmp].map(([pv, l]) => `${pv}: «${l.nombre}»`).join(" · ");
   toast(`Importadas ${nuevas} guía(s)` + (porLote ? ` (${porLote})` : "") + (recibidas ? ` · ${recibidas} en bodega` : "") + (zonas ? ` · ${zonas} con zona` : "") + (otras ? ` · ${otras} ya estaban en otro lote` : "") + ".");
+  // v2.72: las que ya estaban en otro cargue no se pierden en un aviso que se va: se muestran con su estado.
+  if(otras){ const m = new Map(); otrasL.map(paq).filter(Boolean).forEach(p => { const a = m.get(p.espLote); a ? a.push(p) : m.set(p.espLote, [p]); });
+    mostrarListado(`${otras} guía(s) ya estaban en otro cargue`, `<p style="margin:0">El archivo traía <b>${vistos.size}</b> guías: <b>${vistos.size - otras}</b> quedaron en este cargue y estas <b>${otras}</b> siguen en el cargue donde llegaron antes (no se cuentan dos veces). Revisa si alguna sigue en ruta de otro día.</p>${htmlYaEstaban(m)}`, [["Entendido", () => $("dlgLista").close()]]); }
 }
 $("recManifiesto").onclick = abrirImportar;

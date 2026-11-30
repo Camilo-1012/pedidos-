@@ -83,6 +83,9 @@ document.addEventListener("click", e => {
   mostrarVista("vConsultar"); $("conGuia").value = li.dataset.guia; verPaquete(li.dataset.guia); $("conRes").scrollIntoView({block:"nearest"});
 });
 let conFiltro = "";
+/* v2.72: «Nuevos al despachar»: paquetes que no venían en ningún listado ni se escanearon en Recibir; se crearon al
+   despacharlos (Despachar → «Recibir y entregar»). Sirve para revisar guías mal leídas o que llegaron sin listado. */
+const recAlDespachar = p => { const e = p.evs.find(x => x.tipo === "RECIBIDO"); return e && e.d.al_despachar && !p.espLote ? e : null; };
 function listaConsulta(f){
   conFiltro = f;
   const def = {
@@ -90,7 +93,8 @@ function listaConsulta(f){
     dev: ["Devueltos en bodega", esDevuelto, p => `Devuelto ${fechaHora(p.devAt)}${p.ultRid ? " por " + esc(repNombre(p.ultRid)) : ""} · ${esc(p.motivo || "sin motivo")}`, (a, b) => String(b.devAt).localeCompare(String(a.devAt))],
     ruta: ["En ruta", p => p.estado === "RUTA", p => "Con " + esc(repNombre(p.rid)) + " desde " + fechaHora(p.asignado), (a, b) => repNombre(a.rid).localeCompare(repNombre(b.rid), "es")],
     conf: ["Conflictos", p => !!p.conflicto, p => esc(p.conflicto), null],
-    nov: ["Con novedad", p => p.nov.length && p.estado !== "ENTREGADO", p => esc(p.nov.map(n => n.nota).join("; ")), null]
+    nov: ["Con novedad", p => p.nov.length && p.estado !== "ENTREGADO", p => esc(p.nov.map(n => n.nota).join("; ")), null],
+    nuevos: ["Nuevos al despachar", p => !!recAlDespachar(p), p => { const e = recAlDespachar(p); return `${fechaHora(e.at)} · ${esc(e.por || "")} · ${esc(ESTADOS[p.estado] || p.estado)}${p.rid ? " con " + esc(repNombre(p.rid)) : ""}${empresaPorGuia(p.guia) ? "" : " · ⚠ número raro"}`; }, (a, b) => recAlDespachar(b).at.localeCompare(recAlDespachar(a).at)]
   }[f];
   const items = paquetes(def[1]); if(def[3]) items.sort(def[3]);
   $("conListaBox").innerHTML = `<h3>${def[0]} (${items.length})</h3><ul class="lista" id="conLista"></ul>`;
@@ -101,6 +105,7 @@ $("conRuta").onclick = () => listaConsulta("ruta");
 $("conDevueltos").onclick = () => listaConsulta("dev");
 $("conConflictos").onclick = () => listaConsulta("conf");
 $("conNovedades").onclick = () => listaConsulta("nov");
+$("conNuevos").onclick = () => listaConsulta("nuevos");
 $("conZonas").onclick = () => {
   conFiltro = "";
   const b = conteoZonas(p => p.estado === "BODEGA"), r = conteoZonas(p => p.estado === "RUTA");

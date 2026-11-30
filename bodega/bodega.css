@@ -289,3 +289,7 @@ button.bad{color:var(--bad);border-color:currentColor}
   dialog.scan{width:min(640px,calc(100% - 48px))}
   .toast{bottom:24px}
 }
+/* v2.72: guías del listado que ya estaban en otro cargue */
+.yaEst details{border:1px solid var(--line, #3334);border-radius:10px;padding:6px 10px;margin:6px 0}
+.yaEst summary{cursor:pointer}
+.yaEst .lista{max-height:40vh;overflow:auto}

@@ -594,7 +594,7 @@ function cleanPhone(v){ const d = String(v||"").replace(/\D/g,""); const t = d.l
 // su enlace de WhatsApp en el primer render(), antes de que carguen 12-aviso.js y 16-bodega.js (gNorm/empDeGuia los usa
 // 16-bodega.js).
 const gNorm = g=>String(g||"").trim().toUpperCase();
-const empDeGuia = g=>/^\d{16}$/.test(gNorm(g)) ? "Xcargo" : /^\d{13}$/.test(gNorm(g)) ? "iMile" : "";
+const empDeGuia = g=>/^\d{16}$/.test(gNorm(g)) ? "Xcargo" : /^(\d{13}|IM\d{14})$/.test(gNorm(g)) ? "iMile" : "";
 // Tienda que aparece en los mensajes («el domiciliario de Temu o Exchange»); no se nombra la transportadora
 // (Xcargo/iMile): el cliente reconoce la tienda donde compró. Se puede cambiar en la ventana de Avisar.
 const EMPRESA_PREDET = "Temu o Exchange";
