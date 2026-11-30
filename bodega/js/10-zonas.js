@@ -221,11 +221,12 @@ function pintarZonasRep(r){
     }).join("")}</div>` + (mias.size > 1 && !(salidaActual(r.rid) || {}).zid ? (() => { const zs2 = zonasDeRep(r.rid), sel = zonaSinDatosDe(r.rid);
       return `<p class="hint" style="margin:8px 0 0">Paquetes sin datos (sin calle ni carrera) van a la zona: <small>(si no eliges, quedan «Sin zona»)</small></p>
     <div class="zsel" id="desZonaSin" role="group" aria-label="Zona de los paquetes sin datos">${zs2.map(z => `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zsin="${esc(z.zid)}" aria-pressed="${sel && sel.zid === z.zid}">${esc(z.nombre)}</button>`).join("")}</div>`; })() : "");
-  box.querySelectorAll("button[data-zid]").forEach(b => b.onclick = () => {
-    const ids = new Set(zonasDeRep(r.rid).map(z => z.zid));
-    ids.has(b.dataset.zid) ? ids.delete(b.dataset.zid) : ids.add(b.dataset.zid);
+  box.querySelectorAll("button[data-zid]").forEach(b => b.onclick = async () => {
+    const ids = new Set(zonasDeRep(r.rid).map(z => z.zid)), zid = b.dataset.zid, agregada = !ids.has(zid);
+    agregada ? ids.add(zid) : ids.delete(zid);
     registrar("REP_ZONAS", null, {rid: r.rid, zids: [...ids]});
     pintarTodo();
+    await zonaSalidaTrasCambio(r, zid, agregada);   // v2.75: la salida actual sigue a la zona nueva (05-despacho.js)
   });
   box.querySelectorAll("button[data-zsin]").forEach(b => b.onclick = () => {
     const ya = (prefs.zonaSin || {})[r.rid] === b.dataset.zsin;   // tocar la elegida la quita

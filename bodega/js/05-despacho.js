@@ -48,9 +48,11 @@ function salidasDe(rid, dia){
   for(const p of PAQ.values()) for(const e of p.evs){
     const d = e.d || {};
     if(e.tipo !== "ASIGNADO" || d.rid !== rid || !d.sal || diaDe(e.at) !== dia) continue;
-    const o = m.get(d.sal) || {n: +d.sal, zid: d.zsal || "", at: e.at}; if(e.at < o.at) o.at = e.at; m.set(d.sal, o);
+    // v2.75: la zona de la salida es la de su asignación más reciente (si se le cambió la zona, manda la nueva).
+    const o = m.get(d.sal) || {n: +d.sal, zid: d.zsal || "", at: e.at, ult: e.at}; if(e.at < o.at) o.at = e.at;
+    if(e.at >= o.ult){ o.ult = e.at; o.zid = d.zsal || ""; } m.set(d.sal, o);
   }
-  return [...m.values()].sort((a, b) => a.n - b.n);
+  return [...m.values()].map(({ult, ...o}) => o).sort((a, b) => a.n - b.n);
 }
 function salidaActual(rid){
   const s = (prefs.salAct || {})[rid];
@@ -85,11 +87,49 @@ function pintarSalida(r){
   if(s && !l.some(o => o.n === s.n)) l.push(s);
   const zn = zid => { const z = ZONAS.get(zid); return z ? z.nombre : ""; };
   box.innerHTML = `<div class="salAct"><div><span class="hint">Salida actual</span><b>${s ? ordSal(s.n) + " salida" + (s.zid ? " · " + esc(zn(s.zid)) : "") : "Ninguna hoy"}</b></div>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="desNuevaSal">Nueva salida</button>${l.some(o => paqDeSalida(r.rid, o.n).some(p => p.estado === "RUTA" && p.rid === r.rid)) ? `<button type="button" class="small" id="desPasarSal">Pasar salida a otro…</button>` : ""}</div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="desNuevaSal">Nueva salida</button>${zonaSalidaHuerfana(r) ? `<button type="button" class="small" id="desZonaSal">Cambiar a ${esc(zonaSalidaHuerfana(r).map(z => z.nombre).join(" o "))}</button>` : ""}${l.some(o => paqDeSalida(r.rid, o.n).some(p => p.estado === "RUTA" && p.rid === r.rid)) ? `<button type="button" class="small" id="desPasarSal">Pasar salida a otro…</button>` : ""}</div></div>
     ${l.length > 1 || (l.length && paqDeSalida(r.rid, l[0].n).length) ? `<div class="salLista">${l.map(o => `<span class="chip${s && o.n === s.n ? " zona" : ""}"${s && o.n === s.n && ZONAS.get(o.zid) ? ` style="--zc:${esc(ZONAS.get(o.zid).color)}"` : ""}>${ordSal(o.n)}${o.zid ? " · " + esc(zn(o.zid)) : ""} · ${paqDeSalida(r.rid, o.n).length}</span>`).join("")}</div>` : ""}
     <p class="hint" style="margin:0">${s && s.zid ? "Lo que escanees queda en <b>" + esc(zn(s.zid)) + "</b>, aunque la dirección sea de otra zona." : "Cada salida (1ª, 2ª, 3ª…) sale aparte en la planilla."}</p>`;
   $("desNuevaSal").onclick = () => nuevaSalida(r);
   if($("desPasarSal")) $("desPasarSal").onclick = () => pasarSalida(r);
+  if($("desZonaSal")) $("desZonaSal").onclick = () => zonaSalidaTrasCambio(r, "", false, true);
+}
+/* v2.75: cambiar la zona de la salida actual al cambiarle las zonas al repartidor. Si se le quita la zona de su
+   salida actual y se le pone otra, la salida pasa a la zona nueva con sus paquetes en ruta: siguen con él y en la
+   misma salida (ASIGNADO {reasigna, de: él mismo, motivo «Cambio de zona», sal, zsal}). Los que él ya reportó desde su
+   app («No estaba», devolución) no se tocan, porque una asignación nueva borraría ese reporte. Sin cambios en Supabase. */
+// Zonas a las que puede pasar la salida actual, si su zona ya no es del repartidor (si no, null).
+function zonaSalidaHuerfana(r){
+  const s = salidaActual(r.rid); if(!s || !s.zid) return null;
+  const mias = zonasDeRep(r.rid);
+  return mias.length && !mias.some(z => z.zid === s.zid) ? mias : null;
+}
+// zid: zona tocada; agregada: true si se acaba de poner. Con «manual» (botón) siempre pregunta.
+async function zonaSalidaTrasCambio(r, zid, agregada, manual){
+  const opc = zonaSalidaHuerfana(r); if(!opc) return;
+  let nueva = agregada && opc.some(z => z.zid === zid) ? zid : opc.length === 1 ? opc[0].zid : "";
+  if(!nueva){
+    if(!manual) return;   // quedó con varias zonas: se cambia con el botón «Cambiar a…»
+    const s = salidaActual(r.rid);
+    const v = await pedir({title: "Zona de la " + ordSal(s.n) + " salida", msg: "Elige la zona nueva de la salida de " + r.nombre + ".",
+      fields: [{id: "zid", label: "Zona", type: "select", options: opc.map(z => [z.zid, z.nombre]), value: opc[0].zid}], yes: "Continuar"});
+    if(!v) return; nueva = v.zid;
+  }
+  await cambiarZonaSalida(r, salidaActual(r.rid), nueva);
+}
+async function cambiarZonaSalida(r, s, zid){
+  const zn = id => (ZONAS.get(id) || {}).nombre || "sin zona";
+  const ps = paqDeSalida(r.rid, s.n).filter(p => p.estado === "RUTA" && p.rid === r.rid);
+  const mover = ps.filter(p => !p.noEstaba && !p.porRep), quedan = ps.length - mover.length;
+  if(mover.length && !await confirmar("Cambiar zona de la salida",
+    `La ${ordSal(s.n)} salida de ${r.nombre} era de ${zn(s.zid)}. ${mover.length} paquete(s) en ruta pasan a ${zn(zid)} y siguen con ${r.nombre}.` +
+    (quedan ? ` ${quedan} ya reportado(s) desde su app quedan como estaban.` : "") + " Lo que escanees desde ahora queda en " + zn(zid) + ". Queda registrado con tu nombre y la hora.",
+    "Pasar a " + zn(zid))) return;
+  const ds = {sal: s.n, zsal: zid};
+  mover.forEach(p => registrar("ASIGNADO", p.guia, {rid: r.rid, reasigna: true, de: r.rid, motivo: "Cambio de zona", ...zonaRuta(p, r.rid, ds), ...ds}));
+  fijarSalida(r.rid, s.n, zid);
+  pintarTodo();
+  toast(`${ordSal(s.n)} salida de ${r.nombre}: ahora es de ${zn(zid)}` + (mover.length ? ` (${mover.length} paquete(s) cambiados).` : "."));
 }
 /* v2.68: pasar una salida completa a otro repartidor (se despachó al que no era). Mueve los paquetes de esa salida
    que siguen en ruta con este repartidor; conservan la zona y quedan en una salida nueva del otro (mismo número de
@@ -167,7 +207,8 @@ function corregirAsignacion(g, alTerminar){
   const p = paq(g);
   if(!p || p.estado !== "RUTA"){ toast(p ? "Solo se corrige un paquete que está en ruta (ahora: " + (ESTADOS[p.estado] || p.estado).toLowerCase() + ")." : "No hay registro de esa guía."); return; }
   const ult = ultimaAsignacion(g), quien = repNombre(p.rid);
-  const antes = ult && ult.d && ult.d.reasigna && ult.d.de ? repNombre(ult.d.de) : "";
+  const cz = !!(ult && ult.d && ult.d.reasigna && ult.d.de && ult.d.de === ult.d.rid);   // v2.75: fue un cambio de zona
+  const antes = ult && ult.d && ult.d.reasigna && ult.d.de && !cz ? repNombre(ult.d.de) : "";
   const fin = msg => { $("dlgLista").close(); pintarTodo(); toast(msg); if(alTerminar) alTerminar(); };
   const otros = repsActivos().filter(r => r.rid !== p.rid);
   mostrarListado("Corregir " + g,
@@ -176,11 +217,11 @@ function corregirAsignacion(g, alTerminar){
      <h3 style="margin:12px 0 6px">Pasar a otro repartidor</h3>
      <div class="reps" id="ccReps">${otros.map(r => `<button type="button" data-rid="${esc(r.rid)}">${esc(r.nombre)}${zonasDeRep(r.rid).length ? `<small class="zs">${esc(zonasDeRep(r.rid).map(z => z.nombre).join(", "))}</small>` : ""}</button>`).join("") || `<p class="hint">No hay otros repartidores activos.</p>`}</div>
      <h3 style="margin:12px 0 6px">O quitar la asignación</h3>
-     <p class="hint" style="margin:0">Si fue un error: ${antes ? `vuelve a <b>${esc(antes)}</b> (la tenía antes)` : "el paquete vuelve a <b>en bodega</b>"}. Queda en el histórico como corregida.</p>`,
+     <p class="hint" style="margin:0">Si fue un error: ${cz ? `se deshace el último cambio de zona (sigue con <b>${esc(quien)}</b>)` : antes ? `vuelve a <b>${esc(antes)}</b> (la tenía antes)` : "el paquete vuelve a <b>en bodega</b>"}. Queda en el histórico como corregida.</p>`,
     [["Quitar asignación", () => {
       if(!ult){ toast("No se encontró la asignación."); return; }
       registrar("ANULAR", g, {ref: ult.id, motivo: "Asignación equivocada"});
-      fin(antes ? `${g}: vuelve a ${antes}.` : `${g}: quitada a ${quien}, vuelve a bodega.`);
+      fin(cz ? `${g}: se deshizo el cambio de zona.` : antes ? `${g}: vuelve a ${antes}.` : `${g}: quitada a ${quien}, vuelve a bodega.`);
     }, "danger"], ...(quitable(p) ? [["Guía mal leída: quitar", async () => { $("dlgLista").close(); await quitarPaquete(g); pintarTodo(); if(alTerminar) alTerminar(); }, "danger"]] : []),
     ["Cancelar", () => $("dlgLista").close()]]);
   $("ccReps").querySelectorAll("button[data-rid]").forEach(b => b.onclick = () => {
