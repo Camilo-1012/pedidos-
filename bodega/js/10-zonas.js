@@ -121,7 +121,7 @@ function conteoZonas(filtro){
   return {m, sin, e};
 }
 // «XC 20 · iM 8» debajo del número de cada zona.
-const ABR_EMP = {Xcargo: "XC", iMile: "iM", Otra: "Otra", "—": "?"};
+const ABR_EMP = {Xcargo: "XC", iMile: "iM", Prochip: "PC", Otra: "Otra", "—": "?"};
 function desgloseEmp(x){
   if(!x) return "";
   return Object.entries(x).sort((a, b) => EMPRESAS.indexOf(a[0]) - EMPRESAS.indexOf(b[0]))

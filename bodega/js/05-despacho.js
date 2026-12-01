@@ -455,7 +455,7 @@ function htmlPlanilla(d){
    letra grande. Antes era una sola imagen muy alta (48 paquetes ≈ 3.000 px) que WhatsApp achicaba y no se leía. */
 function imagenesPlanilla(d){
   const F = (w, s) => `${w} ${s}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
-  const colEmp = e => e === "Xcargo" ? "#b77d00" : e === "iMile" ? "#0e7f99" : "#222";
+  const colEmp = e => e === "Xcargo" ? "#b77d00" : e === "iMile" ? "#0e7f99" : e === "Prochip" ? "#1e7a45" : "#222";
   const items = []; let zAnt = null;
   d.ps.forEach((p, i) => { const z = nomZona(p) || "—"; if(ZONAS.size && z !== zAnt){ items.push({zona: z}); zAnt = z; } items.push({p, i}); });
   if(!items.length) items.push({vacio: true});
@@ -483,7 +483,7 @@ function imagenesPlanilla(d){
     txt(k.toUpperCase(), P, y, F("700", 24), "#6b7676"); txt(corta(v, IZQ - 10, F("800", 40)), P, y + 44, F("800", 40)); y += 84; });
   y += 10;
   const cajas = [[d.ps.length, d.todas ? "paquetes en el día" : "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv]), ...(d.porSal || []).map(o => [o.cant, o.txt])], cw = (IZQ - 12) / 2;
-  cajas.forEach(([n, t], i) => { const x = P + (i % 2) * (cw + 12), yy = y + Math.floor(i / 2) * 120, col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : i === 0 ? "#1f2a2a" : "#7b5cd6";
+  cajas.forEach(([n, t], i) => { const x = P + (i % 2) * (cw + 12), yy = y + Math.floor(i / 2) * 120, col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : t === "Prochip" ? "#2e9e5b" : i === 0 ? "#1f2a2a" : "#7b5cd6";
     g.fillStyle = "#f4f6f6"; g.fillRect(x, yy, cw, 106); g.fillStyle = col; g.fillRect(x, yy, 10, 106);
     txt(n, x + 28, yy + 58, F("800", 50), col); txt(corta(t, cw - 36, F("600", 26)), x + 28, yy + 94, F("600", 26), "#444"); });
   y += Math.ceil(cajas.length / 2) * 120 + 20;
@@ -518,7 +518,7 @@ function imagenesPlanilla(d){
       if(it.zona){ g.fillStyle = "#e9eeee"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); txt(corta(`${it.zona} · ${d.porZona.get(it.zona)}`, CW - 10, F("800", 28)), cx, yy, F("800", 28), "#1f2a2a"); yy += RH; n = 0; return; }
       const p = it.p;
       if(n++ % 2){ g.fillStyle = "#f6f8f8"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); }
-      const vals = [it.i + 1, p.guia, p.emp === "Xcargo" ? "XC" : p.emp === "iMile" ? "iM" : (p.emp || ""), (d.todas ? salCorta(p) + " · " : "") + ubicCorta(p)];
+      const vals = [it.i + 1, p.guia, p.emp === "Xcargo" ? "XC" : p.emp === "iMile" ? "iM" : p.emp === "Prochip" ? "PC" : (p.emp || ""), (d.todas ? salCorta(p) + " · " : "") + ubicCorta(p)];
       sub.forEach(([x, w], kk) => { const f = kk === 1 ? F("800", 34) : kk === 2 ? F("800", 28) : kk === 3 ? F("500", d.todas ? 23 : 26) : F("500", 28); txt(corta(vals[kk], w - 8, f), x, yy, f, kk === 2 ? colEmp(p.emp) : "#1a1a1a"); });
       linea(cx - 8, cx + CW + 8, yy + 18); yy += RH;
     });

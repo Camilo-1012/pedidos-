@@ -185,7 +185,8 @@ header.top .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 .zemp i{font-style:normal;font-size:11px;font-weight:700;padding:1px 5px;border-radius:6px;border:1px solid var(--line)}
 .em-xcargo{--em:#e8a317}
 .em-imile{--em:#1fa5c4}
-.zemp i.em-xcargo,.zemp i.em-imile,.chip.em-xcargo,.chip.em-imile{border-color:var(--em);color:var(--em)}
+.em-prochip{--em:#2e9e5b}
+.zemp i.em-xcargo,.zemp i.em-imile,.zemp i.em-prochip,.chip.em-xcargo,.chip.em-imile,.chip.em-prochip{border-color:var(--em);color:var(--em)}
 .recVerHead{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .recVerHead h3{margin:0}
 .recVer{display:flex;gap:0}
@@ -194,7 +195,7 @@ header.top .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 .chips[hidden]{display:none}
 .fchip{min-height:36px;padding:6px 12px;font-size:13px;cursor:pointer;background:transparent}
 .fchip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
-.fchip.em-xcargo[aria-pressed="true"],.fchip.em-imile[aria-pressed="true"]{background:var(--em);border-color:var(--em);color:#111}
+.fchip.em-xcargo[aria-pressed="true"],.fchip.em-imile[aria-pressed="true"],.fchip.em-prochip[aria-pressed="true"]{background:var(--em);border-color:var(--em);color:#111}
 #recGrupos{display:flex;flex-direction:column;gap:8px}
 #recGrupos[hidden]{display:none}
 .zgrp{border:1px solid var(--line);border-left:6px solid var(--zc);border-radius:12px;padding:0 10px}
@@ -232,6 +233,7 @@ header.top .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 .plTb .plSalC{font-weight:700;white-space:nowrap}
 .plBox.em-xcargo{border-color:#e8a317}.plBox.em-xcargo b{color:#b77d00}
 .plBox.em-imile{border-color:#1fa5c4}.plBox.em-imile b{color:#0e7f99}
+.plBox.em-prochip{border-color:#2e9e5b}.plBox.em-prochip b{color:#1e7a45}
 .plTb{width:calc(100% - 36px);margin:0 18px;border-collapse:collapse;font-size:13px}
 .plTb th{background:var(--pl-ink);color:#fff;text-align:left;padding:7px 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
 .plTb td{padding:6px;border-bottom:1px solid #e3e7e7;vertical-align:top}

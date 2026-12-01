@@ -55,17 +55,20 @@ function guiasDeTexto(txt){
   String(txt || "").split(/[\s,;|"'\t]+/).forEach(p => { const g = normGuia(p); if(g) out.add(g); });
   return [...out];
 }
-const EMPRESAS = ["Xcargo", "iMile", "Otra"];
+const EMPRESAS = ["Xcargo", "iMile", "Prochip", "Otra"];
 // Empresa según el formato del código de barras (de las etiquetas reales):
 //   Xcargo: número TN de 16 dígitos (ej. 2696272261037341) · iMile: 13 dígitos (ej. 6110526489004).
 // Si el código no encaja en ningún formato, se usa la empresa del listado importado o la del lote.
 // v2.72: iMile también usa «IM» + 14 números (IM10000000852603), visto en el listado real del 30/11.
-const EMP_PATRONES = [["Xcargo", /^\d{16}$/], ["iMile", /^\d{13}$/], ["iMile", /^IM\d{14}$/]];
+// v2.85: Prochip = «ML» + 9 números + «MH» (ej. ML273991151MH, ML627663455MH; pedido de Camilo: no son de iMile ni de
+// Xcargo). Se acepta algo más al final por si la etiqueta trae un sufijo.
+const PROCHIP_RE = /^ML\d{9}MH/;
+const EMP_PATRONES = [["Xcargo", /^\d{16}$/], ["iMile", /^\d{13}$/], ["iMile", /^IM\d{14}$/], ["Prochip", PROCHIP_RE]];
 function empresaPorGuia(g){ for(const [emp, re] of EMP_PATRONES) if(re.test(g)) return emp; return ""; }
 // v2.71: número que no tiene forma de guía de Xcargo (16 números) ni de iMile (13): casi siempre es otro código de la
 // etiqueta leído por error. Se pregunta antes de guardarlo (Recibir y Despachar). Se apaga con prefs.avisoRaras = false.
 const guiaRara = g => prefs.avisoRaras !== false && !empresaPorGuia(g);
-const AVISO_RARA = g => `⚠ ${g} no parece una guía: las de Xcargo tienen 16 números y las de iMile 13 (o IM + 14). Puede ser otro código de la etiqueta.`;
+const AVISO_RARA = g => `⚠ ${g} no parece una guía: las de Xcargo tienen 16 números, las de iMile 13 (o IM + 14) y las de Prochip son ML + 9 números + MH. Puede ser otro código de la etiqueta.`;
 // «3 Xcargo · 2 iMile» (las que no se sabe, al final como «sin empresa»).
 function conteoEmp(lista){
   const m = new Map(); lista.forEach(p => m.set(p.emp || "", (m.get(p.emp || "") || 0) + 1));
