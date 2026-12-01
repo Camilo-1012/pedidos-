@@ -12,6 +12,10 @@ function mostrarVista(v){
   prefs.vista = v; savePrefs(); pintarVista();
 }
 document.querySelectorAll("nav.tabs button").forEach(b => b.onclick = () => { mostrarVista(b.dataset.v); scrollTo(0, 0); });
+// v2.76: la barra «Escanear» del celular se fija justo encima de las pestañas; su altura cambia con la letra y el celular.
+const medirTabs = () => document.documentElement.style.setProperty("--tabsH", (document.querySelector("nav.tabs").offsetHeight || 0) + "px");
+medirTabs(); addEventListener("resize", medirTabs);
+if(window.ResizeObserver) new ResizeObserver(medirTabs).observe(document.querySelector("nav.tabs"));
 function pintarVista(){
   ({vRecibir: pintarRecibir, vDespachar: pintarDespachar, vDevolver: pintarDevolver, vConsultar: pintarConsultar})[prefs.vista]();
 }

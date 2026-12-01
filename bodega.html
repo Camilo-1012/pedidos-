@@ -22,6 +22,7 @@
   <div class="wrap">
     <div class="hdrRow">
       <div class="marca"><img class="marcaLogo" src="icons/icon-192.png" alt="" width="36" height="36"><div><h1>Bodega</h1><span class="marcaSub">Recepción, despacho y devoluciones</span></div></div>
+      <button type="button" class="small hbtn syncChip" id="syncChip" hidden></button>
       <button type="button" class="small hbtn icon" id="btnMenu" aria-label="Menú: usuario, equipo, repartidores y bloquear" aria-expanded="false" aria-controls="hdrMenu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg></button>
     </div>
     <div class="hdrMenu" id="hdrMenu" hidden>
@@ -43,7 +44,6 @@
       <button type="button" class="mnItem" id="btnInstall" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M11 3h2v9.2l3.3-3.3 1.4 1.4L12 16l-5.7-5.7 1.4-1.4 3.3 3.3V3ZM5 19h14v2H5v-2Z"/></svg><span class="mnTxt">Instalar la app<small>En la pantalla de inicio</small></span></button>
       <button type="button" class="mnItem" id="btnLock"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5Zm-3 8V7a3 3 0 1 1 6 0v3H9Z"/></svg><span class="mnTxt">Bloquear<small>Pide el PIN otra vez</small></span></button>
     </div>
-    <button type="button" class="small hbtn syncChip" id="syncChip" hidden></button>
     <div class="upd" id="upd" hidden role="status"><span id="updTxt">Hay una versión nueva de la app.</span><button type="button" class="primary small" id="updBtn">Actualizar</button></div>
     <span class="net" id="net" hidden>Sin internet: la app sigue funcionando y sube las lecturas cuando vuelva la señal.</span>
     <div class="stats">
@@ -74,7 +74,7 @@
       <div class="colA">
       <p class="paso"><span class="pasoN">2</span>Escanea las guías que llegaron</p>
       <div class="kpis" id="recKpis"></div>
-      <div class="row">
+      <div class="row accionFija">
         <button type="button" class="primary big" id="recScan">Escanear guías</button>
         <button type="button" id="recEscribir">Escribir guía</button>
       </div>
@@ -111,7 +111,7 @@
       <div class="kpis" id="desEmp" hidden></div>
       <div id="desSalida" class="salBox"></div>
       <p class="paso"><span class="pasoN">3</span>Escanea las guías que se lleva</p>
-      <div class="row">
+      <div class="row accionFija">
         <button type="button" class="primary big" id="desScan">Escanear guías</button>
         <button type="button" id="desEscribir">Escribir guía</button>
       </div>
@@ -147,7 +147,7 @@
           <option>Dañado</option><option>Reprogramado</option><option>Otro</option>
         </select>
       </label>
-      <div class="row">
+      <div class="row accionFija">
         <button type="button" class="primary big" id="devScan">Escanear devueltos</button>
         <button type="button" id="devEscribir">Escribir guía</button>
       </div>

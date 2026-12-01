@@ -135,6 +135,7 @@ function pintarSync(msg){
     chip.textContent = (mal ? "⚠ " : "✓ ") + (sync.err ? "Nube: revisar" : min == null ? "Sin sincronizar" : min < 1 ? "Sinc. ahora" : `Sinc. hace ${min} min`) + (pend ? ` · ${pend} sin subir` : "");
     chip.className = "small hbtn syncChip" + (mal ? " warn" : " ok");
   }
+  chip.title = chip.textContent + " · Toca para ver el equipo";   // v2.76: en el celular el chip se recorta
   if($("dlgTeam").open) pintarEquipo();
 }
 setInterval(() => pintarSync(), 30000);

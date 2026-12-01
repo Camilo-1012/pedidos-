@@ -9,8 +9,23 @@ function botonesReps(box, sel, alElegir){
   // v2.60: lo de hoy y, aparte, lo que sigue en ruta de días anteriores.
   const lleva = rid => { const l = enRuta.get(rid) || [], a = (antes.get(rid) || []).length;
     return "Hoy " + l.length + (l.length ? " (" + txtEmp(l) + ")" : "") + (a ? " · días anteriores " + a : ""); };
+  // v2.76: guarda dónde estaba deslizada la fila para no hacerla saltar al refrescar (sincronización cada pocos segundos).
+  const scrollAnt = box.dataset.sel === (sel || "") && box.dataset.ubicada === "1" ? box.scrollLeft : null;
   box.innerHTML = reps.map(r => `<button type="button" data-rid="${esc(r.rid)}" aria-pressed="${r.rid === sel}">${esc(r.nombre)}<small>${esc(lleva(r.rid))}${VINC.has(r.rid) ? " · 📱" : ""}</small>${zonasDeRep(r.rid).length ? `<small class="zs">${esc(zonasDeRep(r.rid).map(z => z.nombre).join(", "))}</small>` : ""}</button>`).join("");
   box.querySelectorAll("button").forEach(b => b.onclick = () => alElegir(b.dataset.rid));
+  box.classList.toggle("conSel", !!sel); box.dataset.sel = sel || "";
+  filaDeslizable(box, scrollAnt);
+}
+/* v2.76: fila deslizable (celular): conserva la posición o, si cambió la elección, muestra la elegida al inicio.
+   Solo mueve scrollLeft de la fila (no la página). En el computador la fila no se desliza y no hace nada. */
+// Si la fila está oculta (otra pestaña) no se puede medir: queda sin ubicar y se ubica al mostrarse (data-ubicada).
+function filaDeslizable(box, antes){
+  if(!box) return;
+  box.dataset.ubicada = box.clientWidth ? "1" : "0";
+  if(!box.clientWidth || box.scrollWidth <= box.clientWidth + 1) return;
+  if(antes != null){ box.scrollLeft = antes; return; }
+  const b = box.querySelector('[aria-pressed="true"]');
+  if(b) box.scrollLeft = Math.max(0, b.offsetLeft - box.offsetLeft - 16);
 }
 const repActual = () => { const r = REPS.get(prefs.rep); return r && r.activo ? r : null; };
 function elegirRep(rid){ prefs.rep = rid; savePrefs(); pintarDespachar(); pintarDevolver(); }

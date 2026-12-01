@@ -144,7 +144,10 @@ function pintarZonasDespacho(rid){
   const suyas = zs.filter(z => mias.has(z.zid)), otras = zs.filter(z => !mias.has(z.zid));
   const otrosRep = z => repsDeZona(z.zid).filter(r => r.rid !== rid).map(r => r.nombre).join(", ");
   const celda = z => `<button type="button" class="zcell${mias.has(z.zid) ? " suya" : ""}" style="--zc:${esc(z.color)}" data-zid="${esc(z.zid)}"><b>${m.get(z.zid) || 0}</b><span>${esc(z.nombre)}${otrosRep(z) ? " · " + esc(otrosRep(z)) : ""}</span><small class="zemp">${desgloseEmp(e.get(z.zid))}</small></button>`;
-  box.innerHTML = `<h3>En bodega por zona</h3><div class="zgrid">${suyas.map(celda).join("")}${otras.map(celda).join("")}<button type="button" class="zcell sin" data-zid=""><b>${sin}</b><span>Sin zona</span><small class="zemp">${desgloseEmp(e.get(""))}</small></button></div>`;
+  const total = [...m.values()].reduce((a, n) => a + n, 0) + sin;
+  const abierto = typeof prefs.desZonasAbierto === "boolean" ? prefs.desZonasAbierto : !matchMedia("(max-width: 599px)").matches;
+  box.innerHTML = `<details class="plegable"${abierto ? " open" : ""}><summary><h3>En bodega por zona</h3><span class="hint">${total} paquete(s)</span></summary><div class="zgrid">${suyas.map(celda).join("")}${otras.map(celda).join("")}<button type="button" class="zcell sin" data-zid=""><b>${sin}</b><span>Sin zona</span><small class="zemp">${desgloseEmp(e.get(""))}</small></button></div></details>`;
+  box.querySelector("details").ontoggle = ev => { prefs.desZonasAbierto = ev.target.open; savePrefs(); };
   box.querySelectorAll("button").forEach(b => b.onclick = () => listaZona(b.dataset.zid, p => p.estado === "BODEGA"));
 }
 function listaZona(zid, filtro){
@@ -215,13 +218,15 @@ function pintarZonasRep(r){
   if(!zs.length){ box.innerHTML = `<p class="hint">Para asignarle zonas, créalas primero en ☰ → Zonas.</p>`; return; }
   const mias = new Set(zonasDeRep(r.rid).map(z => z.zid));
   const enBod = conteoZonas(p => p.estado === "BODEGA").m;   // v2.76: cuántos hay en bodega de cada zona, en el mismo botón
+  const zAnt = box.querySelector(".zsel.zMias"), scrollAnt = zAnt && zAnt.dataset.rid === r.rid && zAnt.classList.contains("conSel") && mias.size && zAnt.dataset.ubicada === "1" ? zAnt.scrollLeft : null;
   box.innerHTML = `<h3>Zonas de ${esc(r.nombre)}</h3><p class="${mias.size ? "hint" : "uerr pideZona"}" style="margin:0">${mias.size ? "Toca para quitar o agregar. Al escanear se avisa si un paquete es de otra zona." : "Obligatorio: toca la zona (o las zonas) que va a llevar. Después podrás escanear."}</p>
-    <div class="zsel" role="group" aria-label="Zonas de ${esc(r.nombre)}">${zs.map(z => {
+    <div class="zsel zMias${mias.size ? " conSel" : ""}" data-rid="${esc(r.rid)}" role="group" aria-label="Zonas de ${esc(r.nombre)}">${zs.map(z => {
       const otros = repsDeZona(z.zid).filter(x => x.rid !== r.rid).map(x => x.nombre);
       return `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zid="${esc(z.zid)}" aria-pressed="${mias.has(z.zid)}">${esc(z.nombre)}${otros.length ? `<small> · ${esc(otros.join(", "))}</small>` : ""}<small class="zcnt" title="Paquetes de esta zona que están en la bodega">${enBod.get(z.zid) || 0} en bodega</small></button>`;
     }).join("")}</div>` + (mias.size > 1 && !(salidaActual(r.rid) || {}).zid ? (() => { const zs2 = zonasDeRep(r.rid), sel = zonaSinDatosDe(r.rid);
       return `<p class="hint" style="margin:8px 0 0">Paquetes sin datos (sin calle ni carrera) van a la zona: <small>(si no eliges, quedan «Sin zona»)</small></p>
     <div class="zsel" id="desZonaSin" role="group" aria-label="Zona de los paquetes sin datos">${zs2.map(z => `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zsin="${esc(z.zid)}" aria-pressed="${sel && sel.zid === z.zid}">${esc(z.nombre)}</button>`).join("")}</div>`; })() : "");
+  filaDeslizable(box.querySelector(".zsel.zMias"), scrollAnt);
   box.querySelectorAll("button[data-zid]").forEach(b => b.onclick = async () => {
     const ids = new Set(zonasDeRep(r.rid).map(z => z.zid)), zid = b.dataset.zid, agregada = !ids.has(zid);
     agregada ? ids.add(zid) : ids.delete(zid);
