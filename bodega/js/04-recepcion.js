@@ -14,7 +14,14 @@ function liPaq(p, extra){
     p.estado === "ENTREGADO" && p.porRep ? `<span class="chip ok">Reportado por el repartidor</span>` : "", p.devs ? `<span class="chip">Devuelto ${p.devs}×</span>` : ""].join("");
   return `<li class="paq" data-guia="${esc(p.guia)}"><div><b>${esc(p.guia)}</b> ${chipEstado(p)}${marcas}</div>${extra ? `<div class="hint">${extra}</div>` : ""}</li>`;
 }
-function kpis(el, lista){ el.innerHTML = lista.map(([n, t, cls]) => `<div class="kpi ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`).join(""); }
+// v2.76: explicación de cada indicador (se ve al pasar el mouse o dejar el dedo encima), para quien no conoce la bodega.
+const AYUDA_KPI = {"esperados": "Paquetes que trae el listado de este lote", "recibidos": "Paquetes de este lote ya escaneados en la bodega",
+  "faltan": "Paquetes del listado que todavía no se han escaneado", "fuera del listado": "Paquetes escaneados que no venían en el listado",
+  "asignados hoy": "Paquetes que se le entregaron hoy a este repartidor", "en ruta de hoy": "Lo que salió hoy con él y aún no se liquida",
+  "en ruta de días anteriores": "Lo que lleva de otros días sin liquidar", "devueltos hoy": "Paquetes que hoy volvieron a la bodega sin entregar",
+  "entregados hoy": "Paquetes que hoy quedaron entregados", "por liquidar": "Paquetes que el repartidor tiene y falta cerrar"};
+const ayudaKpi = t => AYUDA_KPI[t] || AYUDA_KPI[String(t).replace(/ \(.*\)$/, "")] || "";
+function kpis(el, lista){ el.innerHTML = lista.map(([n, t, cls]) => `<div class="kpi ${cls || ""}"${ayudaKpi(t) ? ` title="${esc(ayudaKpi(t))}"` : ""}><b>${n}</b><span>${esc(t)}</span></div>`).join(""); }
 // Lista larga: se muestran las primeras N y un botón para ver todas (evita pintar miles de filas en un celular de gama media).
 function pintarLista(ul, items, tope, vacio){
   tope = tope || 60;

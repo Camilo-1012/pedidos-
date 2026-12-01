@@ -31,6 +31,20 @@ for(const esquema of ["dark", "light"]){
       expect(await page.locator("#desScan").evaluate(e => getComputedStyle(e, "::after").content)).toContain("Primero marca la zona");
       expect(await page.locator("#desZonasRep h3").evaluate(e => getComputedStyle(e, "::before").content)).toBe('"2"');
       await expect(page.locator("#vDespachar .paso", { hasText: "Escanea las guías" })).toBeVisible();
+      // v2.76: cada zona dice cuántos paquetes hay en bodega, y los indicadores explican qué significan.
+      await expect(page.locator("#desZonasRep button", { hasText: "Alcaparros" }).locator(".zcnt")).toHaveText("0 en bodega");
+      await expect(page.locator("#desKpis .kpi").first()).toHaveAttribute("title", /entregaron hoy/);
+      // Contraste WCAG AA (≥ 4,5:1) de los textos de ayuda y etiquetas, contra el fondo real.
+      const ratios = await page.evaluate(() => {
+        const rgb = c => c.match(/[\d.]+/g).slice(0, 4).map(Number);
+        const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }; return .2126 * f(r) + .7152 * f(g) + .0722 * f(b); };
+        const fondo = e => { for(let x = e; x; x = x.parentElement){ const c = rgb(getComputedStyle(x).backgroundColor); if(c.length < 4 || c[3] > .9) if(!(c.length === 4 && c[3] === 0)) return c; } return [255, 255, 255]; };
+        return ["#vDespachar .hint.intro", "#desKpis .kpi span", ".reps button small", "#vDespachar .paso", "header.top .stat span", ".zsel button .zcnt"].map(sel => {
+          const e = document.querySelector(sel), a = lum(rgb(getComputedStyle(e).color)), b = lum(fondo(e));
+          return [sel, (Math.max(a, b) + .05) / (Math.min(a, b) + .05)];
+        });
+      });
+      for(const [sel, r] of ratios) expect(r, sel).toBeGreaterThanOrEqual(4.5);
       // Con zona: el aviso desaparece y escanear queda como botón principal.
       await page.locator("#desZonasRep button", { hasText: "Alcaparros" }).click();
       await expect(page.locator("#desScan")).not.toHaveClass(/bloq/);
@@ -48,4 +62,12 @@ test("la pantalla de Ruta no toma el tema de Bodega", async ({ page }) => {
   await page.goto("/");
   const ruta = await page.evaluate(() => getComputedStyle(document.body).getPropertyValue("--soft").trim());
   expect(ruta).toBe("");
+});
+
+test("el tema de Bodega queda guardado para usar sin señal", async ({ page }) => {
+  await page.context().route(/supabase\.co/, r => r.abort());
+  await page.goto("/bodega.html");
+  const core = await (await page.request.get("/sw.js")).text();
+  expect(core).toContain('"bodega/tema.css"');
+  expect(await page.locator('link[href="bodega/tema.css"]').count()).toBe(1);
 });

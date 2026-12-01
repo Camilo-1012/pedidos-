@@ -15,12 +15,13 @@
 <title>Bodega · Ruta de Entregas</title>
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="bodega/bodega.css">
+<link rel="stylesheet" href="bodega/tema.css">
 </head>
 <body data-app="bodega">
 <header class="top">
   <div class="wrap">
     <div class="hdrRow">
-      <h1>Bodega</h1>
+      <div class="marca"><img class="marcaLogo" src="icons/icon-192.png" alt="" width="36" height="36"><div><h1>Bodega</h1><span class="marcaSub">Recepción, despacho y devoluciones</span></div></div>
       <button type="button" class="small hbtn icon" id="btnMenu" aria-label="Menú: usuario, equipo, repartidores y bloquear" aria-expanded="false" aria-controls="hdrMenu"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 6h18v2H3V6Zm0 5h18v2H3v-2Zm0 5h18v2H3v-2Z"/></svg></button>
     </div>
     <div class="hdrMenu" id="hdrMenu" hidden>
@@ -46,11 +47,11 @@
     <div class="upd" id="upd" hidden role="status"><span id="updTxt">Hay una versión nueva de la app.</span><button type="button" class="primary small" id="updBtn">Actualizar</button></div>
     <span class="net" id="net" hidden>Sin internet: la app sigue funcionando y sube las lecturas cuando vuelva la señal.</span>
     <div class="stats">
-      <div class="stat"><b id="stBodega">0</b><span>en bodega (nuevos)</span></div>
-      <button type="button" class="stat statBtn" id="stDevBox" title="Ver cuáles"><b id="stDev">0</b><span>devueltos en bodega</span></button>
-      <div class="stat"><b id="stRuta">0</b><span>en ruta hoy</span></div>
-      <button type="button" class="stat statBtn" id="stAntesBox" title="Ver quién los tiene"><b id="stAntes">0</b><span>de días anteriores</span></button>
-      <div class="stat"><b id="stEntHoy">0</b><span>entregados hoy</span></div>
+      <div class="stat" title="Paquetes que llegaron y están en la bodega esperando salir"><b id="stBodega">0</b><span>en bodega (nuevos)</span></div>
+      <button type="button" class="stat statBtn" id="stDevBox" title="Paquetes que volvieron sin entregar. Toca para ver cuáles"><b id="stDev">0</b><span>devueltos en bodega</span></button>
+      <div class="stat" title="Paquetes que salieron hoy con los repartidores y aún no se liquidan"><b id="stRuta">0</b><span>en ruta hoy</span></div>
+      <button type="button" class="stat statBtn" id="stAntesBox" title="Paquetes de otros días que siguen en la calle sin liquidar. Toca para ver quién los tiene"><b id="stAntes">0</b><span>de días anteriores</span></button>
+      <div class="stat" title="Paquetes entregados hoy por todos los repartidores"><b id="stEntHoy">0</b><span>entregados hoy</span></div>
     </div>
   </div>
 </header>
@@ -61,6 +62,7 @@
     <h2 id="hRec">Recibir paquetes</h2>
     <p class="hint intro">Registra lo que llega a la bodega. Crea un lote por cada camión o entrega y escanea las guías una por una.</p>
     <div id="recAcum" aria-live="polite"></div>
+    <p class="paso"><span class="pasoN">1</span>Elige el lote o crea uno nuevo</p>
     <label for="recLote">Lote de recepción
       <select id="recLote"></select>
     </label>
@@ -70,6 +72,7 @@
     </div>
     <div id="recInfo" class="dosCol" hidden>
       <div class="colA">
+      <p class="paso"><span class="pasoN">2</span>Escanea las guías que llegaron</p>
       <div class="kpis" id="recKpis"></div>
       <div class="row">
         <button type="button" class="primary big" id="recScan">Escanear guías</button>
@@ -137,6 +140,7 @@
     <div id="devInfo" class="dosCol" hidden>
       <div class="colA">
       <div class="kpis" id="devKpis"></div>
+      <p class="paso"><span class="pasoN">2</span>Escanea lo que devuelve</p>
       <label for="devMotivo">Motivo de la devolución
         <select id="devMotivo">
           <option>No estaba</option><option>Dirección errada</option><option>Rechazado por el cliente</option>
@@ -147,6 +151,7 @@
         <button type="button" class="primary big" id="devScan">Escanear devueltos</button>
         <button type="button" id="devEscribir">Escribir guía</button>
       </div>
+      <p class="paso"><span class="pasoN">3</span>Cierra la liquidación del día</p>
       <button type="button" class="dark" id="devCerrar">Cerrar liquidación del repartidor</button>
       <p class="hint" id="devNota">Al cerrar, los paquetes que no devolvió quedan como entregados, salvo los que marques como devolución o faltantes.</p>
       </div>
@@ -166,7 +171,7 @@
     <div class="dosCol">
     <div class="colA">
     <form class="row" id="conForm">
-      <input id="conGuia" placeholder="Guía o sus últimos 4+ números" autocomplete="off" inputmode="text" aria-label="Guía">
+      <input id="conGuia" type="search" placeholder="Guía o sus últimos 4+ números" autocomplete="off" inputmode="text" aria-label="Guía">
       <button type="submit" class="primary">Buscar</button>
       <button type="button" id="conScan">Escanear</button>
     </form>

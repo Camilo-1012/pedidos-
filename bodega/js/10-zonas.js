@@ -214,10 +214,11 @@ function pintarZonasRep(r){
   if(!r){ box.innerHTML = ""; return; }
   if(!zs.length){ box.innerHTML = `<p class="hint">Para asignarle zonas, créalas primero en ☰ → Zonas.</p>`; return; }
   const mias = new Set(zonasDeRep(r.rid).map(z => z.zid));
+  const enBod = conteoZonas(p => p.estado === "BODEGA").m;   // v2.76: cuántos hay en bodega de cada zona, en el mismo botón
   box.innerHTML = `<h3>Zonas de ${esc(r.nombre)}</h3><p class="${mias.size ? "hint" : "uerr pideZona"}" style="margin:0">${mias.size ? "Toca para quitar o agregar. Al escanear se avisa si un paquete es de otra zona." : "Obligatorio: toca la zona (o las zonas) que va a llevar. Después podrás escanear."}</p>
     <div class="zsel" role="group" aria-label="Zonas de ${esc(r.nombre)}">${zs.map(z => {
       const otros = repsDeZona(z.zid).filter(x => x.rid !== r.rid).map(x => x.nombre);
-      return `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zid="${esc(z.zid)}" aria-pressed="${mias.has(z.zid)}">${esc(z.nombre)}${otros.length ? `<small> · ${esc(otros.join(", "))}</small>` : ""}</button>`;
+      return `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zid="${esc(z.zid)}" aria-pressed="${mias.has(z.zid)}">${esc(z.nombre)}${otros.length ? `<small> · ${esc(otros.join(", "))}</small>` : ""}<small class="zcnt" title="Paquetes de esta zona que están en la bodega">${enBod.get(z.zid) || 0} en bodega</small></button>`;
     }).join("")}</div>` + (mias.size > 1 && !(salidaActual(r.rid) || {}).zid ? (() => { const zs2 = zonasDeRep(r.rid), sel = zonaSinDatosDe(r.rid);
       return `<p class="hint" style="margin:8px 0 0">Paquetes sin datos (sin calle ni carrera) van a la zona: <small>(si no eliges, quedan «Sin zona»)</small></p>
     <div class="zsel" id="desZonaSin" role="group" aria-label="Zona de los paquetes sin datos">${zs2.map(z => `<button type="button" style="--zc:${esc(z.color || "#455a64")}" data-zsin="${esc(z.zid)}" aria-pressed="${sel && sel.zid === z.zid}">${esc(z.nombre)}</button>`).join("")}</div>`; })() : "");

@@ -1,0 +1,202 @@
+/* =====================================================================================================
+   Bodega · Sistema de diseño (v2.76)
+   Solo presentación: no cambia ids, textos que usan las pruebas, lógica, datos ni sincronización.
+   Se carga después de css/app.css (común con Ruta) y bodega/bodega.css (estructura de Bodega).
+   Todo va bajo body[data-app="bodega"], así la pantalla de Ruta no cambia.
+
+   Capas (de lo general a lo particular; para cambiar el aspecto, tocar primero la capa 1):
+     1. Tokens ........ colores, tipografía, espacios, radios, sombras (claro y oscuro)
+     2. Base .......... fondo, títulos, textos de ayuda, foco
+     3. Componentes ... botones, íconos, indicadores, pasos, tarjetas de repartidor, zonas, listas
+     4. Marco ......... cabecera, pestañas, tarjeta de cada pantalla
+     5. Pantallas ..... ajustes propios de Recibir, Despachar, Devolver y Consultar
+     6. Tamaños ....... celular (< 600 px), tableta (600–1023 px) y computador (≥ 1024 px)
+
+   Reglas:
+   - Un solo botón principal (amarillo) por paso; lo demás con borde.
+   - El amarillo de la marca es para acción principal, selección y foco; los estados usan verde/ámbar/rojo.
+   - Cabecera, barra de pestañas del celular y bloqueo siempre oscuros (en modo oscuro --ink es claro).
+   - Textos de ayuda con contraste AA (≥ 4,5:1); objetivos táctiles ≥ 44 px.
+   - Los adornos nuevos van por CSS (::before/::after) o clases extra: varias pruebas leen textos exactos.
+   ===================================================================================================== */
+
+/* ---------- 1. Tokens ---------- */
+body[data-app="bodega"]{
+  /* Marca y superficies */
+  --brand:#1d2a36; --brand-2:#26364a; --on-brand:#eef2f6;
+  --bg:#f2f4f7; --surface:#ffffff; --soft:#f6f8fa; --line:#dbe1e8; --line-2:#c3ccd6;
+  --ink:#16202a; --muted:#4f5c69;
+  --accent:#f2b705; --accent-ink:#16202a; --sel:#fff5d1;
+  /* Estados */
+  --ok:#17784a; --warn:#9a4b00; --bad:#b3261e; --info:#1f5fae;
+  /* Tipografía (Barlow local: la app abre sin internet) */
+  --display:var(--body);
+  --fs-xs:12.5px; --fs-sm:13.5px; --fs-md:15px; --fs-lg:18px; --fs-xl:21px; --fs-num:24px;
+  /* Espacios (múltiplos de 4), radios y sombras */
+  --sp-1:4px; --sp-2:8px; --sp-3:12px; --sp-4:16px; --sp-5:20px; --sp-6:24px;
+  --r-sm:8px; --r-md:10px; --r-lg:14px; --r-pill:999px;
+  --sh-1:0 1px 2px rgba(16,24,32,.06); --sh-2:0 2px 8px rgba(16,24,32,.08);
+  --focus:0 0 0 3px rgba(242,183,5,.55);
+  background:var(--bg);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]) body[data-app="bodega"]{
+    --brand:#111820; --brand-2:#1a2430;
+    --bg:#0e1318; --surface:#161d25; --soft:#1b232c; --line:#2a3541; --line-2:#3a4756;
+    --ink:#e8edf2; --muted:#aab5c1;
+    --accent:#f5c22e; --accent-ink:#141a20; --sel:rgba(245,194,46,.14);
+    --ok:#4cc38a; --warn:#f0a050; --bad:#ff8a80; --info:#7fb2f0;
+    --sh-1:none; --sh-2:0 2px 10px rgba(0,0,0,.35);
+  }
+}
+:root[data-theme="dark"] body[data-app="bodega"]{
+  --brand:#111820; --brand-2:#1a2430;
+  --bg:#0e1318; --surface:#161d25; --soft:#1b232c; --line:#2a3541; --line-2:#3a4756;
+  --ink:#e8edf2; --muted:#aab5c1;
+  --accent:#f5c22e; --accent-ink:#141a20; --sel:rgba(245,194,46,.14);
+  --ok:#4cc38a; --warn:#f0a050; --bad:#ff8a80; --info:#7fb2f0;
+  --sh-1:none; --sh-2:0 2px 10px rgba(0,0,0,.35);
+}
+/* Zonas siempre oscuras: en ellas --ink/--bg se fijan para que el CSS común (que pinta con var(--ink)) no se invierta. */
+body[data-app="bodega"] header.top,body[data-app="bodega"] .lock{--ink:#1d2a36;--bg:#eef2f6;--muted:#b9c4cf}
+
+/* ---------- 2. Base ---------- */
+body[data-app="bodega"] h2{font:700 var(--fs-xl)/1.2 var(--body);text-transform:none;letter-spacing:0}
+body[data-app="bodega"] h3{font:600 var(--fs-md)/1.3 var(--body);text-transform:none;letter-spacing:0;color:var(--ink)}
+body[data-app="bodega"] .hint{color:var(--muted);font-size:var(--fs-sm);line-height:1.45}
+body[data-app="bodega"] .hint.intro{margin-top:calc(var(--sp-2) * -1);font-size:14px;max-width:70ch}
+body[data-app="bodega"] label{color:var(--muted)}
+body[data-app="bodega"] input,body[data-app="bodega"] select{border-radius:var(--r-md);border-color:var(--line-2)}
+body[data-app="bodega"] :is(button,input,select,textarea,.statBtn):focus-visible{outline:2px solid var(--accent);outline-offset:2px;box-shadow:var(--focus)}
+
+/* ---------- 3. Componentes ---------- */
+/* Botones: principal (amarillo), secundario (borde) y de peligro (texto rojo) */
+body[data-app="bodega"] button,body[data-app="bodega"] .btn{border-radius:var(--r-md);font-weight:600}
+body[data-app="bodega"] main button:not(.primary):not(.dark):not([aria-pressed="true"]):hover{border-color:var(--line-2);background:var(--soft)}
+body[data-app="bodega"] .primary{box-shadow:var(--sh-1)}
+body[data-app="bodega"] .primary:hover{filter:brightness(.97)}
+body[data-app="bodega"] main .dark{background:transparent;color:var(--ink);border:1.5px solid var(--ink)}
+body[data-app="bodega"] main .dark:hover{background:var(--soft)}
+body[data-app="bodega"] .danger{background:transparent}
+
+/* Íconos: máscaras SVG (trazo de 2 px, estilo lineal) pintadas con currentColor. Sin archivos ni red. */
+body[data-app="bodega"] :is(nav.tabs button,#recScan,#desScan,#devScan,#conScan,#recManifiesto,#recNuevo,#desPlanilla,#devCerrar,#recExcel,#hisExcel,#devProvBtn)::before{
+  content:"";width:20px;height:20px;flex:none;background:currentColor;
+  -webkit-mask:var(--ic) center/contain no-repeat;mask:var(--ic) center/contain no-repeat}
+body[data-app="bodega"] nav.tabs button[data-v="vRecibir"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3v11m0 0-4-4m4 4 4-4M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4'/%3E%3C/svg%3E")}
+body[data-app="bodega"] :is(nav.tabs button[data-v="vDespachar"]){--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6h11v10H3zM14 10h4l3 3v3h-7'/%3E%3Ccircle cx='7' cy='18' r='2'/%3E%3Ccircle cx='17' cy='18' r='2'/%3E%3C/svg%3E")}
+body[data-app="bodega"] :is(nav.tabs button[data-v="vDevolver"],#devProvBtn){--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 14 4 9l5-5'/%3E%3Cpath d='M4 9h10a6 6 0 0 1 0 12h-3'/%3E%3C/svg%3E")}
+body[data-app="bodega"] nav.tabs button[data-v="vConsultar"]{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E")}
+body[data-app="bodega"] :is(#recScan,#desScan,#devScan,#conScan){--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M8 8v8M11 8v8M14 8v8M17 8v8'/%3E%3C/svg%3E")}
+body[data-app="bodega"] :is(#recManifiesto,#recExcel,#hisExcel,#desPlanilla){--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z'/%3E%3Cpath d='M14 3v5h5M9 13l2 2-2 2M13 17h2'/%3E%3C/svg%3E")}
+body[data-app="bodega"] #recNuevo{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 5v14M5 12h14'/%3E%3C/svg%3E")}
+body[data-app="bodega"] #devCerrar{--ic:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m5 12 5 5L20 7'/%3E%3C/svg%3E")}
+
+/* Pasos numerados 1-2-3 */
+body[data-app="bodega"] .paso{margin:var(--sp-1) 0 calc(var(--sp-1) * -1);font-weight:600;font-size:var(--fs-md);display:flex;align-items:center;gap:var(--sp-2);color:var(--ink)}
+body[data-app="bodega"] .pasoN,body[data-app="bodega"] #desZonasRep h3::before{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--accent);color:var(--accent-ink);font:700 13px/1 var(--body);flex:none}
+body[data-app="bodega"] #desZonasRep h3{display:flex;align-items:center;gap:var(--sp-2)}
+body[data-app="bodega"] #desZonasRep h3::before{content:"2"}
+
+/* Indicadores (KPI) */
+body[data-app="bodega"] .kpi{background:var(--soft);border:1px solid var(--line);border-radius:var(--r-md);padding:var(--sp-3) var(--sp-2);cursor:default}
+body[data-app="bodega"] .kpi[title]{cursor:help}
+body[data-app="bodega"] .kpi b{font:700 var(--fs-num)/1 var(--body);font-variant-numeric:tabular-nums}
+body[data-app="bodega"] .kpi span{font-size:var(--fs-xs);color:var(--muted);margin-top:var(--sp-1)}
+body[data-app="bodega"] .kpi.zone{border-color:var(--accent);background:var(--sel)}
+body[data-app="bodega"] .kpi.warn{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+
+/* Tarjetas de repartidor: el elegido con fondo suave y borde amarillo (no se invierte) */
+body[data-app="bodega"] .reps{grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--sp-2)}
+body[data-app="bodega"] .reps button{align-items:flex-start;text-align:left;justify-content:center;padding:var(--sp-2) var(--sp-3);background:var(--surface);gap:2px;min-height:60px;border-color:var(--line)}
+body[data-app="bodega"] .reps button small{color:var(--muted);font-size:var(--fs-xs);font-weight:500}
+body[data-app="bodega"] .reps button[aria-pressed="true"]{background:var(--sel);color:var(--ink);border:2px solid var(--accent);box-shadow:inset 4px 0 0 var(--accent)}
+body[data-app="bodega"] .reps button[aria-pressed="true"] small{color:var(--muted)}
+body[data-app="bodega"] .reps button small.zs,body[data-app="bodega"] .reps button[aria-pressed="true"] small.zs{color:var(--warn);font-weight:600}
+
+/* Zonas para marcar: neutras; la marcada con tinte de su color y ✓; abajo, cuántas hay en bodega */
+body[data-app="bodega"] .zsel{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:var(--sp-2)}
+body[data-app="bodega"] .zsel button{min-height:52px;flex-wrap:wrap;align-content:center;justify-content:flex-start;column-gap:6px;row-gap:0;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--zc);padding:6px 10px}
+body[data-app="bodega"] .zsel button small{font-weight:500;color:var(--muted)}
+body[data-app="bodega"] .zsel button .zcnt{flex-basis:100%;font-size:var(--fs-xs);font-variant-numeric:tabular-nums}
+body[data-app="bodega"] .zsel button[aria-pressed="true"]{background:var(--zc);color:#fff;border-color:var(--zc);background:color-mix(in srgb,var(--zc) 18%,var(--surface));color:var(--ink);box-shadow:inset 0 0 0 1px var(--zc)}
+body[data-app="bodega"] .zsel button[aria-pressed="true"]::before{content:"✓";color:var(--zc);font-weight:800}
+body[data-app="bodega"] .zsel button[aria-pressed="true"] small{color:var(--ink)}
+
+/* Cuadros de conteo por zona */
+body[data-app="bodega"] .zgrid{grid-template-columns:repeat(auto-fill,minmax(110px,1fr))}
+body[data-app="bodega"] .zcell{background:var(--surface);border:1px solid var(--line);border-left:6px solid var(--zc,var(--line));border-radius:var(--r-md)}
+body[data-app="bodega"] .zcell b{font:700 22px/1 var(--body)}
+body[data-app="bodega"] .zcell.suya{background:var(--sel);color:var(--ink);border-color:var(--accent);border-left-color:var(--zc,var(--accent))}
+body[data-app="bodega"] .zcell.suya span{color:var(--ink);font-weight:600}
+
+/* Salida actual, listas y avisos */
+body[data-app="bodega"] .salBox{background:var(--soft);border-color:var(--line);border-radius:var(--r-lg);padding:var(--sp-3)}
+body[data-app="bodega"] .salAct b{font:700 var(--fs-lg)/1.2 var(--body)}
+body[data-app="bodega"] .lista li{background:var(--surface);border-color:var(--line);border-radius:var(--r-md)}
+body[data-app="bodega"] .lista li.paq:hover{border-color:var(--line-2);box-shadow:var(--sh-1)}
+body[data-app="bodega"] .lista li.vacio{background:var(--soft);padding:var(--sp-5) var(--sp-3);border-color:var(--line-2)}
+body[data-app="bodega"] .lista li.sepDia{background:transparent;padding:var(--sp-2) 2px 2px}
+body[data-app="bodega"] .guiaG{font:700 var(--fs-xl) var(--body)}
+body[data-app="bodega"] .recVer button[aria-pressed="true"],body[data-app="bodega"] .fchip[aria-pressed="true"]{background:var(--ink);color:var(--surface)}
+body[data-app="bodega"] #desZonasRep .uerr.pideZona{color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,transparent);border:1px solid color-mix(in srgb,var(--warn) 40%,transparent);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);font-weight:600;font-size:14px}
+body[data-app="bodega"] .avisoDia{border-radius:var(--r-md)}
+body[data-app="bodega"] dialog{border-radius:var(--r-lg)}
+body[data-app="bodega"] dialog h2{font-size:var(--fs-lg)}
+
+/* ---------- 4. Marco: cabecera, pestañas, tarjeta ---------- */
+body[data-app="bodega"] header.top{background:var(--brand);border-bottom:3px solid var(--accent)}
+body[data-app="bodega"] .marca{display:flex;align-items:center;gap:var(--sp-3);min-width:0}
+body[data-app="bodega"] .marcaLogo{width:36px;height:36px;border-radius:var(--r-sm);flex:none}
+body[data-app="bodega"] header.top h1{font:700 21px/1.1 var(--body);letter-spacing:0}
+body[data-app="bodega"] .marcaSub{display:block;font-size:var(--fs-xs);color:#b9c4cf;margin-top:2px}
+body[data-app="bodega"] .stat,body[data-app="bodega"] .statBtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3)}
+body[data-app="bodega"] .statBtn{all:unset;box-sizing:border-box;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);cursor:pointer;display:block;min-width:0}
+body[data-app="bodega"] .statBtn:hover{background:rgba(255,255,255,.1)}
+body[data-app="bodega"] .stat b{font:700 var(--fs-num)/1 var(--body);font-variant-numeric:tabular-nums}
+body[data-app="bodega"] .stat span{font-size:var(--fs-xs);opacity:.88;margin-top:2px}
+body[data-app="bodega"] .statBtn span::after{content:" ›";opacity:.6}
+body[data-app="bodega"] .statBtn.warn{background:rgba(242,183,5,.18);border-color:rgba(242,183,5,.55)}
+body[data-app="bodega"] .lock:not([hidden]){background:#1d2a36}
+body[data-app="bodega"] nav.tabs{background:var(--brand);border-top:3px solid var(--accent)}
+body[data-app="bodega"] nav.tabs button{color:#d5dde5;font-weight:600;flex-direction:column;gap:2px;font-size:13.5px}
+body[data-app="bodega"] nav.tabs button[aria-current="page"]{background:var(--accent);color:#141a20}
+body[data-app="bodega"] section.card{border-radius:var(--r-lg);padding:var(--sp-5);gap:var(--sp-4);box-shadow:var(--sh-1);border-color:var(--line)}
+
+/* ---------- 5. Pantallas ---------- */
+/* Despachar: escanear sin zona se ve pendiente (no apagado) y dice qué falta */
+body[data-app="bodega"] :is(#desScan,#desEscribir).bloq{opacity:1;background:var(--soft);color:var(--muted);border:1.5px dashed var(--line-2);box-shadow:none;flex-wrap:wrap}
+body[data-app="bodega"] #desScan.bloq::after{content:"Primero marca la zona (paso 2)";flex-basis:100%;font-size:var(--fs-xs);font-weight:500}
+body[data-app="bodega"] #desKpis{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* Recibir y Devolver: botones en el orden de uso; la acción destructiva al final y discreta */
+body[data-app="bodega"] #recAnular{margin-top:var(--sp-2);border-style:dashed}
+body[data-app="bodega"] #recAcum{background:var(--soft);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--sp-3)}
+body[data-app="bodega"] #recAcum:empty{display:none}
+/* Consultar: buscador protagonista */
+body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
+
+/* ---------- 6. Tamaños ---------- */
+@media (max-width:599px){
+  body[data-app="bodega"] :is(.stat,.statBtn){padding:5px var(--sp-2)}
+  body[data-app="bodega"] .stat b{font-size:19px}
+  body[data-app="bodega"] .stat span{font-size:11.5px}
+  body[data-app="bodega"] section.card{padding:var(--sp-4)}
+  body[data-app="bodega"] .marcaSub{display:none}
+  body[data-app="bodega"] .marcaLogo{width:30px;height:30px}
+  body[data-app="bodega"] .reps{grid-template-columns:repeat(2,minmax(0,1fr))}
+  body[data-app="bodega"] .zsel{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (min-width:600px){ body[data-app="bodega"] #desKpis{grid-template-columns:repeat(5,minmax(0,1fr))} }
+@media screen and (min-width:1024px){
+  /* Pestañas arriba como menú con subrayado e ícono al lado */
+  body[data-app="bodega"] nav.tabs{background:var(--surface);border-top:0;border-bottom:1px solid var(--line);box-shadow:var(--sh-1);padding:0 var(--sp-4);gap:var(--sp-1)}
+  body[data-app="bodega"] nav.tabs button{flex-direction:row;gap:var(--sp-2);color:var(--muted);background:transparent;border-radius:0;min-height:52px;flex:0 1 190px;border-bottom:3px solid transparent;font-size:15.5px}
+  body[data-app="bodega"] nav.tabs button:not([aria-current="page"]):hover{background:var(--soft);color:var(--ink)}
+  body[data-app="bodega"] nav.tabs button[aria-current="page"]{background:transparent;color:var(--ink);border-bottom-color:var(--accent)}
+  body[data-app="bodega"] header.top .stats{max-width:none;grid-template-columns:repeat(5,minmax(0,1fr))}
+  body[data-app="bodega"] section.card{padding:var(--sp-6) 28px}
+  /* Columna derecha como panel, para que no quede espacio vacío suelto */
+  body[data-app="bodega"] .dosCol > .colB{background:var(--soft);border:1px solid var(--line);border-radius:var(--r-lg);padding:var(--sp-4)}
+  body[data-app="bodega"] .colA{top:64px}
+}
+@media print{ body[data-app="bodega"]{background:#fff} }
