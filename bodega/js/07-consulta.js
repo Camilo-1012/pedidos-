@@ -19,6 +19,38 @@ function detalleEv(e){
     default: return "";
   }
 }
+/* v2.81: «¿Quién la tiene?» — respuesta directa arriba de la ficha: un repartidor (y desde cuándo), la bodega, el
+   proveedor, aún sin llegar, entregada o faltante. Sale del estado calculado (mismos datos en los dos celulares). */
+function quienLaTiene(p){
+  const lote = LOTES.get(p.recLote) || LOTES.get(p.espLote), pv = provDe(p);
+  const origen = [lote && lote.nombre ? "Cargue «" + lote.nombre + "»" : "", pv ? "proveedor " + pv : ""].filter(Boolean).join(" · ");
+  const salida = p.sal ? ` · ${p.sal}ª salida` : "";
+  switch(p.estado){
+    case "RUTA": return {cls:"ruta", etq:"La tiene el repartidor", quien: repNombre(p.rid), icono:"🛵",
+      det: [`Despachada ${fechaHora(p.asignado)}${salida}`, p.noEstaba ? `Reportó «${p.motivo || "No estaba"}» ${fechaHora(p.noEstaba)}: sigue a su cargo hasta liquidarla en Devolver` : "", p.sinRecibir ? "Se despachó sin escaneo de recepción" : ""], origen};
+    case "BODEGA": return p.esDev
+      ? {cls:"bodega", etq:"Está en la bodega", quien:"En bodega (devuelta)", icono:"🏬",
+         det: [`Devuelta ${fechaHora(p.devAt)}${p.ultRid ? " por " + repNombre(p.ultRid) : ""}${p.motivo ? " · " + p.motivo : ""}`], origen}
+      : {cls:"bodega", etq:"Está en la bodega", quien:"En bodega", icono:"🏬",
+         det: [p.recibido ? `Recibida ${fechaHora(p.recibido)} · hace ${diasDesde(p.recibido)} día(s)` : ""], origen};
+    case "ESPERADO": return {cls:"esperado", etq:"Aún no llega a la bodega", quien:"Sin recibir", icono:"⏳",
+      det: ["Viene en un listado, pero nadie la ha escaneado en Recibir"], origen};
+    case "ENTREGADO": return {cls:"ok", etq:"Entregada al cliente", quien: repNombre(p.ultRid), icono:"✓",
+      det: [`Entregó ${repNombre(p.ultRid)} · ${fechaHora(p.cerrado)}`, p.porRep ? "Lo reportó el repartidor desde su app" : "Registrada al liquidar en Devolver"], origen};
+    case "FALTANTE": return {cls:"bad", etq:"Faltante", quien: repNombre(p.ultRid), icono:"!",
+      det: [`Marcada faltante ${fechaHora(p.cerrado)} · última persona que la tuvo`], origen};
+    case "RETORNADO": return {cls:"prov", etq:"Devuelta al proveedor", quien: p.retProv || "Proveedor", icono:"↩",
+      det: [fechaHora(p.retAt) + (p.retActa ? " · acta " + p.retActa : "")], origen};
+    default: return {cls:"", etq:"Estado", quien: ESTADOS[p.estado] || "—", icono:"", det:[], origen};
+  }
+}
+function htmlDonde(p){
+  const d = quienLaTiene(p), det = d.det.filter(Boolean);
+  return `<div class="donde d-${d.cls}" role="status"><div class="dondeIco" aria-hidden="true">${esc(d.icono)}</div><div class="dondeTxt">
+    <span class="dondeEtq">${esc(d.etq)}</span><b class="dondeQuien">${esc(d.quien)}</b>
+    ${det.map(t => `<span class="dondeDet">${esc(t)}</span>`).join("")}${d.origen ? `<span class="dondeOri">${esc(d.origen)}</span>` : ""}</div>
+    ${p.estado === "RUTA" ? `<button type="button" class="small" id="conCorregir">Corregir asignación</button>` : ""}</div>`;
+}
 function verPaquete(g){
   const p = paq(g);
   if(!p){
@@ -29,14 +61,17 @@ function verPaquete(g){
   }
   const todos = (POR_GUIA.get(g) || []).slice().sort(ordenEv), anul = new Set(todos.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
   const motivoAnul = new Map(todos.filter(e => e.tipo === "ANULAR" && e.d.motivo).map(e => [e.d.ref, e.d.motivo.toLowerCase() + " · " + (e.por || "")]));
+  const nAnul = todos.filter(e => e.tipo !== "ANULAR" && anul.has(e.id)).length;
   $("conRes").innerHTML = `<div class="ficha"><div><b class="guiaG">${esc(p.guia)}</b> ${chipEstado(p)} ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}</div>
     ${ZONAS.size ? `<div class="row" style="align-items:center">${chipZona(zonaDe(p))}<span class="hint">${esc(ubicTxt(p))}</span><button type="button" class="small" id="conUbic">Ubicación</button></div>` : ""}
     ${p.conflicto ? `<p class="alerta">${esc(p.conflicto)}</p><div class="row" id="conResolver"></div>` : ""}
-    ${p.estado === "BODEGA" ? `<p class="hint">En bodega hace ${diasDesde(p.recibido)} día(s)${p.motivo ? " · última devolución: " + esc(p.motivo) : ""}.</p>` : ""}
-    ${p.estado === "RUTA" ? `<div class="row" style="align-items:center"><span class="hint">La tiene ${esc(repNombre(p.rid))}.</span><button type="button" class="small" id="conCorregir">Corregir asignación</button></div>` : ""}
+    ${htmlDonde(p)}
     <div class="row"><button type="button" class="small" id="conNube">Historial completo (nube)</button>${quitable(p) ? `<button type="button" class="small bad" id="conQuitar">${p.estado === "RUTA" ? "Quitar: guía mal leída" : "Quitar de la bodega (cargado por error)"}</button>` : ""}</div>
-    <ol class="linea">${todos.filter(e => e.tipo !== "ANULAR").map(e => `<li class="${anul.has(e.id) ? "anulado" : ""}"><time>${esc(fechaHora(e.at))}</time> <b>${esc(TXT_EV[e.tipo] || e.tipo)}</b> ${esc(detalleEv(e))}<span class="hint"> · ${esc(e.por || "")}${e.sub ? "" : " · sin subir"}${anul.has(e.id) ? (motivoAnul.has(e.id) ? " · corregida: " + esc(motivoAnul.get(e.id)) : " · deshecha") : ""}</span></li>`).join("")}</ol></div>`;
+    <div class="recHdr"><b>Recorrido de la guía</b>${nAnul ? `<button type="button" class="small" id="conVerAnul" aria-pressed="false">Ver lecturas corregidas (${nAnul})</button>` : ""}</div>
+    <ol class="linea${nAnul ? " ocultaAnul" : ""}" id="conLinea">${todos.filter(e => e.tipo !== "ANULAR").map(e => `<li class="${anul.has(e.id) ? "anulado" : ""}"><time>${esc(fechaHora(e.at))}</time> <b>${esc(TXT_EV[e.tipo] || e.tipo)}</b> ${esc(detalleEv(e))}<span class="hint"> · ${esc(e.por || "")}${e.sub ? "" : " · sin subir"}${anul.has(e.id) ? (motivoAnul.has(e.id) ? " · corregida: " + esc(motivoAnul.get(e.id)) : " · deshecha") : ""}</span></li>`).join("")}</ol></div>`;
   $("conNube").onclick = () => historialNube(g);
+  if($("conVerAnul")) $("conVerAnul").onclick = ev => { const ver = $("conLinea").classList.toggle("ocultaAnul") === false;
+    ev.currentTarget.setAttribute("aria-pressed", String(ver)); ev.currentTarget.textContent = (ver ? "Ocultar" : "Ver") + ` lecturas corregidas (${nAnul})`; };
   if($("conQuitar")) $("conQuitar").onclick = () => quitarPaquete(g);
   if($("conCorregir")) $("conCorregir").onclick = () => corregirAsignacion(g, () => verPaquete(g));
   if($("conUbic")) $("conUbic").onclick = async () => { const u = guardarUbicacion(g, await pedirUbicacion(g)); if(u){ verPaquete(g); pintarTodo(); } };

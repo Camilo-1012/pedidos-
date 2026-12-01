@@ -263,3 +263,23 @@ body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
   body[data-app="bodega"] .colA{top:64px}
 }
 @media print{ body[data-app="bodega"]{background:#fff} }
+
+/* v2.81: Consultar → «¿Quién la tiene?» */
+body[data-app="bodega"] .donde{display:flex;align-items:center;gap:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:1px solid var(--line);border-left:5px solid var(--muted);border-radius:var(--r-md);background:var(--soft)}
+body[data-app="bodega"] .donde.d-ruta{border-left-color:var(--info)}
+body[data-app="bodega"] .donde.d-bodega{border-left-color:var(--accent)}
+body[data-app="bodega"] .donde.d-esperado{border-left-color:var(--warn)}
+body[data-app="bodega"] .donde.d-ok{border-left-color:var(--ok)}
+body[data-app="bodega"] .donde.d-bad{border-left-color:var(--bad)}
+body[data-app="bodega"] .dondeIco{flex:0 0 40px;height:40px;border-radius:50%;display:grid;place-items:center;font-size:20px;font-weight:700;background:var(--surface);border:1px solid var(--line)}
+body[data-app="bodega"] .dondeTxt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+body[data-app="bodega"] .dondeEtq{font-size:var(--fs-xs);color:var(--muted);text-transform:uppercase;letter-spacing:.04em;font-weight:600}
+body[data-app="bodega"] .dondeQuien{font-size:var(--fs-lg);line-height:1.25;overflow-wrap:anywhere}
+body[data-app="bodega"] .dondeDet{font-size:var(--fs-sm)}
+body[data-app="bodega"] .dondeOri{font-size:var(--fs-xs);color:var(--muted)}
+body[data-app="bodega"] .recHdr{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)}
+body[data-app="bodega"] .linea.ocultaAnul li.anulado{display:none}
+@media (max-width:599px){
+  body[data-app="bodega"] .donde{flex-wrap:wrap}
+  body[data-app="bodega"] .donde #conCorregir{flex-basis:100%}
+}
