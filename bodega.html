@@ -106,6 +106,7 @@
     <p class="paso"><span class="pasoN">1</span>Elige el repartidor</p>
     <div class="reps" id="desReps" role="group" aria-label="Repartidor"></div>
     <div id="desInfo" class="dosCol" hidden>
+      <div class="paraRep" id="desPara" role="status" aria-live="polite"></div>
       <div class="colA">
       <div id="desZonasRep"></div>
       <div class="kpis" id="desKpis"></div>
@@ -113,6 +114,7 @@
       <div id="desSalida" class="salBox"></div>
       <p class="paso"><span class="pasoN">3</span>Escanea las guías que se lleva</p>
       <div class="row accionFija">
+        <span class="paraFija" id="desParaFija"></span>
         <button type="button" class="primary big" id="desScan">Escanear guías</button>
         <button type="button" id="desEscribir">Escribir guía</button>
       </div>
@@ -213,6 +215,7 @@
 <dialog id="dlgScan" class="scan" aria-labelledby="scTitle">
   <form method="dialog" id="frmScan">
     <div class="dlgHead"><h2 id="scTitle">Escanear</h2><button type="button" class="primary small" id="scClose">Terminar</button></div>
+    <p class="scPara" id="scPara" hidden></p>
     <p class="scTarget" id="scTarget"></p>
     <div class="scVideo"><video id="scVideo" playsinline muted></video><div class="scAim" aria-hidden="true"></div></div>
     <p class="hint" id="scMsg" role="status"></p>

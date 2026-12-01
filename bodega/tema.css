@@ -239,7 +239,7 @@ body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
      empezaba fuera de la pantalla y la barra no se veía). Solo existe en la pestaña visible y con algo elegido
      (#recInfo, #desInfo, #devInfo ocultos = barra oculta). main reserva su alto para no tapar el final. */
   body[data-app="bodega"] .accionFija{position:fixed;left:0;right:0;bottom:var(--tabsH,72px);z-index:5;background:var(--surface);margin:0;padding:var(--sp-2) var(--sp-4);border-top:1px solid var(--line);box-shadow:0 -6px 14px rgba(16,24,32,.14)}
-  body[data-app="bodega"] main{padding-bottom:calc(var(--tabsH,72px) + 84px + env(safe-area-inset-bottom))}
+  body[data-app="bodega"] main{padding-bottom:calc(var(--tabsH,72px) + 112px + env(safe-area-inset-bottom))}
   body[data-app="bodega"] .accionFija > button{min-height:52px}
   body[data-app="bodega"] .accionFija > button.big{flex:2 1 0;font-size:17px}
   body[data-app="bodega"] .accionFija > button:not(.big){flex:1 1 0}
@@ -285,4 +285,20 @@ body[data-app="bodega"] .linea.ocultaAnul li.anulado{display:none}
 @media (max-width:599px){
   body[data-app="bodega"] .donde{flex-wrap:wrap}
   body[data-app="bodega"] .donde #conCorregir{flex-basis:100%}
+}
+
+/* v2.83: a quién se despacha, siempre a la vista */
+body[data-app="bodega"] .paraRep{grid-column:1 / -1;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-lg);background:var(--sel);border:2px solid var(--accent)}
+body[data-app="bodega"] .paraEtq{flex-basis:100%;font-size:var(--fs-xs);font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+body[data-app="bodega"] .paraNom{font-size:26px;line-height:1.15;overflow-wrap:anywhere}
+body[data-app="bodega"] .paraDet{font-size:var(--fs-md);color:var(--muted)}
+body[data-app="bodega"] .paraFija{display:none}
+body[data-app="bodega"] .scPara{margin:0;padding:var(--sp-2) var(--sp-3);border-radius:var(--r-md);background:var(--accent);color:var(--accent-ink);font-size:var(--fs-lg);text-align:center;overflow-wrap:anywhere}
+body[data-app="bodega"] .scPara b{font-size:22px}
+body[data-app="bodega"] .scTarget .scDup{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:1023px){
+  /* En celular y tableta el nombre va en la barra fija de «Escanear» (siempre a la vista): el recuadro sobra. */
+  body[data-app="bodega"] .paraRep{display:none}
+  body[data-app="bodega"] .paraFija{display:block;flex:0 0 100%;font-size:var(--fs-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
+  body[data-app="bodega"] .paraFija b{color:var(--ink);font-size:var(--fs-md)}
 }

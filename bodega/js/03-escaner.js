@@ -115,7 +115,11 @@ function anotar(x){
 }
 function pintarEscaner(){
   if(!SC.cfg) return;
-  $("scTarget").textContent = SC.cfg.objetivo ? SC.cfg.objetivo() : "";
+  const dest = SC.cfg.destino ? SC.cfg.destino() : "";   // v2.83: a quién va lo que se escanea, grande
+  $("scPara").hidden = !dest; $("scPara").innerHTML = dest ? `Para: <b>${esc(dest)}</b>` : "";
+  const obj = SC.cfg.objetivo ? SC.cfg.objetivo() : "", pre = "Para: " + dest + " · ";
+  // El nombre ya va grande arriba: no se repite a la vista (queda en el texto para lectores de pantalla).
+  $("scTarget").innerHTML = dest && obj.startsWith(pre) ? `<span class="scDup">${esc(pre)}</span>${esc(obj.slice(pre.length))}` : esc(obj);
   $("scN").textContent = SC.n;
   $("scNLbl").textContent = SC.cfg.contador ? SC.cfg.contador() : "leídas en esta pasada";
   $("scLista").innerHTML = SC.log.map(x => `<li class="lec ${x.tipo} ${x.cls || ""}"><b>${esc(x.guia)}</b><span>${esc(x.txt || "")}</span><time>${horaDe(x.at)}</time></li>`).join("");

@@ -68,6 +68,7 @@ function pintarDespachar(){
   botonesReps($("desReps"), r && r.rid, elegirRep, "des");
   $("desInfo").hidden = !r; if(!r) return;
   const x = delRepartidor(r.rid);
+  pintarParaQuien(r);
   pintarZonasRep(r);
   pintarZonasDespacho(r.rid);
   pintarSalida(r);
@@ -84,6 +85,17 @@ function pintarDespachar(){
   const filaL = p => liPaq(p, "Asignado " + fechaHora(p.asignado) + " · toca para corregir");
   pintarLista($("desLista"), [...(x.enRutaAntes.length ? [sep("Hoy", x.enRutaHoy.length)] : []), ...x.enRutaHoy.map(filaL),
     ...(x.enRutaAntes.length ? [sep("De días anteriores (por liquidar)", x.enRutaAntes.length), ...x.enRutaAntes.map(filaL)] : [])], 40, "Todavía no lleva paquetes.");
+}
+
+/* v2.83: a quién se le está despachando, siempre a la vista (pedido de Camilo: que no se equivoquen de repartidor).
+   Arriba de Despachar un recuadro grande; en el celular también en la barra fija de «Escanear»; y en el escáner
+   («Para: NOMBRE»). Solo presentación: el repartidor sigue siendo el elegido en el paso 1. */
+function pintarParaQuien(r){
+  const s = salidaActual(r.rid), z = s && s.zid && ZONAS.get(s.zid);
+  const zs = zonasDeRep(r.rid).map(o => o.nombre);
+  const donde = s ? `${ordSal(s.n)} salida${z ? " · " + z.nombre : ""}` : (zs.length ? zs.join(", ") : "Sin zona marcada");
+  $("desPara").innerHTML = `<span class="paraEtq">Estás despachando a</span><b class="paraNom">${esc(r.nombre)}</b><span class="paraDet">${esc(donde)}</span>`;
+  $("desParaFija").innerHTML = `Para: <b>${esc(r.nombre)}</b>${z ? " · " + esc(z.nombre) : ""}`;
 }
 
 /* ===== v2.64: salidas del día (1ª, 2ª, 3ª…), cada una con su zona =====
@@ -293,7 +305,7 @@ function zonaParaRuta(p, rid){
   return {...(z ? {zona: z.nombre} : {}), ...(mias.length ? {zonas: mias.slice(0, 10)} : {})};
 }
 const cfgDespacho = () => ({
-  titulo:"Despachar", alLeer: asignarGuia,
+  titulo:"Despachar", alLeer: asignarGuia, destino: () => { const r = repActual(); return r ? r.nombre : ""; },
   objetivo: () => { const r = repActual(); if(!r) return ""; const s = salidaActual(r.rid), zs = zonasDeRep(r.rid).map(z => z.nombre); const l = delRepartidor(r.rid).enRuta;
     const sal = s ? ` · ${ordSal(s.n)} salida${s.zid && ZONAS.get(s.zid) ? " · " + ZONAS.get(s.zid).nombre : ""} (${paqDeSalida(r.rid, s.n).length})` : (zs.length ? " · " + zs.join(", ") : "");
     return `Para: ${r.nombre}${sal} · lleva ${l.length}${l.length ? " (" + txtEmp(l) + ")" : ""}`; },
