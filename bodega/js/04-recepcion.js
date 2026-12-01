@@ -114,7 +114,7 @@ function pintarRecibir(){
   const cerrado = !!l.cerrado;
   $("recScan").disabled = $("recEscribir").disabled = cerrado;
   $("recCerrar").textContent = cerrado ? "Reabrir lote" : "Cerrar lote";
-  $("recNota").textContent = (l.emp ? l.emp + " · " : "") + "Creado " + fechaHora(l.at) + (cerrado ? " · Cerrado " + fechaHora(l.cerrado) : "") +
+  $("recNota").textContent = (l.prov ? "Proveedor: " + l.prov + " · " : "") + (l.emp ? l.emp + " · " : "") + "Creado " + fechaHora(l.at) + (cerrado ? " · Cerrado " + fechaHora(l.cerrado) : "") +
     (s.esp ? "" : " · Sin listado esperado: los faltantes se calculan con la cantidad que escribiste.");
   const todos = paquetes(p => delLoteP(p, l.lid) && !!p.recibido);
   // v2.45: filtro por empresa (Todas · Xcargo · iMile) y dos vistas: «Últimas» (en orden de lectura) y «Por zona».
@@ -163,13 +163,20 @@ function pintarRecibir(){
 }
 $("recUbic").onchange = e => { prefs.pedirUbicSin = e.target.checked; savePrefs(); };
 $("recLote").onchange = e => { prefs.lote = e.target.value || null; savePrefs(); pintarRecibir(); };
+/* v2.80: proveedor de un cargue. El nombre escrito solo vale si en la lista se eligió «Otro…»: antes, escribir algo en
+   «Si es otro proveedor» con «Daniel» elegido creaba el cargue a nombre de lo escrito (caso real: «Primer lote»). */
+const camposProv = actual => [{id:"prov", label:"Proveedor (quién trae la mercancía)", type:"select", options:[...proveedores(), ["", "Otro…"]], value: actual},
+  {id:"provN", label:"Si es otro proveedor, su nombre (elige «Otro…» en la lista)", type:"text", max:30}];
+const errorProv = v => !v.prov && !v.provN.trim() ? "Elige el proveedor o escribe su nombre."
+  : v.prov && v.provN.trim() ? `Elegiste «${v.prov}» en la lista y escribiste «${v.provN.trim()}». Para un proveedor nuevo elige «Otro…»; si es ${v.prov}, borra el nombre escrito.` : "";
+const provElegido = v => (v.prov || v.provN.trim()).slice(0, 30);
 $("recNuevo").onclick = async () => {
   const v = await pedir({title:"Nuevo lote de recepción", msg:"Un lote es cada llegada de paquetes (un camión, un corte del día). Sirve para cuadrar lo esperado contra lo recibido.",
-    fields:[{id:"prov", label:"Proveedor (quién trae la mercancía)", type:"select", options:[...proveedores(), ["", "Otro…"]]}, {id:"provN", label:"Si es otro proveedor, su nombre", type:"text", max:30},
+    fields:[...camposProv(),
       {id:"emp", label:"Empresa", type:"select", options:EMPRESAS}, {id:"nom", label:"Nombre (opcional)", type:"text", max:40}, {id:"n", label:"Cantidad esperada (opcional)", type:"text", max:5}],
-    yes:"Crear", check: v => !v.prov && !v.provN.trim() ? "Elige el proveedor o escribe su nombre." : v.n.trim() && !/^\d{1,5}$/.test(v.n.trim()) ? "La cantidad debe ser un número." : ""});
+    yes:"Crear", check: v => errorProv(v) || (v.n.trim() && !/^\d{1,5}$/.test(v.n.trim()) ? "La cantidad debe ser un número." : "")});
   if(!v) return;
-  const d = new Date(), lid = uuid(), prov = (v.provN.trim() || v.prov).slice(0, 30);
+  const d = new Date(), lid = uuid(), prov = provElegido(v);
   const nombre = v.nom.trim() || `${prov} · ${v.emp} ${pad2(d.getDate())}/${pad2(d.getMonth()+1)} ${horaDe(d.toISOString())}`;
   registrar("LOTE", null, {lid, nombre, emp: v.emp, esperado: +v.n || 0, prov});
   prefs.lote = lid; savePrefs(); pintarRecibir();
@@ -279,6 +286,24 @@ async function anularCargue(){
   toast(`Cargue «${l.nombre}» anulado: ${guias.size} paquete(s) fuera de la bodega.`);
 }
 $("recAnular").onclick = anularCargue;
+/* v2.80: «Cambiar proveedor» del cargue elegido. Un evento LOTE con el mismo lid y el proveedor nuevo: vale el último
+   (se sincroniza al otro celular y queda en el historial). Los paquetes toman el proveedor de su primer cargue
+   (provDe), así que pasan todos al nuevo en el acumulado, la planilla y el Excel. No cambia estados, repartidores,
+   cierre ni anulación. Si el nombre del cargue empezaba con el proveedor anterior (nombre automático), se corrige. */
+async function cambiarProveedor(){
+  const l = loteActual(); if(!l) return;
+  const v = await pedir({title: "Cambiar proveedor", msg: `Cargue «${l.nombre}». Hoy está a nombre de «${l.prov || "sin proveedor"}».\nSus paquetes pasan al proveedor nuevo en el acumulado, la planilla y el Excel. No cambia nada más.`,
+    fields: camposProv(l.prov), yes: "Cambiar", check: errorProv});
+  if(!v) return;
+  const prov = provElegido(v);
+  if(prov === (l.prov || "")){ toast("El cargue ya está a nombre de «" + prov + "»."); return; }
+  const nombre = l.prov && l.nombre.startsWith(l.prov + " · ") ? (prov + l.nombre.slice(l.prov.length)).slice(0, 40) : l.nombre;
+  const n = paquetes(p => p.espLote === l.lid || (!p.espLote && p.recLote === l.lid)).length;
+  registrar("LOTE", null, {lid: l.lid, nombre, emp: l.emp, esperado: l.esperado, prov});
+  pintarTodo();
+  toast(`Cargue a nombre de «${prov}»: ${n} paquete(s) cambiados.`);
+}
+$("recProv").onclick = cambiarProveedor;
 $("recCerrar").onclick = async () => {
   const l = loteActual(); if(!l) return;
   if(l.cerrado){ registrar("LOTE", null, {lid: l.lid, nombre: l.nombre, emp: l.emp, esperado: l.esperado, prov: l.prov || "", reabrir: true}); pintarTodo(); return; }
