@@ -66,6 +66,7 @@ function elegirRep(rid){ prefs.rep = rid; savePrefs(); pintarDespachar(); pintar
 function pintarDespachar(){
   const r = repActual();
   botonesReps($("desReps"), r && r.rid, elegirRep, "des");
+  pintarAhora(r);
   $("desInfo").hidden = !r; if(!r) return;
   const x = delRepartidor(r.rid);
   pintarParaQuien(r);
@@ -86,6 +87,36 @@ function pintarDespachar(){
   pintarLista($("desLista"), [...(x.enRutaAntes.length ? [sep("Hoy", x.enRutaHoy.length)] : []), ...x.enRutaHoy.map(filaL),
     ...(x.enRutaAntes.length ? [sep("De días anteriores (por liquidar)", x.enRutaAntes.length), ...x.enRutaAntes.map(filaL)] : [])], 40, "Todavía no lleva paquetes.");
 }
+
+/* v2.84: «Cargando ahora en otro celular». Pedido de Camilo: aunque aquí esté elegido Javier, ver a quién le están
+   cargando paquetes desde otro celular (p. ej. Luis despachando a Camilo). Sale de los ASIGNADO que llegaron de la
+   nube con otro dispositivo (e.dev ≠ DEV_ID) en los últimos AHORA_MIN minutos, por celular y repartidor. Retraso:
+   lo que tarde la sincronización (≈3 s en subir + hasta 15 s en bajar). Sin datos nuevos ni cambios en Supabase. */
+const AHORA_MIN = 5;
+function cargandoAhora(){
+  const lim = Date.now() - AHORA_MIN * 60000, m = new Map();
+  for(const e of EV.values()){
+    if(e.tipo !== "ASIGNADO" || !e.dev || e.dev === DEV_ID || !e.d || !e.d.rid) continue;
+    const t = new Date(e.at).getTime(); if(t < lim || t > Date.now() + 120000) continue;
+    const k = e.dev + "|" + e.d.rid, x = m.get(k) || {rid: e.d.rid, por: e.por || "Otro celular", n: 0, ult: 0};
+    x.n++; if(t > x.ult){ x.ult = t; x.por = e.por || x.por; } m.set(k, x);
+  }
+  return [...m.values()].sort((a, b) => b.ult - a.ult);
+}
+const haceTxt = t => { const s = Math.max(0, Math.round((Date.now() - t) / 1000)); return s < 60 ? "hace " + Math.max(s, 1) + " s" : "hace " + Math.round(s / 60) + " min"; };
+function pintarAhora(r){
+  const box = $("desAhora"); if(!box) return;
+  const l = cargandoAhora();
+  box.hidden = !l.length;
+  // Marca en el botón del repartidor (por CSS, sin cambiar su texto).
+  document.querySelectorAll("#desReps button[data-rid]").forEach(b => { const x = l.find(o => o.rid === b.dataset.rid);
+    b.classList.toggle("cargandoOtro", !!x); if(x) b.dataset.cargando = "Cargando: " + x.por; else delete b.dataset.cargando; });
+  if(!l.length){ box.innerHTML = ""; return; }
+  box.innerHTML = `<b class="ahoraT"><span class="ahoraPunto" aria-hidden="true"></span>Cargando ahora en otro celular</b>
+    <ul>${l.map(x => `<li class="${r && x.rid === r.rid ? "mismo" : ""}"><span><b>${esc(x.por)}</b> le está cargando a <b class="ahoraRep">${esc(repNombre(x.rid))}</b></span><span class="hint">${x.n} guía(s) · última ${haceTxt(x.ult)}</span>${r && x.rid === r.rid ? `<span class="ahoraOjo">Ojo: es el mismo repartidor que tienes elegido aquí</span>` : ""}</li>`).join("")}</ul>`;
+}
+// Se refresca solo (para que «hace N s» avance y se quite a los 5 minutos) mientras Despachar está a la vista.
+setInterval(() => { if(document.visibilityState === "visible" && prefs.vista === "vDespachar") pintarAhora(repActual()); }, 15000);
 
 /* v2.83: a quién se le está despachando, siempre a la vista (pedido de Camilo: que no se equivoquen de repartidor).
    Arriba de Despachar un recuadro grande; en el celular también en la barra fija de «Escanear»; y en el escáner

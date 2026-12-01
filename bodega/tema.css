@@ -302,3 +302,17 @@ body[data-app="bodega"] .scTarget .scDup{position:absolute;width:1px;height:1px;
   body[data-app="bodega"] .paraFija{display:block;flex:0 0 100%;font-size:var(--fs-sm);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px}
   body[data-app="bodega"] .paraFija b{color:var(--ink);font-size:var(--fs-md)}
 }
+
+/* v2.84: «Cargando ahora en otro celular» */
+body[data-app="bodega"] .ahora{display:flex;flex-direction:column;gap:var(--sp-2);padding:var(--sp-3) var(--sp-4);border-radius:var(--r-lg);border:1px solid var(--info);background:color-mix(in srgb, var(--info) 12%, var(--surface))}
+body[data-app="bodega"] .ahoraT{display:flex;align-items:center;gap:var(--sp-2);font-size:var(--fs-sm);text-transform:uppercase;letter-spacing:.04em;color:var(--info)}
+body[data-app="bodega"] .ahoraPunto{width:10px;height:10px;border-radius:50%;background:var(--info);animation:ahoraLat 1.4s ease-in-out infinite}
+@keyframes ahoraLat{50%{opacity:.25}}
+@media (prefers-reduced-motion:reduce){ body[data-app="bodega"] .ahoraPunto{animation:none} }
+body[data-app="bodega"] .ahora ul{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:var(--sp-2)}
+body[data-app="bodega"] .ahora li{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--sp-3);font-size:var(--fs-md)}
+body[data-app="bodega"] .ahoraRep{font-size:var(--fs-lg)}
+body[data-app="bodega"] .ahoraOjo{flex-basis:100%;font-size:var(--fs-sm);font-weight:700;color:var(--warn)}
+body[data-app="bodega"] .ahora li.mismo{padding:var(--sp-2);border-radius:var(--r-md);background:color-mix(in srgb, var(--warn) 14%, transparent)}
+body[data-app="bodega"] .reps button.cargandoOtro{border-color:var(--info);box-shadow:inset 0 0 0 1px var(--info)}
+body[data-app="bodega"] .reps button.cargandoOtro::after{content:attr(data-cargando);display:block;margin-top:2px;font-size:var(--fs-xs);font-weight:700;color:var(--info)}
