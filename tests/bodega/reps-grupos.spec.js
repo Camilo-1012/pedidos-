@@ -3,7 +3,7 @@
 const { test, expect } = require("@playwright/test");
 const A = require("./ayuda");
 
-const arriba = (page, caja) => page.locator(`#${caja} > button[data-rid]`).allTextContents().then(l => l.map(t => t.split("Hoy")[0].trim()));
+const arriba = (page, caja) => page.locator(`#${caja} .repsPend > button[data-rid]`).allTextContents().then(l => l.map(t => t.split("Hoy")[0].trim()));
 const resumen = (page, caja) => page.locator(`#${caja} details.repsListos > summary`);
 
 async function preparar(page){
@@ -77,18 +77,26 @@ test("Despachar: cuando todos salieron lo dice; Devolver muestra arriba a quien 
   expect(errs).toEqual([]);
 });
 
-test("celular: el grupo plegado va al final de la fila deslizable y se abre en ella", async ({ page }) => {
+test("celular: los despachados van en una sección pequeña debajo de la fila, como en el computador", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await preparar(page);
   await despachar(page, "Jairo", "RG0000001");
   await A.elegirRep(page, "desReps", "Pedro");
-  const caja = s => page.locator(s).first().evaluate(e => { const r = e.getBoundingClientRect(); return {h: r.height, top: r.top, left: r.left}; });
-  expect((await caja("#desReps")).h).toBeLessThanOrEqual(90);                           // sigue siendo una fila
-  await page.locator("#desReps").evaluate(e => { e.scrollLeft = e.scrollWidth; });
-  await resumen(page, "desReps").click();
+  const caja = s => page.locator(s).first().evaluate(e => { const r = e.getBoundingClientRect(); return {h: r.height, top: r.top, bottom: r.bottom, left: r.left, w: r.width}; });
+  // Pendientes: una fila deslizable (Ana, Pedro).
+  const fila = await caja("#desReps .repsPend");
+  expect(fila.h).toBeLessThanOrEqual(90);
+  expect(await page.locator("#desReps .repsPend").evaluate(e => getComputedStyle(e).flexWrap)).toBe("nowrap");
+  // Despachados: sección aparte, debajo de la fila, a lo ancho y a la vista (no al final de la fila).
+  const sum = await caja("#desReps details.repsListos > summary");
+  expect(sum.top).toBeGreaterThanOrEqual(fila.bottom - 1);
+  expect(sum.left).toBeGreaterThanOrEqual(0);
+  expect(sum.w).toBeGreaterThan(page.viewportSize().width * 0.7);
+  await expect(page.locator("#desReps details.repsListos > summary")).toBeInViewport();
+  // Al abrirla, Jairo aparece debajo (no en la fila de arriba).
+  await page.locator("#desReps details.repsListos > summary").click();
   const jairo = page.locator("#desReps button[data-rid]", { hasText: "Jairo" });
   await expect(jairo).toBeVisible();
-  expect(Math.abs((await caja("#desReps button[data-rid]:has-text('Jairo')")).top - (await caja('#desReps button[aria-pressed="true"]')).top)).toBeLessThanOrEqual(4);   // en la misma fila
-  expect((await caja("#desReps")).h).toBeLessThanOrEqual(90);
+  expect((await caja("#desReps .repsListosG button")).top).toBeGreaterThan(sum.top);
   expect(errs).toEqual([]);
 });

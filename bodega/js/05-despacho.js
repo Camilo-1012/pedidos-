@@ -29,7 +29,9 @@ function botonesReps(box, sel, alElegir, modo){
   const lleva = rid => { const l = enRuta.get(rid) || [], a = (antes.get(rid) || []).length;
     return "Hoy " + l.length + (l.length ? " (" + txtEmp(l) + ")" : "") + (a ? " · días anteriores " + a : ""); };
   // v2.76: guarda dónde estaba deslizada la fila para no hacerla saltar al refrescar (sincronización cada pocos segundos).
-  const scrollAnt = box.dataset.sel === (sel || "") && box.dataset.ubicada === "1" ? box.scrollLeft : null;
+  // v2.78: con grupos, la fila deslizable es .repsPend (los pendientes); los despachados van en su sección debajo.
+  const filaVieja = box.querySelector(".repsPend") || box;
+  const scrollAnt = box.dataset.sel === (sel || "") && filaVieja.dataset.ubicada === "1" ? filaVieja.scrollLeft : null;
   const boton = r => `<button type="button" data-rid="${esc(r.rid)}" aria-pressed="${r.rid === sel}">${esc(r.nombre)}<small>${esc(lleva(r.rid))}${VINC.has(r.rid) ? " · 📱" : ""}</small>${zonasDeRep(r.rid).length ? `<small class="zs">${esc(zonasDeRep(r.rid).map(z => z.nombre).join(", "))}</small>` : ""}</button>`;
   if(!modo){ box.innerHTML = reps.map(boton).join(""); }
   else {
@@ -38,14 +40,14 @@ function botonesReps(box, sel, alElegir, modo){
     const esPend = r => r.rid === sel ? GRUPO_FIJO[box.id].pend : pend(r.rid);
     const arriba = reps.filter(esPend), abajo = reps.filter(r => !esPend(r));
     const ab = (prefs.repsAbierto || {})[modo] === hoy() || abajo.some(r => r.rid === sel);
-    box.innerHTML = (arriba.length ? arriba.map(boton).join("") : `<p class="hint repsTodos">${TXT_TODOS[modo]}</p>`) +
+    box.innerHTML = (arriba.length ? `<div class="repsPend">${arriba.map(boton).join("")}</div>` : `<p class="hint repsTodos">${TXT_TODOS[modo]}</p>`) +
       (abajo.length ? `<details class="repsListos"${ab ? " open" : ""}><summary>${esc(TXT_LISTOS[modo](abajo.length))}</summary><div class="repsListosG">${abajo.map(boton).join("")}</div></details>` : "");
     const det = box.querySelector("details.repsListos");
     if(det) det.ontoggle = () => { prefs.repsAbierto = {...(prefs.repsAbierto || {}), [modo]: det.open ? hoy() : ""}; savePrefs(); };
   }
   box.querySelectorAll("button[data-rid]").forEach(b => b.onclick = () => alElegir(b.dataset.rid));
-  box.classList.toggle("conSel", !!sel); box.dataset.sel = sel || "";
-  filaDeslizable(box, scrollAnt);
+  box.classList.toggle("conSel", !!sel); box.classList.toggle("agrupado", !!modo); box.dataset.sel = sel || "";
+  filaDeslizable(modo ? box.querySelector(".repsPend") : box, scrollAnt);
 }
 /* v2.76: fila deslizable (celular): conserva la posición o, si cambió la elección, muestra la elegida al inicio.
    Solo mueve scrollLeft de la fila (no la página). En el computador la fila no se desliza y no hace nada. */
