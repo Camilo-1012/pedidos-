@@ -59,6 +59,7 @@
   <!-- ================= RECIBIR ================= -->
   <section class="card view" id="vRecibir" aria-labelledby="hRec">
     <h2 id="hRec">Recibir paquetes</h2>
+    <p class="hint intro">Registra lo que llega a la bodega. Crea un lote por cada camión o entrega y escanea las guías una por una.</p>
     <div id="recAcum" aria-live="polite"></div>
     <label for="recLote">Lote de recepción
       <select id="recLote"></select>
@@ -97,6 +98,8 @@
   <!-- ================= DESPACHAR ================= -->
   <section class="card view" id="vDespachar" aria-labelledby="hDes" hidden>
     <h2 id="hDes">Despachar a repartidor</h2>
+    <p class="hint intro">Entrega paquetes a un repartidor en 3 pasos: elígelo, marca la zona que va a llevar y escanea las guías.</p>
+    <p class="paso"><span class="pasoN">1</span>Elige el repartidor</p>
     <div class="reps" id="desReps" role="group" aria-label="Repartidor"></div>
     <div id="desInfo" class="dosCol" hidden>
       <div class="colA">
@@ -104,6 +107,7 @@
       <div class="kpis" id="desKpis"></div>
       <div class="kpis" id="desEmp" hidden></div>
       <div id="desSalida" class="salBox"></div>
+      <p class="paso"><span class="pasoN">3</span>Escanea las guías que se lleva</p>
       <div class="row">
         <button type="button" class="primary big" id="desScan">Escanear guías</button>
         <button type="button" id="desEscribir">Escribir guía</button>
@@ -113,6 +117,7 @@
       </div>
       <div class="colB">
       <h3>Lleva (en ruta, por liquidar)</h3>
+      <p class="hint">Paquetes que tiene este repartidor y aún no ha liquidado. Toca uno para corregirlo.</p>
       <ul class="lista" id="desLista"></ul>
       </div>
     </div>
@@ -121,11 +126,13 @@
   <!-- ================= DEVOLUCIONES ================= -->
   <section class="card view" id="vDevolver" aria-labelledby="hDev" hidden>
     <h2 id="hDev">Devoluciones y cierre</h2>
+    <p class="hint intro">Recibe lo que el repartidor trae de vuelta y cierra su liquidación del día. Lo que no devuelva queda como entregado.</p>
     <div class="row devProv">
       <button type="button" id="devProvBtn">Devolver al proveedor <span class="chip warn" id="devProvN" hidden></span></button>
       <button type="button" class="small" id="devActas">Actas de devolución</button>
       <button type="button" class="small" id="devHist">Historial de devoluciones</button>
     </div>
+    <p class="paso"><span class="pasoN">1</span>Elige el repartidor</p>
     <div class="reps" id="devReps" role="group" aria-label="Repartidor"></div>
     <div id="devInfo" class="dosCol" hidden>
       <div class="colA">
@@ -155,6 +162,7 @@
   <!-- ================= CONSULTAR ================= -->
   <section class="card view" id="vConsultar" aria-labelledby="hCon" hidden>
     <h2 id="hCon">Consultar</h2>
+    <p class="hint intro">Busca una guía para saber dónde está y quién la tiene, o abre los listados de abajo.</p>
     <div class="dosCol">
     <div class="colA">
     <form class="row" id="conForm">
