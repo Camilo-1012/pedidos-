@@ -93,8 +93,8 @@ test("celular: cabecera compacta, lo elegido en una fila y «Escanear» siempre 
   expect(await page.locator("header.top").evaluate(e => getComputedStyle(e).position)).toBe("static");
   await page.click('nav.tabs button[data-v="vDespachar"]');
   await A.elegirRep(page, "desReps", "Javier Camacho");
-  // Repartidores: una fila (antes 6) y el elegido visible dentro de ella.
-  expect((await caja(page, "#desReps")).height).toBeLessThanOrEqual(90);
+  // v2.79: repartidores en cuadrícula vertical de 2 columnas (como los despachados), también con uno elegido.
+  expect(await page.locator("#desReps .repsPend").evaluate(e => getComputedStyle(e).gridTemplateColumns.split(" ").length)).toBe(2);
   const vw = page.viewportSize().width, sel = await caja(page, '#desReps button[aria-pressed="true"]');
   expect(sel.left).toBeGreaterThanOrEqual(0); expect(sel.right).toBeLessThanOrEqual(vw);
   // Sin zona, «Escanear» ya se ve fijo encima de las pestañas (pendiente).

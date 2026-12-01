@@ -223,13 +223,11 @@ body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
   body[data-app="bodega"] :is(.reps,.zsel).conSel::-webkit-scrollbar{display:none}
   body[data-app="bodega"] :is(.reps,.zsel).conSel > button{flex:0 0 auto;width:42%;min-width:140px;scroll-snap-align:start}
   body[data-app="bodega"] .repsListosG{grid-template-columns:repeat(2,minmax(0,1fr))}
-  /* v2.78: con grupos, la caja es una columna: arriba los pendientes (cuadrícula de 2; con uno elegido, fila deslizable)
-     y debajo la sección pequeña «Ya despachados hoy (N)», igual que en el computador. */
+  /* v2.78–v2.79: con grupos, la caja es una columna: arriba los pendientes y debajo la sección pequeña «Ya despachados
+     hoy (N)», igual que en el computador. v2.79 (pedido de Camilo): los pendientes también en cuadrícula vertical de 2
+     (como los despachados), aunque haya uno elegido; ya no en fila deslizable. «Escanear» sigue fijo abajo. */
   body[data-app="bodega"] .reps.agrupado,body[data-app="bodega"] .reps.agrupado.conSel{display:flex;flex-direction:column;gap:var(--sp-2);overflow:visible;margin:0;padding:0}
   body[data-app="bodega"] .reps.agrupado > .repsPend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
-  body[data-app="bodega"] .reps.agrupado.conSel > .repsPend{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 calc(var(--padCard,16px) * -1);padding:2px var(--padCard,16px) 4px;scroll-padding-inline:var(--padCard,16px)}
-  body[data-app="bodega"] .reps.agrupado.conSel > .repsPend::-webkit-scrollbar{display:none}
-  body[data-app="bodega"] .reps.agrupado.conSel > .repsPend > button{flex:0 0 auto;width:42%;min-width:140px;scroll-snap-align:start}
   body[data-app="bodega"] #devKpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* Celular y tableta (pestañas abajo, < 1024 px): la cabecera no queda fija y «Escanear» se fija encima de las pestañas
@@ -237,7 +235,11 @@ body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
 @media (max-width:1023px){
   body[data-app="bodega"] header.top{position:static}
   /* «Escanear» siempre a la mano: fijo encima de las pestañas mientras se está en el paso */
-  body[data-app="bodega"] .accionFija{position:sticky;bottom:var(--tabsH,72px);z-index:4;background:var(--surface);margin:0 calc(var(--padCard,16px) * -1);padding:var(--sp-2) var(--padCard,16px);border-top:1px solid var(--line);box-shadow:0 -6px 14px rgba(16,24,32,.10)}
+  /* v2.79: fija a la pantalla (antes sticky dentro de su columna: si la lista de repartidores era larga, la columna
+     empezaba fuera de la pantalla y la barra no se veía). Solo existe en la pestaña visible y con algo elegido
+     (#recInfo, #desInfo, #devInfo ocultos = barra oculta). main reserva su alto para no tapar el final. */
+  body[data-app="bodega"] .accionFija{position:fixed;left:0;right:0;bottom:var(--tabsH,72px);z-index:5;background:var(--surface);margin:0;padding:var(--sp-2) var(--sp-4);border-top:1px solid var(--line);box-shadow:0 -6px 14px rgba(16,24,32,.14)}
+  body[data-app="bodega"] main{padding-bottom:calc(var(--tabsH,72px) + 84px + env(safe-area-inset-bottom))}
   body[data-app="bodega"] .accionFija > button{min-height:52px}
   body[data-app="bodega"] .accionFija > button.big{flex:2 1 0;font-size:17px}
   body[data-app="bodega"] .accionFija > button:not(.big){flex:1 1 0}

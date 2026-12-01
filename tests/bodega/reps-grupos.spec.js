@@ -77,16 +77,17 @@ test("Despachar: cuando todos salieron lo dice; Devolver muestra arriba a quien 
   expect(errs).toEqual([]);
 });
 
-test("celular: los despachados van en una sección pequeña debajo de la fila, como en el computador", async ({ page }) => {
+test("celular: pendientes en cuadrícula vertical y despachados en una sección pequeña debajo, como en el computador", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await preparar(page);
   await despachar(page, "Jairo", "RG0000001");
   await A.elegirRep(page, "desReps", "Pedro");
   const caja = s => page.locator(s).first().evaluate(e => { const r = e.getBoundingClientRect(); return {h: r.height, top: r.top, bottom: r.bottom, left: r.left, w: r.width}; });
-  // Pendientes: una fila deslizable (Ana, Pedro).
+  // v2.79: pendientes en cuadrícula vertical de 2 (Ana y Pedro lado a lado), igual que los despachados.
   const fila = await caja("#desReps .repsPend");
-  expect(fila.h).toBeLessThanOrEqual(90);
-  expect(await page.locator("#desReps .repsPend").evaluate(e => getComputedStyle(e).flexWrap)).toBe("nowrap");
+  expect(await page.locator("#desReps .repsPend").evaluate(e => getComputedStyle(e).display)).toBe("grid");
+  expect(await page.locator("#desReps .repsPend").evaluate(e => getComputedStyle(e).gridTemplateColumns.split(" ").length)).toBe(2);
+  expect(await page.locator("#desReps .repsPend").evaluate(e => e.scrollWidth <= e.clientWidth + 1)).toBe(true);   // sin desplazamiento horizontal
   // Despachados: sección aparte, debajo de la fila, a lo ancho y a la vista (no al final de la fila).
   const sum = await caja("#desReps details.repsListos > summary");
   expect(sum.top).toBeGreaterThanOrEqual(fila.bottom - 1);
@@ -98,5 +99,13 @@ test("celular: los despachados van en una sección pequeña debajo de la fila, c
   const jairo = page.locator("#desReps button[data-rid]", { hasText: "Jairo" });
   await expect(jairo).toBeVisible();
   expect((await caja("#desReps .repsListosG button")).top).toBeGreaterThan(sum.top);
+  // v2.79: con la lista abierta (más larga), «Escanear» sigue a la vista, encima de las pestañas, sin bajar.
+  await page.evaluate(() => scrollTo(0, 0));
+  const sc = await caja("#desScan"), tabs = await caja("nav.tabs");
+  expect(sc.bottom).toBeLessThanOrEqual(tabs.top + 1); expect(sc.top).toBeGreaterThan(0);
+  // Y al final de la página nada queda tapado por la barra: lo último de la tarjeta queda por encima de ella.
+  await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+  const finCard = await caja("#vDespachar"), barra = await caja("#desScan");
+  expect(finCard.bottom).toBeLessThanOrEqual(barra.top + 12);
   expect(errs).toEqual([]);
 });
