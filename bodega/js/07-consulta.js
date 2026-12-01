@@ -62,13 +62,18 @@ function verPaquete(g){
   const todos = (POR_GUIA.get(g) || []).slice().sort(ordenEv), anul = new Set(todos.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
   const motivoAnul = new Map(todos.filter(e => e.tipo === "ANULAR" && e.d.motivo).map(e => [e.d.ref, e.d.motivo.toLowerCase() + " · " + (e.por || "")]));
   const nAnul = todos.filter(e => e.tipo !== "ANULAR" && anul.has(e.id)).length;
+  // v2.82: recorrido plegable; se recuerda abierto/cerrado (por defecto cerrado en el celular, abierto en PC).
+  const nMov = todos.filter(e => e.tipo !== "ANULAR" && !anul.has(e.id)).length;
+  const recAbierto = typeof prefs.conRecAbierto === "boolean" ? prefs.conRecAbierto : !matchMedia("(max-width: 599px)").matches;
   $("conRes").innerHTML = `<div class="ficha"><div><b class="guiaG">${esc(p.guia)}</b> ${chipEstado(p)} ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}</div>
     ${ZONAS.size ? `<div class="row" style="align-items:center">${chipZona(zonaDe(p))}<span class="hint">${esc(ubicTxt(p))}</span><button type="button" class="small" id="conUbic">Ubicación</button></div>` : ""}
     ${p.conflicto ? `<p class="alerta">${esc(p.conflicto)}</p><div class="row" id="conResolver"></div>` : ""}
     ${htmlDonde(p)}
     <div class="row"><button type="button" class="small" id="conNube">Historial completo (nube)</button>${quitable(p) ? `<button type="button" class="small bad" id="conQuitar">${p.estado === "RUTA" ? "Quitar: guía mal leída" : "Quitar de la bodega (cargado por error)"}</button>` : ""}</div>
-    <div class="recHdr"><b>Recorrido de la guía</b>${nAnul ? `<button type="button" class="small" id="conVerAnul" aria-pressed="false">Ver lecturas corregidas (${nAnul})</button>` : ""}</div>
-    <ol class="linea${nAnul ? " ocultaAnul" : ""}" id="conLinea">${todos.filter(e => e.tipo !== "ANULAR").map(e => `<li class="${anul.has(e.id) ? "anulado" : ""}"><time>${esc(fechaHora(e.at))}</time> <b>${esc(TXT_EV[e.tipo] || e.tipo)}</b> ${esc(detalleEv(e))}<span class="hint"> · ${esc(e.por || "")}${e.sub ? "" : " · sin subir"}${anul.has(e.id) ? (motivoAnul.has(e.id) ? " · corregida: " + esc(motivoAnul.get(e.id)) : " · deshecha") : ""}</span></li>`).join("")}</ol></div>`;
+    <details class="plegable recorrido" id="conRecorrido"${recAbierto ? " open" : ""}><summary><b>Recorrido de la guía</b><span class="hint">${nMov} movimiento(s)</span></summary>
+    ${nAnul ? `<div class="recHdr"><button type="button" class="small" id="conVerAnul" aria-pressed="false">Ver lecturas corregidas (${nAnul})</button></div>` : ""}
+    <ol class="linea${nAnul ? " ocultaAnul" : ""}" id="conLinea">${todos.filter(e => e.tipo !== "ANULAR").map(e => `<li class="${anul.has(e.id) ? "anulado" : ""}"><time>${esc(fechaHora(e.at))}</time> <b>${esc(TXT_EV[e.tipo] || e.tipo)}</b> ${esc(detalleEv(e))}<span class="hint"> · ${esc(e.por || "")}${e.sub ? "" : " · sin subir"}${anul.has(e.id) ? (motivoAnul.has(e.id) ? " · corregida: " + esc(motivoAnul.get(e.id)) : " · deshecha") : ""}</span></li>`).join("")}</ol></details></div>`;
+  $("conRecorrido").ontoggle = ev => { prefs.conRecAbierto = ev.target.open; savePrefs(); };
   $("conNube").onclick = () => historialNube(g);
   if($("conVerAnul")) $("conVerAnul").onclick = ev => { const ver = $("conLinea").classList.toggle("ocultaAnul") === false;
     ev.currentTarget.setAttribute("aria-pressed", String(ver)); ev.currentTarget.textContent = (ver ? "Ocultar" : "Ver") + ` lecturas corregidas (${nAnul})`; };

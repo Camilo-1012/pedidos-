@@ -1,5 +1,6 @@
 // v2.81: Consultar dice arriba, sin leer el recorrido, quién tiene la guía (repartidor, bodega, sin llegar, entregada,
 // faltante, proveedor). Las lecturas corregidas quedan ocultas tras un botón; siguen en el recorrido.
+// v2.82: el recorrido es plegable (cerrado en el celular por defecto) y se recuerda.
 const { test, expect } = require("@playwright/test");
 const A = require("./ayuda");
 
@@ -64,7 +65,7 @@ test("Consultar responde quién tiene la guía en cada estado", async ({ page })
   expect(errs).toEqual([]);
 });
 
-test("las lecturas corregidas se ocultan y se pueden ver", async ({ page }) => {
+test("recorrido plegable; las lecturas corregidas se ocultan y se pueden ver", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await A.entrar(page);
   await A.agregarRep(page, "Jairo");
@@ -78,6 +79,15 @@ test("las lecturas corregidas se ocultan y se pueden ver", async ({ page }) => {
     pintarTodo();
   });
   await consultar(page, "QW00000010");
+  // v2.82: en el celular el recorrido empieza recogido; se abre con un toque y se recuerda.
+  const rec = page.locator("#conRecorrido");
+  await expect(rec).not.toHaveAttribute("open", "");
+  await expect(rec.locator("summary")).toContainText("Recorrido de la guía2 movimiento(s)");
+  await expect(page.locator("#conLinea")).toBeHidden();
+  await rec.locator("summary").click();
+  await expect(page.locator("#conLinea")).toBeVisible();
+  await consultar(page, "QW00000010");
+  await expect(page.locator("#conRecorrido")).toHaveAttribute("open", "");
   const anul = page.locator("#conLinea li.anulado");
   await expect(anul).toHaveCount(1);
   await expect(anul).toBeHidden();

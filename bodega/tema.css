@@ -277,7 +277,10 @@ body[data-app="bodega"] .dondeEtq{font-size:var(--fs-xs);color:var(--muted);text
 body[data-app="bodega"] .dondeQuien{font-size:var(--fs-lg);line-height:1.25;overflow-wrap:anywhere}
 body[data-app="bodega"] .dondeDet{font-size:var(--fs-sm)}
 body[data-app="bodega"] .dondeOri{font-size:var(--fs-xs);color:var(--muted)}
-body[data-app="bodega"] .recHdr{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);flex-wrap:wrap;margin-top:var(--sp-2)}
+body[data-app="bodega"] details.recorrido{border-top:1px solid var(--line);padding-top:var(--sp-1)}
+body[data-app="bodega"] details.recorrido > summary .hint{font-weight:400}
+body[data-app="bodega"] details.recorrido[open] > summary{margin-bottom:var(--sp-2)}
+body[data-app="bodega"] .recHdr{display:flex;justify-content:flex-end;margin-bottom:var(--sp-2)}
 body[data-app="bodega"] .linea.ocultaAnul li.anulado{display:none}
 @media (max-width:599px){
   body[data-app="bodega"] .donde{flex-wrap:wrap}
