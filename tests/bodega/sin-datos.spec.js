@@ -123,12 +123,26 @@ test("varias salidas en el día: cada una con su zona; planilla por salida y «T
   await expect(page.locator("#planilla .plSal")).toHaveText("1ª salida · Alcaparros");
   await expect(page.locator("#planilla .plTbZ thead th")).toHaveText(["Zona", "Xcargo", "iMile", "Total"]);
   await expect(page.locator("#planilla .plTbZ tbody tr")).toHaveText(["Alcaparros213", "Total213"]);
-  // Todas: una planilla por salida (cada una en su hoja al imprimir).
+  // v2.78: Todas = UNA planilla con lo del día sumado (antes salía una por salida, sin sumar).
   await page.locator("#ltBody .salSel button", { hasText: "Todas" }).click();
-  await expect(page.locator("#ltBody .pl")).toHaveCount(2);
-  await expect(page.locator("#ltBody .pl .plSal")).toHaveText(["1ª salida · Alcaparros", "2ª salida · Bilbao"]);
+  await expect(page.locator("#ltBody .pl")).toHaveCount(1);
+  await expect(page.locator("#planilla .plSal")).toHaveText("Todas las salidas del día (2)");
+  await expect(page.locator("#planilla .plNum b")).toHaveText(/-T$/);
+  await expect(page.locator("#planilla .plRes .plBox.tot b")).toHaveText("4");
+  await expect(page.locator("#planilla .plPorSal .plBox")).toHaveText(["3 1ª salida · Alcaparros", "1 2ª salida · Bilbao"].map(t => t.replace(" ", "")));
+  await expect(page.locator("#planilla .plTbZ tbody tr").last()).toHaveText(/^Total.*4$/);
+  await expect(page.locator("#planilla .plTb thead th")).toHaveText(["#", "Guía", "Salida", "Empresa", "Proveedor", "Zona", "Ubicación", "✓"]);
+  expect((await page.locator("#planilla .plTb tbody tr:not(.plZona) .plSalC").allTextContents()).sort()).toEqual(["1ª", "1ª", "1ª", "2ª"]);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
-  expect(Object.keys(A.leerXlsx(await dl.path()))).toEqual(["1ª salida · Alcaparros", "2ª salida · Bilbao"]);
+  expect(dl.suggestedFilename()).toMatch(/-todas\.xlsx$/);
+  const hx = A.leerXlsx(await dl.path());
+  expect(Object.keys(hx)).toEqual(["Todas las salidas"]);
+  expect(hx["Todas las salidas"][0].slice(0, 4)).toEqual(["#", "Guía", "Salida", "Zona"]);
+  expect(hx["Todas las salidas"].some(f => f[0] === "1ª salida · Alcaparros" && f[1] === 3)).toBe(true);
+  const rid0 = await page.evaluate(() => prefs.rep);
+  const tx = await page.evaluate(r => textoDeDatos(datosPlanilla(REPS.get(r), "todas")), rid0);
+  expect(tx).toContain("Total: 4"); expect(tx).toContain("Por salida: 1ª salida · Alcaparros 3 · 2ª salida · Bilbao 1");
+  expect(await page.evaluate(async r => (await imagenPlanilla(datosPlanilla(REPS.get(r), "todas"))).size, rid0)).toBeGreaterThan(10000);
   const rid = await page.evaluate(() => prefs.rep);
   expect(await page.evaluate(r => textoPlanilla(REPS.get(r), delRepartidor(r), 1), rid)).toContain("Planilla de salida · Jairo · 1ª salida · Alcaparros");
   const img = await page.evaluate(async r => (await imagenPlanilla(datosPlanilla(REPS.get(r), 1))).size, rid);

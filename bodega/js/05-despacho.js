@@ -340,15 +340,21 @@ function psPlanilla(rid, dia){
   }
   return out;
 }
+/* v2.78: sal = "todas" → UNA planilla con todo lo del día: totales sumados, cuadro por zona unificado, lista por zona y
+   dirección con la columna «Salida», y el conteo por salida (porSal). Antes salía una planilla por salida, sin sumar. */
+const salidaTxt = (r, n, dia, reimp) => { if(n === -1 || !n) return "Sin número de salida";
+  const so = salidasDe(r.rid, dia).find(o => o.n === n) || (reimp ? null : salidaActual(r.rid)) || {n};
+  return ordSal(so.n) + " salida" + (so.zid && ZONAS.get(so.zid) ? " · " + ZONAS.get(so.zid).nombre : ""); };
+const salCorta = p => p.sal ? ordSal(p.sal) : "—";
 function datosPlanilla(r, sal, dia){
   dia = dia || hoy();
-  const reimp = dia !== hoy(), x = reimp ? null : delRepartidor(r.rid);
-  const ps = ordenPlanilla(deSalida(psPlanilla(r.rid, dia), sal)), ahora = new Date();   // v2.60: la salida de hoy
+  const reimp = dia !== hoy(), x = reimp ? null : delRepartidor(r.rid), todas = sal === "todas";
+  const ps = ordenPlanilla(deSalida(psPlanilla(r.rid, dia), todas ? 0 : sal)), ahora = new Date();   // v2.60: la salida de hoy
   const ini = r.nombre.split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
-  const so = sal > 0 ? (salidasDe(r.rid, dia).find(o => o.n === sal) || (reimp ? null : salidaActual(r.rid)) || {n: sal}) : null;
-  const salTxt = so ? ordSal(so.n) + " salida" + (so.zid && ZONAS.get(so.zid) ? " · " + ZONAS.get(so.zid).nombre : "") : sal === -1 ? "Sin número de salida" : "";
+  const porSal = todas ? opcionesSalida(r, dia).map(n => ({n, txt: salidaTxt(r, n, dia, reimp), cant: deSalida(ps, n).length})) : [];
+  const salTxt = todas ? `Todas las salidas del día (${porSal.length})` : sal > 0 || sal === -1 ? salidaTxt(r, sal, dia, reimp) : "";
   const base = reimp && ps.length ? new Date(ps.map(p => p.asignado).sort()[0]) : ahora;
-  return {r, ps, ahora, dia, reimp, sal: sal || 0, salTxt, num: `PS-${String(base.getFullYear()).slice(2)}${pad2(base.getMonth()+1)}${pad2(base.getDate())}-${pad2(base.getHours())}${pad2(base.getMinutes())}-${ini}${sal > 0 ? "-S" + sal : ""}`,
+  return {r, ps, ahora, dia, reimp, sal: todas ? 0 : sal || 0, todas, porSal, salTxt, num: `PS-${String(base.getFullYear()).slice(2)}${pad2(base.getMonth()+1)}${pad2(base.getDate())}-${pad2(base.getHours())}${pad2(base.getMinutes())}-${ini}${todas ? "-T" : sal > 0 ? "-S" + sal : ""}`,
     fecha: fechaHora(base.toISOString()), zonas: zonasDeRep(r.rid).map(z => z.nombre), emp: conteoEmp(ps), prov: conteoProv(ps).filter(([pv]) => pv),
     porZona: (() => { const m = new Map(); ps.forEach(p => { const z = nomZona(p) || "—"; m.set(z, (m.get(z) || 0) + 1); }); return m; })(),
     resZonas: resumenZonas(ps), antes: reimp ? 0 : x.enRutaAntes.length};
@@ -375,23 +381,24 @@ function htmlPlanilla(d){
   let zAnt = null, filas = "";
   d.ps.forEach((p, i) => {
     const z = nomZona(p) || "—";
-    if(ZONAS.size && z !== zAnt){ filas += `<tr class="plZona"><td colspan="7">${esc(z)} · ${d.porZona.get(z)} paquete(s)</td></tr>`; zAnt = z; }
-    filas += `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(provDe(p) || "")}</td><td>${esc(ZONAS.size ? z : "")}</td><td>${esc(ubicCorta(p))}${p.nov.length ? `<div class="plNov">Novedad: ${esc(p.nov.map(n => n.nota).join("; "))}</div>` : ""}</td><td class="c"><span class="plChk"></span></td></tr>`;
+    if(ZONAS.size && z !== zAnt){ filas += `<tr class="plZona"><td colspan="${d.todas ? 8 : 7}">${esc(z)} · ${d.porZona.get(z)} paquete(s)</td></tr>`; zAnt = z; }
+    filas += `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td>${d.todas ? `<td class="c plSalC">${esc(salCorta(p))}</td>` : ""}<td>${esc(p.emp || "")}</td><td>${esc(provDe(p) || "")}</td><td>${esc(ZONAS.size ? z : "")}</td><td>${esc(ubicCorta(p))}${p.nov.length ? `<div class="plNov">Novedad: ${esc(p.nov.map(n => n.nota).join("; "))}</div>` : ""}</td><td class="c"><span class="plChk"></span></td></tr>`;
   });
   return `<div class="pl" id="planilla">
     <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de salida</h1>${d.salTxt ? `<div class="plSal">${esc(d.salTxt)}</div>` : ""}${d.reimp ? `<div class="plReimp">Reimpresión · ${esc(fechaHora(d.ahora.toISOString()))}</div>` : ""}</div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
-      <div><span>${d.salTxt ? "Salida" : "Zonas asignadas"}</span><b>${esc(d.salTxt || d.zonas.join(", ") || "—")}</b></div>
+      <div><span>${d.todas ? "Salidas" : d.salTxt ? "Salida" : "Zonas asignadas"}</span><b>${esc(d.todas ? d.porSal.map(o => o.txt).join(" · ") : d.salTxt || d.zonas.join(", ") || "—")}</b></div>
       <div><span>Despachó</span><b>${esc(USER.name)}</b></div>
       <div><span>Fecha y hora</span><b>${esc(d.fecha)}</b></div>
     </section>
-    <section class="plRes">${caja(d.ps.length, "paquetes en total", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}${d.prov.map(([pv, n]) => caja(n, "de " + pv)).join("")}</section>
+    <section class="plRes">${caja(d.ps.length, d.todas ? "paquetes en el día" : "paquetes en total", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}${d.prov.map(([pv, n]) => caja(n, "de " + pv)).join("")}</section>
+    ${d.todas ? `<section class="plRes plPorSal">${d.porSal.map(o => caja(o.cant, o.txt, "sal")).join("")}</section>` : ""}
     ${htmlResZonas(d)}
     ${d.antes ? `<p class="hint plAntes" style="padding:0 18px">Salida de hoy. No incluye ${d.antes} paquete(s) en ruta de días anteriores.</p>` : ""}
-    <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Proveedor</th><th>Zona</th><th>Ubicación</th><th class="c">✓</th></tr></thead>
-      <tbody>${filas || `<tr><td colspan="7" class="plVacio">Sin paquetes asignados en este momento.</td></tr>`}</tbody></table>
+    <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th>${d.todas ? `<th class="c">Salida</th>` : ""}<th>Empresa</th><th>Proveedor</th><th>Zona</th><th>Ubicación</th><th class="c">✓</th></tr></thead>
+      <tbody>${filas || `<tr><td colspan="${d.todas ? 8 : 7}" class="plVacio">Sin paquetes asignados en este momento.</td></tr>`}</tbody></table>
     <section class="plFirmas">
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(USER.name)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
@@ -413,7 +420,7 @@ function imagenesPlanilla(d){
   const P = 40, IZQ = 560, CW = 760, GAP = 28, RH = 60, CAB = 190, TH = 64, PIE = 70;
   const K = Math.max(1, Math.min(4, Math.ceil(items.length / 20))), R = Math.ceil(items.length / K);
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
-  const altoIzq = CAB + 40 + 4 * 84 + Math.ceil((1 + d.emp.length + d.prov.length) / 2) * 120 + (hayRZ ? 80 + (d.resZonas.length + 2) * 58 : 0) + 230;
+  const altoIzq = CAB + 40 + 4 * 84 + Math.ceil((1 + d.emp.length + d.prov.length + (d.porSal || []).length) / 2) * 120 + (hayRZ ? 80 + (d.resZonas.length + 2) * 58 : 0) + 230;
   const H = Math.max(1080, CAB + 40 + TH + R * RH + PIE, altoIzq + PIE);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
@@ -429,10 +436,10 @@ function imagenesPlanilla(d){
   txt(d.fecha + (d.reimp ? " · reimpresión" : ""), W - P, 120, F("500", 30), "#cfd8d8", "right");
   // Columna izquierda: datos, totales, cuadro por zona, firmas
   let y = CAB + 50;
-  [["Repartidor", d.r.nombre], d.salTxt ? ["Salida", d.salTxt] : ["Zonas asignadas", d.zonas.join(", ") || "—"], ["Despachó", USER.name], ["Paquetes", d.ps.length]].forEach(([k, v]) => {
+  [["Repartidor", d.r.nombre], d.todas ? ["Salidas", d.porSal.map(o => ordSal(o.n === -1 ? 0 : o.n).replace("0ª", "Sin número")).join(" + ")] : d.salTxt ? ["Salida", d.salTxt] : ["Zonas asignadas", d.zonas.join(", ") || "—"], ["Despachó", USER.name], ["Paquetes", d.ps.length]].forEach(([k, v]) => {
     txt(k.toUpperCase(), P, y, F("700", 24), "#6b7676"); txt(corta(v, IZQ - 10, F("800", 40)), P, y + 44, F("800", 40)); y += 84; });
   y += 10;
-  const cajas = [[d.ps.length, "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv])], cw = (IZQ - 12) / 2;
+  const cajas = [[d.ps.length, d.todas ? "paquetes en el día" : "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv]), ...(d.porSal || []).map(o => [o.cant, o.txt])], cw = (IZQ - 12) / 2;
   cajas.forEach(([n, t], i) => { const x = P + (i % 2) * (cw + 12), yy = y + Math.floor(i / 2) * 120, col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : i === 0 ? "#1f2a2a" : "#7b5cd6";
     g.fillStyle = "#f4f6f6"; g.fillRect(x, yy, cw, 106); g.fillStyle = col; g.fillRect(x, yy, 10, 106);
     txt(n, x + 28, yy + 58, F("800", 50), col); txt(corta(t, cw - 36, F("600", 26)), x + 28, yy + 94, F("600", 26), "#444"); });
@@ -468,8 +475,8 @@ function imagenesPlanilla(d){
       if(it.zona){ g.fillStyle = "#e9eeee"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); txt(corta(`${it.zona} · ${d.porZona.get(it.zona)}`, CW - 10, F("800", 28)), cx, yy, F("800", 28), "#1f2a2a"); yy += RH; n = 0; return; }
       const p = it.p;
       if(n++ % 2){ g.fillStyle = "#f6f8f8"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); }
-      const vals = [it.i + 1, p.guia, p.emp === "Xcargo" ? "XC" : p.emp === "iMile" ? "iM" : (p.emp || ""), ubicCorta(p)];
-      sub.forEach(([x, w], kk) => { const f = kk === 1 ? F("800", 34) : kk === 2 ? F("800", 28) : kk === 3 ? F("500", 26) : F("500", 28); txt(corta(vals[kk], w - 8, f), x, yy, f, kk === 2 ? colEmp(p.emp) : "#1a1a1a"); });
+      const vals = [it.i + 1, p.guia, p.emp === "Xcargo" ? "XC" : p.emp === "iMile" ? "iM" : (p.emp || ""), (d.todas ? salCorta(p) + " · " : "") + ubicCorta(p)];
+      sub.forEach(([x, w], kk) => { const f = kk === 1 ? F("800", 34) : kk === 2 ? F("800", 28) : kk === 3 ? F("500", d.todas ? 23 : 26) : F("500", 28); txt(corta(vals[kk], w - 8, f), x, yy, f, kk === 2 ? colEmp(p.emp) : "#1a1a1a"); });
       linea(cx - 8, cx + CW + 8, yy + 18); yy += RH;
     });
   }
@@ -506,8 +513,7 @@ function abrirPlanilla(r, sel, dia){
   dia = dia || hoy();
   const ops = opcionesSalida(r, dia);
   if(!ops.length) sel = 0; else if(sel === undefined){ const s = dia === hoy() && salidaActual(r.rid); sel = s && ops.includes(s.n) ? s.n : ops[ops.length - 1]; }
-  const lista = sel === "todas" ? ops : [sel];
-  const ds = lista.map(s => datosPlanilla(r, s, dia));
+  const ds = [datosPlanilla(r, sel, dia)];   // v2.78: «todas» también es una sola planilla (sumada)
   const etq = s => s === -1 ? "Sin número" : datosPlanilla(r, s, dia).salTxt;
   const psD = psPlanilla(r.rid, dia);
   const fDia = `<div class="plDiaBox"><label>Día de la salida<input type="date" id="plDia" value="${esc(dia)}" max="${esc(hoy())}"></label>
@@ -518,7 +524,7 @@ function abrirPlanilla(r, sel, dia){
     [["Compartir (WhatsApp)", () => ds.length > 1 ? compartirVarias(ds) : compartirPlanilla(ds[0]), "primary"],
      ["Imprimir / PDF", () => window.print()],
      ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(ds.map(textoDeDatos).join("\n\n")); toast("Planilla copiada."); }catch(e){ toast("No se pudo copiar."); } }],
-     ["Excel", () => descargarXlsx(ds.map(hojaDeDatos), `planilla-${nombreArchivo(r.nombre, "repartidor")}-${dia}${ds.length === 1 && ds[0].sal > 0 ? "-salida" + ds[0].sal : ""}.xlsx`)]]);
+     ["Excel", () => descargarXlsx(ds.map(hojaDeDatos), `planilla-${nombreArchivo(r.nombre, "repartidor")}-${dia}${ds[0].todas ? "-todas" : ds[0].sal > 0 ? "-salida" + ds[0].sal : ""}.xlsx`)]]);
   $("dlgLista").classList.add("conPlanilla");
   $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
   $("ltBody").querySelectorAll(".salSel button").forEach(b => b.onclick = () => abrirPlanilla(r, b.dataset.sal === "todas" ? "todas" : +b.dataset.sal, dia));
@@ -528,16 +534,20 @@ function abrirPlanilla(r, sel, dia){
 function textoDeDatos(d){
   const porEmp = d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ");
   const pz = ZONAS.size && d.ps.length ? "Por zona: " + d.resZonas.map(o => `${o.z} ${o.n}`).join(" · ") + "\n" : "";
-  return `Planilla de salida · ${d.r.nombre}${d.salTxt ? " · " + d.salTxt : d.zonas.length ? " · Zonas: " + d.zonas.join(", ") : ""} · ${d.fecha}${d.reimp ? " (reimpresión)" : ""}\nTotal: ${d.ps.length}${porEmp ? " (" + porEmp + ")" : ""}\n` + pz +
-    d.ps.map((p, i) => `${i + 1}. ${p.guia}${p.emp ? " · " + p.emp : ""}${nomZona(p) ? " · " + nomZona(p) : ""}`).join("\n");
+  const ps = d.todas ? "Por salida: " + d.porSal.map(o => `${o.txt} ${o.cant}`).join(" · ") + "\n" : "";
+  return `Planilla de salida · ${d.r.nombre}${d.salTxt ? " · " + d.salTxt : d.zonas.length ? " · Zonas: " + d.zonas.join(", ") : ""} · ${d.fecha}${d.reimp ? " (reimpresión)" : ""}\nTotal: ${d.ps.length}${porEmp ? " (" + porEmp + ")" : ""}\n` + ps + pz +
+    d.ps.map((p, i) => `${i + 1}. ${p.guia}${d.todas ? " · " + salCorta(p) : ""}${p.emp ? " · " + p.emp : ""}${nomZona(p) ? " · " + nomZona(p) : ""}`).join("\n");
 }
 function hojaDeDatos(d){
   const emps = empsDe(d.ps);
-  return {nombre: (d.salTxt ? d.salTxt.replace("Sin número de salida", "Sin numero") : "Planilla " + d.r.nombre).slice(0, 31), anchos: [6, 22, 18, 9, 9, 12, 30, 13], filas: [["#", "Guía", "Zona", "Calle", "Carrera", "Empresa", "Novedad", "Asignado"],
-    ...d.ps.map((p, i) => [i + 1, p.guia, nomZona(p), txtVia(p.cl), txtViaKr(p.kr), p.emp, p.nov.map(v => v.nota).join("; "), fechaHora(p.asignado)]),
+  const conSal = !!d.todas, cS = (p, fila) => conSal ? [...fila.slice(0, 2), salCorta(p), ...fila.slice(2)] : fila;
+  return {nombre: (d.todas ? "Todas las salidas" : d.salTxt ? d.salTxt.replace("Sin número de salida", "Sin numero") : "Planilla " + d.r.nombre).slice(0, 31), anchos: conSal ? [6, 22, 9, 18, 9, 9, 12, 30, 13] : [6, 22, 18, 9, 9, 12, 30, 13],
+    filas: [conSal ? ["#", "Guía", "Salida", "Zona", "Calle", "Carrera", "Empresa", "Novedad", "Asignado"] : ["#", "Guía", "Zona", "Calle", "Carrera", "Empresa", "Novedad", "Asignado"],
+    ...d.ps.map((p, i) => cS(p, [i + 1, p.guia, nomZona(p), txtVia(p.cl), txtViaKr(p.kr), p.emp, p.nov.map(v => v.nota).join("; "), fechaHora(p.asignado)])),
     [], [{v: "Total", b: true}, {v: d.ps.length, b: true}],
+    ...(conSal ? [[], [{v: "Por salida", b: true}, {v: "Total", b: true}], ...d.porSal.map(o => [o.txt, o.cant])] : []),
     ...(ZONAS.size && d.ps.length ? [[], [{v: "Paquetes por zona", b: true}, {v: "Total", b: true}, ...emps.map(e => ({v: e, b: true}))], ...d.resZonas.map(o => [o.z, o.n, ...emps.map(e => o.emp[e] || 0)])] : []),
-    [], ["Repartidor", d.r.nombre], d.salTxt ? ["Salida", d.salTxt] : ["Zonas", d.zonas.join(", ")], ["Despachó", USER.name], ["Fecha", d.fecha + (d.reimp ? " (reimpresión " + fechaHora(d.ahora.toISOString()) + ")" : "")]]};
+    [], ["Repartidor", d.r.nombre], d.todas ? ["Salidas", d.porSal.map(o => o.txt).join(" · ")] : d.salTxt ? ["Salida", d.salTxt] : ["Zonas", d.zonas.join(", ")], ["Despachó", USER.name], ["Fecha", d.fecha + (d.reimp ? " (reimpresión " + fechaHora(d.ahora.toISOString()) + ")" : "")]]};
 }
 // Varias salidas: se comparten todas las imágenes juntas (o se descargan si el equipo no deja compartir archivos).
 async function compartirVarias(ds){
