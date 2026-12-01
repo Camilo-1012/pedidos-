@@ -39,9 +39,9 @@ test("dos celulares: lo que lee uno lo ve el otro, y un conflicto sin señal se 
   // Sin señal en los dos: A le da NUBE000002 a Jairo y B se la da a Pedro.
   nube.caida = true;
   await a.page.click('nav.tabs button[data-v="vDespachar"]');
-  await a.page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(a.page, "desReps", "Jairo");
   await a.page.click("#desScan"); expect((await A.leer(a.page, "NUBE000002")).txt).toBe("Para Jairo"); await a.page.click("#scClose");
-  await b.page.locator("#desReps button", { hasText: "Pedro" }).click();
+  await A.elegirRep(b.page, "desReps", "Pedro");
   await b.page.click("#desScan"); expect((await A.leer(b.page, "NUBE000002")).txt).toBe("Para Pedro"); await b.page.click("#scClose");
   await sincronizar(a.page);
   await expect(a.page.locator("#syncChip")).toContainText("1 sin subir");

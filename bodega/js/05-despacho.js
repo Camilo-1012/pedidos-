@@ -1,7 +1,26 @@
 /* Despacho: elegir repartidor y escanear lo que se lleva. Avisa si la guía ya la tiene otro, si no se recibió
    o si figura como entregada, y pide confirmar antes de cambiar nada. Planilla de salida por repartidor. */
 "use strict";
-function botonesReps(box, sel, alElegir){
+/* v2.77: repartidores en dos grupos para no buscar entre todos.
+   - Despachar («des»): arriba los que aún no salen hoy; plegados abajo, «Ya despachados hoy (N)».
+     Despachado = tiene al menos un paquete asignado hoy (el mismo criterio del indicador «asignados hoy»).
+   - Devolver («dev»): arriba los que tienen paquetes por liquidar (de hoy o de días anteriores); plegados abajo,
+     «Sin paquetes por liquidar (N)».
+   Nada se esconde del todo: el grupo plegado es un <details> que se abre con un toque (2.ª salida, correcciones…).
+   El elegido no cambia de grupo mientras se trabaja con él (GRUPO_FIJO): se reacomoda al elegir a otro.
+   El grupo plegado se abre solo si el elegido está en él. Abierto/cerrado se recuerda por día en este celular. */
+const GRUPO_FIJO = {};
+function gruposReps(modo){
+  const d = hoy(), conAsig = new Set(), conRuta = new Set();
+  for(const p of PAQ.values()){
+    if(p.estado === "RUTA") conRuta.add(p.rid);
+    if(modo === "des") for(const e of p.evs) if(e.tipo === "ASIGNADO" && diaDe(e.at) === d && (e.d || {}).rid) conAsig.add(e.d.rid);
+  }
+  return modo === "dev" ? rid => conRuta.has(rid) : rid => !conAsig.has(rid);   // true = pendiente (va arriba)
+}
+const TXT_LISTOS = {des: n => `Ya despachados hoy (${n})`, dev: n => `Sin paquetes por liquidar (${n})`};
+const TXT_TODOS = {des: "Ya salieron todos hoy. Ábrelos abajo para una 2.ª salida o una corrección.", dev: "Nadie tiene paquetes por liquidar."};
+function botonesReps(box, sel, alElegir, modo){
   const reps = repsActivos();
   if(!reps.length){ box.innerHTML = `<p class="hint">No hay repartidores. Agrégalos en el menú ☰ → Repartidores.</p>`; return; }
   const enRuta = new Map(), antes = new Map(), d = hoy();
@@ -11,8 +30,20 @@ function botonesReps(box, sel, alElegir){
     return "Hoy " + l.length + (l.length ? " (" + txtEmp(l) + ")" : "") + (a ? " · días anteriores " + a : ""); };
   // v2.76: guarda dónde estaba deslizada la fila para no hacerla saltar al refrescar (sincronización cada pocos segundos).
   const scrollAnt = box.dataset.sel === (sel || "") && box.dataset.ubicada === "1" ? box.scrollLeft : null;
-  box.innerHTML = reps.map(r => `<button type="button" data-rid="${esc(r.rid)}" aria-pressed="${r.rid === sel}">${esc(r.nombre)}<small>${esc(lleva(r.rid))}${VINC.has(r.rid) ? " · 📱" : ""}</small>${zonasDeRep(r.rid).length ? `<small class="zs">${esc(zonasDeRep(r.rid).map(z => z.nombre).join(", "))}</small>` : ""}</button>`).join("");
-  box.querySelectorAll("button").forEach(b => b.onclick = () => alElegir(b.dataset.rid));
+  const boton = r => `<button type="button" data-rid="${esc(r.rid)}" aria-pressed="${r.rid === sel}">${esc(r.nombre)}<small>${esc(lleva(r.rid))}${VINC.has(r.rid) ? " · 📱" : ""}</small>${zonasDeRep(r.rid).length ? `<small class="zs">${esc(zonasDeRep(r.rid).map(z => z.nombre).join(", "))}</small>` : ""}</button>`;
+  if(!modo){ box.innerHTML = reps.map(boton).join(""); }
+  else {
+    const pend = gruposReps(modo), fijo = GRUPO_FIJO[box.id];
+    if(sel && !(fijo && fijo.rid === sel)) GRUPO_FIJO[box.id] = {rid: sel, pend: pend(sel)};
+    const esPend = r => r.rid === sel ? GRUPO_FIJO[box.id].pend : pend(r.rid);
+    const arriba = reps.filter(esPend), abajo = reps.filter(r => !esPend(r));
+    const ab = (prefs.repsAbierto || {})[modo] === hoy() || abajo.some(r => r.rid === sel);
+    box.innerHTML = (arriba.length ? arriba.map(boton).join("") : `<p class="hint repsTodos">${TXT_TODOS[modo]}</p>`) +
+      (abajo.length ? `<details class="repsListos"${ab ? " open" : ""}><summary>${esc(TXT_LISTOS[modo](abajo.length))}</summary><div class="repsListosG">${abajo.map(boton).join("")}</div></details>` : "");
+    const det = box.querySelector("details.repsListos");
+    if(det) det.ontoggle = () => { prefs.repsAbierto = {...(prefs.repsAbierto || {}), [modo]: det.open ? hoy() : ""}; savePrefs(); };
+  }
+  box.querySelectorAll("button[data-rid]").forEach(b => b.onclick = () => alElegir(b.dataset.rid));
   box.classList.toggle("conSel", !!sel); box.dataset.sel = sel || "";
   filaDeslizable(box, scrollAnt);
 }
@@ -32,7 +63,7 @@ function elegirRep(rid){ prefs.rep = rid; savePrefs(); pintarDespachar(); pintar
 
 function pintarDespachar(){
   const r = repActual();
-  botonesReps($("desReps"), r && r.rid, elegirRep);
+  botonesReps($("desReps"), r && r.rid, elegirRep, "des");
   $("desInfo").hidden = !r; if(!r) return;
   const x = delRepartidor(r.rid);
   pintarZonasRep(r);

@@ -11,14 +11,14 @@ test("devolución después de liquidar e historial de devoluciones para reclamos
   const gs = ["HD00000001", "HD00000002", "HD00000003", "HD00000004"];
   await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan"); for(const g of gs.slice(0, 3)) await A.leer(page, g); await page.click("#scClose");
-  await page.locator("#desReps button", { hasText: "Leydi" }).click();
+  await A.elegirRep(page, "desReps", "Leydi");
   await page.click("#desScan"); await A.leer(page, "HD00000004"); await page.click("#scClose");
 
   // Jairo: devuelve HD1 (Dirección errada) y se liquida (HD2 y HD3 entregados).
   await page.click('nav.tabs button[data-v="vDevolver"]');
-  await page.locator("#devReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "devReps", "Jairo");
   await page.selectOption("#devMotivo", "Dirección errada");
   await page.click("#devScan"); await A.leer(page, "HD00000001"); await page.click("#scClose");
   await page.click("#devCerrar"); await page.click("#ltActs button.primary");
@@ -37,7 +37,7 @@ test("devolución después de liquidar e historial de devoluciones para reclamos
   expect(await page.evaluate(() => [paq("HD00000002").estado, paq("HD00000002").esDev, repNombre(paq("HD00000002").ultRid)])).toEqual(["BODEGA", true, "Jairo"]);
   expect(await entJairo()).toBe(1);
   // Leydi: HD4 marcada Devolución en la liquidación (motivo por defecto: el elegido en Devolver).
-  await page.locator("#devReps button", { hasText: "Leydi" }).click();
+  await A.elegirRep(page, "devReps", "Leydi");
   await page.click("#devCerrar");
   await page.selectOption('#ltBody select[data-guia="HD00000004"]', "DEVUELTO");
   await page.click("#ltActs button.primary"); await A.responder(page, {});

@@ -57,6 +57,16 @@ async function leerConRespuesta(page, g, resp){
   await page.click(resp === "no" ? "#scAskNo" : "#scAskYes");
   return p;
 }
+// v2.77: elige un repartidor en Despachar («desReps») o Devolver («devReps»). Si está en el grupo plegado
+// («Ya despachados hoy» / «Sin paquetes por liquidar»), lo abre primero, como haría una persona.
+async function elegirRep(page, caja, nombre){
+  const b = page.locator(`#${caja} button[data-rid]`, { hasText: nombre });
+  if(!(await b.isVisible())){
+    const s = page.locator(`#${caja} details.repsListos:not([open]) > summary`);
+    if(await s.count()) await s.click();
+  }
+  await b.click();
+}
 async function kpi(page, id, i){ return (await page.locator(`#${id} .kpi b`).nth(i).textContent()).trim(); }
 // Lee un .xlsx generado por la app (ZIP sin compresión) → {hoja: [[celda…]]}. Copiado de pedidos-/tests/ayuda.js.
 function leerXlsx(ruta){
@@ -84,4 +94,4 @@ function leerXlsx(ruta){
   });
   return out;
 }
-module.exports = { PIN, sinCamara, vigilarErrores, sinNube, entrar, menu, responder, agregarRep, nuevoLote, leer, leerConRespuesta, kpi, leerXlsx };
+module.exports = { elegirRep, PIN, sinCamara, vigilarErrores, sinNube, entrar, menu, responder, agregarRep, nuevoLote, leer, leerConRespuesta, kpi, leerXlsx };

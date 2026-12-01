@@ -12,7 +12,7 @@ test("Devolver: lista de devueltos hoy con motivo; deshacer la quita; reasignado
   for(const g of ["DV00000001", "DV00000002", "DV00000003", "DV00000004"]) await A.leer(page, g);
   await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   for(const g of ["DV00000001", "DV00000002", "DV00000003", "DV00000004"]) await A.leer(page, g);
   await page.click("#scClose");
@@ -42,10 +42,10 @@ test("Devolver: lista de devueltos hoy con motivo; deshacer la quita; reasignado
 
   // Se vuelve a despachar a John: sigue en la lista de hoy de Jairo, con dónde está ahora.
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.click("#desScan"); await A.leer(page, "DV00000001"); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDevolver"]');
-  await page.locator("#devReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "devReps", "Jairo");
   await expect(page.locator("#devHoy li", { hasText: "DV00000001" })).toContainText("ahora: En ruta con John");
 
   // Tocar el indicador lleva a la lista.
@@ -65,7 +65,7 @@ test("v2.61: la cabecera separa «en bodega (nuevos)» de «devueltos en bodega�
   for(const g of ["DA00000001", "DA00000002", "DA00000003"]) await A.leer(page, g);
   await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan"); await A.leer(page, "DA00000001"); await A.leer(page, "DA00000002"); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDevolver"]');
   await page.selectOption("#devMotivo", "Dirección errada");
@@ -98,7 +98,7 @@ test("v2.62: en «Cerrar liquidación» se puede marcar Devolución con su motiv
   await A.nuevoLote(page, "Xcargo", "L1");
   await page.click("#recScan"); for(const g of ["LQ00000001", "LQ00000002", "LQ00000003", "LQ00000004"]) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Leydi" }).click();
+  await A.elegirRep(page, "desReps", "Leydi");
   await page.click("#desScan"); for(const g of ["LQ00000001", "LQ00000002", "LQ00000003", "LQ00000004"]) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDevolver"]');
   await expect(page.locator("#devNota")).toContainText("devolución o faltantes");
@@ -134,7 +134,7 @@ test("v2.63: en la liquidación se marca rápido por escáner o escribiendo la g
   const gs = ["MK00001001", "MK00001002", "MK00002003", "MK00002013"];
   await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Leydi" }).click();
+  await A.elegirRep(page, "desReps", "Leydi");
   await page.click("#desScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDevolver"]');
   await page.click("#devCerrar");

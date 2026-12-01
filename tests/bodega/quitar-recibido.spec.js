@@ -33,7 +33,7 @@ test("quitar un paquete recibido por error: sale de la bodega y de la lista Sin 
 
   // Uno que ya se entregó no ofrece «Quitar».
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.locator('#desZonasRep button[data-zid="za"]').click();
   await page.click("#desScan"); await A.leer(page, "QT00000003"); await page.click("#scClose");
   await page.evaluate(() => { registrar("ENTREGADO", "QT00000003", {rid: paq("QT00000003").rid}); pintarTodo(); });
@@ -57,7 +57,7 @@ test("quitar una guía mal leída que ya se despachó (un paso)", async ({ page 
   await A.agregarRep(page, "Javier");
   await page.evaluate(() => { registrar("ZONA", null, {zid: "zb", nombre: "Berlin", color: "#2a6fdb", cl: [140, 149], kr: [null, null], activa: true}); pintarTodo(); });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await A.elegirRep(page, "desReps", "Javier");
   await page.locator('#desZonasRep button[data-zid="zb"]').click();
   await page.click("#desScan");
   for(const g of ["BG-26111482CLAM7TF4", "QT00000009", "QT00000010"]) await A.leerConRespuesta(page, g, "si");
@@ -79,7 +79,7 @@ test("quitar una guía mal leída que ya se despachó (un paso)", async ({ page 
 
   // Desde «Corregir asignación» (lista de Despachar).
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await A.elegirRep(page, "desReps", "Javier");
   await page.locator('#desLista li[data-guia="QT00000009"]').click();
   await page.locator("#ltActs button", { hasText: "Guía mal leída: quitar" }).click();
   await A.responder(page, {});
@@ -117,7 +117,7 @@ test("aviso de número raro al recibir y al despachar", async ({ page }) => {
 
   // Despachar: el aviso reemplaza la pregunta de «no está en ningún listado».
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await A.elegirRep(page, "desReps", "Javier");
   await page.click("#desScan");
   const q = A.leer(page, "PO-211-0099887766");
   await page.locator("#dlgPedir:visible, #scAsk:visible").first().waitFor();

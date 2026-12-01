@@ -28,11 +28,11 @@ test("capturas", async ({ page }) => {
   await page.click("#scClose");
   await page.screenshot({ path: DIR + "/1-recibir.png", fullPage: true });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   for(let i = 0; i < 5; i++) await A.leer(page, "XC" + (88120400 + i));
   await page.click("#scClose");
-  await page.locator("#desReps button", { hasText: "Pedro" }).click();
+  await A.elegirRep(page, "desReps", "Pedro");
   await page.click("#desScan");
   const p = A.leer(page, "XC88120402");
   await expect(page.locator("#scAsk")).toBeVisible();
@@ -40,7 +40,7 @@ test("capturas", async ({ page }) => {
   await page.click("#scAskYes"); await p;
   for(let i = 5; i < 8; i++) await A.leer(page, "XC" + (88120400 + i));
   await page.click("#scClose");
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.screenshot({ path: DIR + "/3-despachar.png", fullPage: true });
   await page.click("#desPlanilla");
   await page.screenshot({ path: DIR + "/5-planilla.png" });
@@ -58,7 +58,7 @@ test("capturas", async ({ page }) => {
   await page.locator("#conListaBox").scrollIntoViewIfNeeded();
   await page.screenshot({ path: DIR + "/10-consultar-por-zona.png" });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Luisa" }).click();
+  await A.elegirRep(page, "desReps", "Luisa");
   await page.locator("#desZonas").scrollIntoViewIfNeeded();
   await page.screenshot({ path: DIR + "/9-despachar-zonas.png" });
   await A.menu(page, "btnZonas");

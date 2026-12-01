@@ -95,7 +95,7 @@ test("Despachar un paquete del listado importado lo cuenta como recibido en su l
   expect(await A.kpi(page, "recKpis", 0)).toBe("4");          // esperados
   expect(await A.kpi(page, "recKpis", 1)).toBe("0");          // recibidos
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   expect((await A.leer(page, "XC1000000001")).txt).toBe("Recibida y para Jairo");
   expect((await A.leer(page, "XC1000000002")).txt).toBe("Recibida y para Jairo");
@@ -128,7 +128,7 @@ test("Listado de 100 (Xcargo + iMile): despachar sin recibir antes descuenta de 
   expect([xc.length, im.length]).toEqual([60, 40]);
   expect(xc.every(g => g.length === 16) && im.every(g => g.length === 13)).toBe(true);
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   for(const g of [...xc.slice(0, 3), ...im.slice(0, 2)]) expect((await A.leer(page, g)).txt).toBe("Recibida y para Jairo");
   await expect(page.locator("#scTarget")).toContainText("lleva 5 (3 Xcargo · 2 iMile)");
@@ -139,7 +139,7 @@ test("Listado de 100 (Xcargo + iMile): despachar sin recibir antes descuenta de 
   await expect(page.locator("#planilla .plRes")).toContainText("3Xcargo2iMile");
   await page.locator("#dlgLista .dlgHead button").click();
   // Un código suelto (fuera del listado) también se clasifica por su formato.
-  await page.locator("#desReps button", { hasText: "Pedro" }).click();
+  await A.elegirRep(page, "desReps", "Pedro");
   await expect(page.locator("#desEmp")).toBeHidden();
   await page.click("#desScan");
   const p = A.leer(page, "6110599999999"); await page.click("#scAskYes"); await p;
@@ -170,7 +170,7 @@ test("v2.40: por defecto, importar = ya llegaron: quedan «en bodega» y el cont
   const g = await page.evaluate(() => paquetes(() => true)[0].guia);
   // Despachar baja «en bodega»; escanear en Recibir dice que ya estaba.
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   expect((await A.leer(page, g)).txt).toBe("Para Jairo");
   await page.click("#scClose");
@@ -236,7 +236,7 @@ test("v2.44: cargue por PROVEEDOR (Daniel, Javier): cada archivo en su lote, acu
   await expect(page.locator("#recAcum")).toContainText("67 Xcargo · 41 iMile");
   // Despachar: de quién es lo que lleva cada repartidor.
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   const [d1, d2] = await page.evaluate(() => paquetes(p => provDe(p) === "Daniel").slice(0, 2).map(p => p.guia));
   await A.leer(page, d1); await A.leer(page, d2); await A.leer(page, "2690000000000002");

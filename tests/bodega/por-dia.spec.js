@@ -40,7 +40,7 @@ test("los contadores empiezan en cero; lo de ayer queda aparte y se puede revisa
 
   // Despachar hoy: la tarjeta, los indicadores y la lista separan hoy / días anteriores; la planilla es solo de hoy.
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("Hoy 0 · días anteriores 3");
   await page.click("#desScan"); await A.leer(page, "HY00000001"); await page.click("#scClose");
   await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("Hoy 1 (1 Xcargo) · días anteriores 3");
@@ -89,7 +89,7 @@ test("v2.66: reimprimir la planilla de un día anterior, con la salida y la zona
     return diaDe(d0.toISOString());
   });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Luis" }).click();
+  await A.elegirRep(page, "desReps", "Luis");
   await page.click("#desPlanilla");
   await expect(page.locator("#plDia")).toHaveValue(await page.evaluate(() => hoy()));
   await expect(page.locator("#planilla .plTb tbody")).toContainText("Sin paquetes");
@@ -122,7 +122,7 @@ test("v2.67: la imagen para WhatsApp es UNA sola hoja horizontal con la lista en
     for(let i = 0; i < 48; i++) registrar("RECIBIDO", "WA" + String(10000000 + i), {lid: "l1", emp: "Xcargo"});
   });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.click("#desScan");
   for(let i = 0; i < 48; i++) await A.leer(page, "WA" + String(10000000 + i));
   await page.click("#scClose");

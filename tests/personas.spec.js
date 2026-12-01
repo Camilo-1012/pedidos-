@@ -85,7 +85,7 @@ test("el administrador crea un repartidor en un paso; el repartidor entra en su 
   await A.nuevoLote(bo.page, "Xcargo", "L1");
   await bo.page.click("#recScan"); await A.leer(bo.page, "PER0000001"); await bo.page.click("#scClose");
   await bo.page.click('nav.tabs button[data-v="vDespachar"]');
-  await bo.page.locator("#desReps button", { hasText: "Luis Pérez" }).click();
+  await A.elegirRep(bo.page, "desReps", "Luis Pérez");
   await bo.page.click("#desScan");
   expect((await A.leer(bo.page, "PER0000001")).txt).toBe("Para Luis Pérez · ya le sale en su app");
   await bo.page.click("#scClose");

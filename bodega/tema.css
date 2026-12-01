@@ -114,6 +114,19 @@ body[data-app="bodega"] .reps button[aria-pressed="true"]{background:var(--sel);
 body[data-app="bodega"] .reps button[aria-pressed="true"] small{color:var(--muted)}
 body[data-app="bodega"] .reps button small.zs,body[data-app="bodega"] .reps button[aria-pressed="true"] small.zs{color:var(--warn);font-weight:600}
 
+/* v2.77: repartidores por grupo. Arriba lo pendiente; plegado abajo lo terminado (despachados / sin nada por liquidar) */
+body[data-app="bodega"] .reps > .repsTodos{grid-column:1 / -1;margin:0;padding:var(--sp-2) 0}
+body[data-app="bodega"] details.repsListos{grid-column:1 / -1}
+body[data-app="bodega"] details.repsListos > summary{display:flex;align-items:center;gap:var(--sp-2);min-height:44px;padding:var(--sp-2) var(--sp-3);border:1px dashed var(--line-2);border-radius:var(--r-md);color:var(--muted);font-weight:600;cursor:pointer;list-style:none;background:transparent}
+body[data-app="bodega"] details.repsListos > summary::-webkit-details-marker{display:none}
+body[data-app="bodega"] details.repsListos > summary::before{content:"✓";color:var(--ok);font-weight:800}
+body[data-app="bodega"] #devReps details.repsListos > summary::before{content:"–";color:var(--muted)}
+body[data-app="bodega"] details.repsListos > summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg) translateY(-3px);transition:transform .15s}
+body[data-app="bodega"] details.repsListos[open] > summary::after{transform:rotate(-135deg) translateY(-3px)}
+body[data-app="bodega"] details.repsListos > summary:hover{border-color:var(--muted);color:var(--ink)}
+body[data-app="bodega"] .repsListosG{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:var(--sp-2);margin-top:var(--sp-2)}
+body[data-app="bodega"] .repsListosG button:not([aria-pressed="true"]){background:var(--soft)}
+
 /* Zonas para marcar: neutras; la marcada con tinte de su color y ✓; abajo, cuántas hay en bodega */
 body[data-app="bodega"] .zsel{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:var(--sp-2)}
 body[data-app="bodega"] .zsel button{min-height:52px;flex-wrap:wrap;align-content:center;justify-content:flex-start;column-gap:6px;row-gap:0;text-align:left;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-left:6px solid var(--zc);padding:6px 10px}
@@ -208,6 +221,14 @@ body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
   body[data-app="bodega"] :is(.reps,.zsel).conSel{display:flex;flex-wrap:nowrap;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 calc(var(--padCard,16px) * -1);padding:2px var(--padCard,16px) 4px;scroll-padding-inline:var(--padCard,16px)}
   body[data-app="bodega"] :is(.reps,.zsel).conSel::-webkit-scrollbar{display:none}
   body[data-app="bodega"] :is(.reps,.zsel).conSel > button{flex:0 0 auto;width:42%;min-width:140px;scroll-snap-align:start}
+  body[data-app="bodega"] .repsListosG{grid-template-columns:repeat(2,minmax(0,1fr))}
+  /* En la fila deslizable, el grupo plegado va al final: cerrado es una tarjeta «✓ Ya despachados hoy (N)»; abierto sigue la fila */
+  body[data-app="bodega"] .reps.conSel > .repsTodos{flex:0 0 auto;max-width:70%;white-space:normal;align-self:center}
+  body[data-app="bodega"] .reps.conSel > details.repsListos{flex:0 0 auto;display:flex;gap:var(--sp-2);white-space:nowrap}
+  body[data-app="bodega"] .reps.conSel > details.repsListos[open]::details-content{display:contents}
+  body[data-app="bodega"] .reps.conSel > details.repsListos > summary{display:inline-flex;vertical-align:top;height:100%;min-height:60px;width:150px;white-space:normal;line-height:1.2}
+  body[data-app="bodega"] .reps.conSel .repsListosG{display:flex;gap:var(--sp-2);margin:0}
+  body[data-app="bodega"] .reps.conSel .repsListosG > button{width:150px;min-height:60px;scroll-snap-align:start;white-space:normal}
   body[data-app="bodega"] #devKpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 /* Celular y tableta (pestañas abajo, < 1024 px): la cabecera no queda fija y «Escanear» se fija encima de las pestañas

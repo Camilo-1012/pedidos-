@@ -22,7 +22,7 @@ for(const esquema of ["dark", "light"]){
       await page.evaluate(() => { registrar("ZONA", null, {zid: "za", nombre: "Alcaparros", color: "#1f8a4c", cl: [130, 139], kr: [null, null], activa: true}); pintarTodo(); });
       await page.click('nav.tabs button[data-v="vDespachar"]');
       await expect(page.locator("#vDespachar .paso").first()).toContainText("Elige el repartidor");
-      await page.locator("#desReps button", { hasText: "Jairo" }).click();
+      await A.elegirRep(page, "desReps", "Jairo");
       // El elegido no se invierte a blanco/negro: queda con fondo suave y borde amarillo.
       const sel = page.locator('#desReps button[aria-pressed="true"]');
       expect(await sel.evaluate(e => getComputedStyle(e).borderTopWidth)).toBe("2px");
@@ -92,7 +92,7 @@ test("celular: cabecera compacta, lo elegido en una fila y «Escanear» siempre 
   expect((await caja(page, "header.top")).height).toBeLessThanOrEqual(140);
   expect(await page.locator("header.top").evaluate(e => getComputedStyle(e).position)).toBe("static");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Javier Camacho" }).click();
+  await A.elegirRep(page, "desReps", "Javier Camacho");
   // Repartidores: una fila (antes 6) y el elegido visible dentro de ella.
   expect((await caja(page, "#desReps")).height).toBeLessThanOrEqual(90);
   const vw = page.viewportSize().width, sel = await caja(page, '#desReps button[aria-pressed="true"]');
@@ -111,7 +111,7 @@ test("celular: cabecera compacta, lo elegido en una fila y «Escanear» siempre 
   expect(sc.bottom).toBeLessThanOrEqual(tabs.top + 1); expect(sc.top).toBeGreaterThan(0);
   await expect(page.locator("#desScan")).not.toHaveClass(/bloq/);
   // Cambiar de repartidor desde la fila sigue siendo un toque.
-  await page.locator("#desReps button", { hasText: "Leydi Moral" }).click();
+  await A.elegirRep(page, "desReps", "Leydi Moral");
   await expect(page.locator('#desReps button[aria-pressed="true"]')).toContainText("Leydi Moral");
   // «En bodega por zona» queda recogido en el celular (cada zona ya muestra su conteo) y se puede abrir.
   await expect(page.locator("#desZonas details")).not.toHaveAttribute("open", "");
@@ -131,7 +131,7 @@ test.describe("computador", () => {
     await bodegaGrande(page);
     expect(await page.locator("header.top").evaluate(e => getComputedStyle(e).position)).toBe("relative");
     await page.click('nav.tabs button[data-v="vDespachar"]');
-    await page.locator("#desReps button", { hasText: "Javier Camacho" }).click();
+    await A.elegirRep(page, "desReps", "Javier Camacho");
     expect(await page.locator("#desReps").evaluate(e => getComputedStyle(e).display)).toBe("grid");
     expect(await page.locator("#desScan").evaluate(e => getComputedStyle(e.parentElement).position)).toBe("static");
     await expect(page.locator("#desZonas details")).toHaveAttribute("open", "");
@@ -145,7 +145,7 @@ test.describe("tableta", () => {
     const errs = A.vigilarErrores(page);
     await bodegaGrande(page);
     await page.click('nav.tabs button[data-v="vDespachar"]');
-    await page.locator("#desReps button", { hasText: "Javier Camacho" }).click();
+    await A.elegirRep(page, "desReps", "Javier Camacho");
     await page.locator("#desZonasRep button", { hasText: "Bilbao" }).click();
     await page.evaluate(() => scrollTo(0, 0));
     const sc = await caja(page, "#desScan"), tabs = await caja(page, "nav.tabs");

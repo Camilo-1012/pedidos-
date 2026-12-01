@@ -15,7 +15,7 @@ test("devolver al proveedor: solo devueltos, pregunta si es de otro proveedor, d
   await page.click("#recScan"); await A.leer(page, "RT00000004"); await page.click("#scClose");
   await page.evaluate(() => { const l = [...LOTES.values()].find(x => x.nombre === "Javier"); registrar("LOTE", null, {lid: l.lid, nombre: l.nombre, emp: l.emp, esperado: 0, prov: "Javier"}); pintarTodo(); });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan"); for(const g of ["RT00000001", "RT00000002", "RT00000003", "RT00000004"]) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDevolver"]');
   await page.selectOption("#devMotivo", "Dirección errada");

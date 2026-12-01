@@ -33,7 +33,7 @@ test("recibir sin datos no pide calle ni carrera; la salida elegida pone la zona
   await expect(page.locator("#recZonas .zcell", { hasText: "Sin zona" })).toHaveText("3Sin zonaXC 3");
 
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.locator('#desZonasRep button[data-zid="za"]').click();
   await page.locator('#desZonasRep button[data-zid="zb"]').click();
   await expect(page.locator("#desSalida")).toContainText("Ninguna hoy");
@@ -65,9 +65,9 @@ test("la zona de la salida manda sobre la dirección (con aviso); al corregir o 
   await page.click("#scClose");
   await page.uncheck("#recUbic");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.locator('#desZonasRep button[data-zid="zc"]').click();
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.locator('#desZonasRep button[data-zid="za"]').click();
   await page.click("#desScan");                                        // una sola zona: la 1ª salida se crea sola
   const r = await A.leer(page, "SD00000010");
@@ -80,7 +80,7 @@ test("la zona de la salida manda sobre la dirección (con aviso); al corregir o 
   expect(await zonaYUbic(page, "SD00000010")).toMatchObject({zona: "Lombardia", estado: "RUTA", sal: 0});
   // Devolver SD00000011: vuelve a bodega sin la zona de la salida.
   await page.click('nav.tabs button[data-v="vDevolver"]');
-  await page.locator("#devReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "devReps", "Jairo");
   await page.click("#devScan"); await A.leer(page, "SD00000011"); await page.click("#scClose");
   expect(await zonaYUbic(page, "SD00000011")).toEqual({zona: "", ubic: "Sin ubicación", estado: "BODEGA", sal: 0});
   expect(errs).toEqual([]);
@@ -97,7 +97,7 @@ test("varias salidas en el día: cada una con su zona; planilla por salida y «T
   await A.nuevoLote(page, "iMile", "IM");
   await page.click("#recScan"); await leerEn(page, "6111000000001", 135); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   for(const z of ["za", "zb", "zc"]) await page.locator(`#desZonasRep button[data-zid="${z}"]`).click();
   // 1ª salida: Alcaparros (2 XC + 1 iM; uno con dirección en Lombardia).
   await page.click("#desScan"); await A.responder(page, {zid: "za"});
@@ -144,12 +144,12 @@ test("v2.68: pasar una salida completa a otro repartidor (se despachó al que no
   const gs = ["PS00000001", "PS00000002", "PS00000003", "PS00000004"];
   await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.locator('#desZonasRep button[data-zid="zc"]').click();
   await page.click("#desScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   // Uno ya devuelto: no se mueve.
   await page.click('nav.tabs button[data-v="vDevolver"]');
-  await page.locator("#devReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "devReps", "John");
   await page.click("#devScan"); await A.leer(page, "PS00000004"); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
   await page.click("#desPasarSal");
@@ -165,7 +165,7 @@ test("v2.68: pasar una salida completa a otro repartidor (se despachó al que no
   await expect(page.locator("#desReps button", { hasText: "John" })).toContainText("Hoy 0");
   await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("Hoy 3");
   // En la planilla de Jairo sale su 1ª salida · Lombardia con los 3.
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await expect(page.locator("#desSalida .salAct b")).toHaveText("1ª salida · Lombardia");
   await page.click("#desPlanilla");
   await expect(page.locator("#planilla .plSal")).toHaveText("1ª salida · Lombardia");

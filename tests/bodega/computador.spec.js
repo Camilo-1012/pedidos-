@@ -23,8 +23,8 @@ test.describe("computador", () => {
     expect(main.width).toBeLessThanOrEqual(1280);
     for(const [tab, a, b, prep] of [
       ["vRecibir", "#recInfo .colA", "#recInfo .colB"],
-      ["vDespachar", "#desInfo .colA", "#desInfo .colB", async () => page.locator("#desReps button", { hasText: "Jairo" }).click()],
-      ["vDevolver", "#devInfo .colA", "#devInfo .colB", async () => page.locator("#devReps button", { hasText: "Jairo" }).click()],
+      ["vDespachar", "#desInfo .colA", "#desInfo .colB", async () => A.elegirRep(page, "desReps", "Jairo")],
+      ["vDevolver", "#devInfo .colA", "#devInfo .colB", async () => A.elegirRep(page, "devReps", "Jairo")],
       ["vConsultar", "#vConsultar .colA", "#vConsultar .colB"]]){
       await page.click(`nav.tabs button[data-v="${tab}"]`);
       if(prep) await prep();
@@ -38,7 +38,7 @@ test.describe("computador", () => {
     await expect(page.locator("nav.tabs")).toBeInViewport();
     // Planilla más ancha que en el celular.
     await page.click('nav.tabs button[data-v="vDespachar"]');
-    await page.locator("#desReps button", { hasText: "Jairo" }).click();
+    await A.elegirRep(page, "desReps", "Jairo");
     await page.click("#desScan"); await A.leer(page, "PC00000001"); await page.click("#scClose");
     await page.click("#desPlanilla");
     expect((await caja(page, "#dlgLista")).width).toBeGreaterThan(900);

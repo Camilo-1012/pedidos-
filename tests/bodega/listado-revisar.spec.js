@@ -42,7 +42,7 @@ test("Consultar → «Nuevos al despachar»: los paquetes creados en Despachar s
   await A.nuevoLote(page, "Xcargo", "L1");
   await page.click("#recManifiesto"); await page.setInputFiles("#imFile", csv("l1.csv", ["1111222233334441"])); await page.click("#imOk");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Javier" }).click();
+  await A.elegirRep(page, "desReps", "Javier");
   await page.click("#desScan");
   expect((await A.leer(page, "1111222233334441")).tipo).toBe("ok");               // del listado: no es «nuevo»
   for(const g of ["BG-26111482CLAM7TF4", "9999888877776666"]) await A.leerConRespuesta(page, g, "si");

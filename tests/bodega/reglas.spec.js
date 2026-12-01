@@ -10,7 +10,7 @@ test("lote cerrado no recibe; una guía en ruta que llega a bodega queda como de
   await page.click("#recEscribir"); await A.responder(page, { g: "REGLA00001" });
   await expect(page.locator("#recKpis .kpi b").nth(2)).toHaveText("2");   // sin listado: faltan = cantidad escrita − recibidos
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desEscribir"); await A.responder(page, { g: "REGLA00001" });
   await page.click('nav.tabs button[data-v="vRecibir"]');
   await page.click("#recScan");

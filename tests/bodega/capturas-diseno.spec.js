@@ -31,7 +31,7 @@ async function cuatro(page, pref){
   await page.click('nav.tabs button[data-v="vRecibir"]');
   await page.screenshot({ path: `${DIR}/${pref}-1-recibir.png`, fullPage: true });
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Javier Camacho" }).click();
+  await A.elegirRep(page, "desReps", "Javier Camacho");
   await page.screenshot({ path: `${DIR}/${pref}-2-despachar-sin-zona.png`, fullPage: true });
   await page.locator("#desZonasRep button", { hasText: "Bilbao" }).click();
   await page.screenshot({ path: `${DIR}/${pref}-3-despachar-con-zona.png`, fullPage: true });

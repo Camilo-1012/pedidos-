@@ -21,7 +21,7 @@ test("v2.75: quitar la zona de la salida y poner otra cambia la salida y sus paq
   await preparar(page);
   await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.locator('#desZonasRep button[data-zid="zt"]').click();
   await page.click("#desScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await expect(page.locator("#desSalida .salAct b")).toHaveText("1ª salida · Toscana");
@@ -49,7 +49,7 @@ test("v2.75: con la zona ya cambiada antes, el botón «Cambiar a…» arregla l
   await preparar(page);
   await page.click("#recScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.locator('#desZonasRep button[data-zid="zt"]').click();
   await page.click("#desScan"); for(const g of gs) await A.leer(page, g); await page.click("#scClose");
   // Como pasó con la v2.74: las zonas se cambian «por debajo» y la salida sigue en Toscana.

@@ -5,7 +5,7 @@
 function pintarDevolver(){
   pintarDevProv();
   const r = repActual();
-  botonesReps($("devReps"), r && r.rid, elegirRep);
+  botonesReps($("devReps"), r && r.rid, elegirRep, "dev");
   $("devInfo").hidden = !r; if(!r) return;
   const x = delRepartidor(r.rid);
   const noEstaba = x.enRuta.filter(p => p.noEstaba).length;

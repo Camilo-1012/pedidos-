@@ -124,7 +124,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
 
   // Despachar a Jairo: 3 guías.
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   for(const g of ["G0000001", "G0000002", "G0000003"]) expect((await A.leer(page, g)).txt).toBe("Para Jairo");
   expect((await A.leer(page, "G0000001")).txt).toBe("Ya la lleva Jairo");
@@ -134,7 +134,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
   expect(await A.kpi(page, "desKpis", 1)).toBe("3");
 
   // Pedro: una de Jairo pasa a Pedro solo si se confirma.
-  await page.locator("#desReps button", { hasText: "Pedro" }).click();
+  await A.elegirRep(page, "desReps", "Pedro");
   await page.click("#desScan");
   expect((await A.leerConRespuesta(page, "G0000003", "si")).txt).toBe("Pasada de Jairo a Pedro");
   expect((await A.leer(page, "G0000004")).tipo).toBe("ok");
@@ -150,7 +150,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
 
   // Jairo vuelve: devuelve G0000002 («Dirección errada»); G0000001 queda entregada al liquidar.
   await page.click('nav.tabs button[data-v="vDevolver"]');
-  await page.locator("#devReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "devReps", "Jairo");
   expect(await A.kpi(page, "devKpis", 0)).toBe("2");
   await page.selectOption("#devMotivo", "Dirección errada");
   await page.click("#devScan");
@@ -164,7 +164,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
   expect(await A.kpi(page, "devKpis", 0)).toBe("0");
 
   // Pedro: G0000004 faltante, G0000003 sigue con él.
-  await page.locator("#devReps button", { hasText: "Pedro" }).click();
+  await A.elegirRep(page, "devReps", "Pedro");
   await page.click("#devCerrar");
   await page.selectOption('#ltBody select[data-guia="G0000004"]', "FALTANTE");
   await page.selectOption('#ltBody select[data-guia="G0000003"]', "SIGUE");

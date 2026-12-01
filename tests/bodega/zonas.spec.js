@@ -83,7 +83,7 @@ test("zonas: crear con aviso de cruce, ubicar al recibir, despachar con aviso de
 
   // Despacho: las zonas de Jairo primero; un paquete de la zona de Pedro se entrega con aviso, sin bloquear.
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await expect(page.locator("#desZonas .zcell").first()).toHaveText("1Z1 TibabuyesXC 1");
   await expect(page.locator("#desZonas .zcell.suya")).toHaveCount(1);
   await page.click("#desScan");
@@ -159,18 +159,18 @@ test("Despachar: marcar las zonas de cada repartidor (una zona puede tener vario
   }
   await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await expect(page.locator("#desZonasRep h3")).toHaveText("Zonas de Jairo");
   await page.locator('#desZonasRep button[data-zid="za"]').click();
   await page.locator('#desZonasRep button[data-zid="zb"]').click();
   await expect(page.locator('#desZonasRep button[data-zid][aria-pressed="true"]')).toHaveCount(2);
   await expect(page.locator("#desReps button", { hasText: "Jairo" })).toContainText("Alcaparros, Bilbao");
   // John también lleva Bilbao (una zona, dos repartidores).
-  await page.locator("#desReps button", { hasText: "John" }).click();
+  await A.elegirRep(page, "desReps", "John");
   await page.locator('#desZonasRep button[data-zid="zb"]').click();
   await page.locator('#desZonasRep button[data-zid="zc"]').click();
   await expect(page.locator('#desZonasRep button[data-zid="zb"]')).toContainText("Jairo");      // muestra quién más la lleva
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   // v2.64: con dos zonas, al escanear sin salida pide la zona de la 1ª salida (por defecto su primera zona).
   await page.click("#desScan");
   await expect(page.locator("#pdTitle")).toHaveText("1ª salida de Jairo");
@@ -200,7 +200,7 @@ test("corregir una asignación equivocada: pasar a otro sin escanear, o quitarla
   for(const g of ["CA00000001", "CA00000002"]) await A.leer(page, g);
   await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   for(const g of ["CA00000001", "CA00000002"]) await A.leer(page, g);
   await page.click("#scClose");
@@ -238,7 +238,7 @@ test("con zonas creadas, despachar exige marcarle zona al repartidor (sin zonas 
   await A.nuevoLote(page, "Xcargo", "L1");
   await page.click("#recScan"); await A.leer(page, "ZO00000001"); await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await expect(page.locator("#desScan")).not.toHaveClass(/bloq/);        // sin zonas creadas: libre
   await page.evaluate(() => { registrar("ZONA", null, {zid: "za", nombre: "Alcaparros", color: "#1f8a4c", cl: [130, 139], kr: [null, null], activa: true}); pintarTodo(); });
   await expect(page.locator("#desScan")).toHaveClass(/bloq/);
@@ -298,7 +298,7 @@ test("v2.46: planilla de salida: presentación de empresa, imprime arriba de la 
   for(const g of ["2600000000000001", "6100000000002"]) await A.leer(page, g);
   await page.click("#scClose");
   await page.click('nav.tabs button[data-v="vDespachar"]');
-  await page.locator("#desReps button", { hasText: "Jairo" }).click();
+  await A.elegirRep(page, "desReps", "Jairo");
   await page.click("#desScan");
   for(const g of ["2600000000000001", "6100000000002"]) await A.leer(page, g);
   await page.click("#scClose");

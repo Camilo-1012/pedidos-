@@ -41,7 +41,7 @@ test("el despachador asigna, al repartidor le aparece, completa la dirección y 
   for (const g of ["CON0000001", "CON0000002", "CON0000003"]) expect((await A.leer(bo.page, g)).tipo).toBe("ok");
   await bo.page.click("#scClose");
   await bo.page.click('nav.tabs button[data-v="vDespachar"]');
-  await bo.page.locator("#desReps button", { hasText: "Andrea" }).click();
+  await A.elegirRep(bo.page, "desReps", "Andrea");
   await expect(bo.page.locator("#desReps button", { hasText: "Andrea" })).toContainText("📱");
   await bo.page.click("#desScan");
   for (const g of ["CON0000001", "CON0000002", "CON0000003"]) expect((await A.leer(bo.page, g)).txt).toBe("Para Andrea · ya le sale en su app");
@@ -89,7 +89,7 @@ test("el despachador asigna, al repartidor le aparece, completa la dirección y 
   await syncBodega(bo.page);
   expect(await bo.page.evaluate(() => [paq("CON0000001").estado, paq("CON0000001").porRep, paq("CON0000002").estado, !!paq("CON0000002").noEstaba])).toEqual(["ENTREGADO", true, "RUTA", true]);
   await bo.page.click('nav.tabs button[data-v="vDevolver"]');
-  await bo.page.locator("#devReps button", { hasText: "Andrea" }).click();
+  await A.elegirRep(bo.page, "devReps", "Andrea");
   expect(await A.kpi(bo.page, "devKpis", 0)).toBe("2");   // por liquidar: 2 y 3
   expect(await A.kpi(bo.page, "devKpis", 1)).toBe("1");   // «no estaba»: debe volver
   await expect(bo.page.locator("#devLista li").first()).toContainText("No estaba");
@@ -115,12 +115,12 @@ test("el despachador asigna, al repartidor le aparece, completa la dirección y 
 
   // La bodega pasa CON0000003 (sin dirección) a Pedro y recibe CON0000002 como devuelta.
   await bo.page.click('nav.tabs button[data-v="vDespachar"]');
-  await bo.page.locator("#desReps button", { hasText: "Pedro" }).click();
+  await A.elegirRep(bo.page, "desReps", "Pedro");
   await bo.page.click("#desScan");
   expect((await A.leerConRespuesta(bo.page, "CON0000003", "si")).txt).toBe("Pasada de Andrea a Pedro");
   await bo.page.click("#scClose");
   await bo.page.click('nav.tabs button[data-v="vDevolver"]');
-  await bo.page.locator("#devReps button", { hasText: "Andrea" }).click();
+  await A.elegirRep(bo.page, "devReps", "Andrea");
   await bo.page.click("#devScan");
   expect((await A.leer(bo.page, "CON0000002")).tipo).toBe("ok");
   expect(await bo.page.evaluate(() => paq("CON0000002").motivo)).toBe("Rechazado por el cliente");   // toma el motivo del repartidor
@@ -213,7 +213,7 @@ test("la zona del paquete y las zonas del repartidor le llegan a su Ruta (v2.36)
   }
   await bo.page.click("#scClose");
   await bo.page.click('nav.tabs button[data-v="vDespachar"]');
-  await bo.page.locator("#desReps button", { hasText: "Andrea" }).click();
+  await A.elegirRep(bo.page, "desReps", "Andrea");
   await bo.page.locator('#desZonasRep button[data-zid="za"]').click();
   await bo.page.locator('#desZonasRep button[data-zid="zb"]').click();
   // v2.64: 1ª salida Alcaparros y 2ª salida Bilbao; la zona de cada salida le llega a su Ruta.
@@ -272,7 +272,7 @@ test("v2.38: «Entregado» llega a la bodega aunque la app abra Waze sola; un en
   for (const g of ["WZ00000001", "WZ00000002", "WZ00000003"]) await A.leer(bo.page, g);
   await bo.page.click("#scClose");
   await bo.page.click('nav.tabs button[data-v="vDespachar"]');
-  await bo.page.locator("#desReps button", { hasText: "Andrea" }).click();
+  await A.elegirRep(bo.page, "desReps", "Andrea");
   await bo.page.click("#desScan");
   for (const g of ["WZ00000001", "WZ00000002", "WZ00000003"]) await A.leer(bo.page, g);
   await bo.page.click("#scClose");
@@ -337,7 +337,7 @@ test("v2.41: el listado importado trae dirección, teléfono, nombre, barrio y a
   expect(await bo.page.evaluate(() => localStorage.getItem("bodega.datos.pend.v1"))).toBeNull();
   // Despacha 2 a Andrea (el de Ana y el que no traía datos).
   await bo.page.click('nav.tabs button[data-v="vDespachar"]');
-  await bo.page.locator("#desReps button", { hasText: "Andrea" }).click();
+  await A.elegirRep(bo.page, "desReps", "Andrea");
   await bo.page.click("#desScan");
   for (const g of ["2696000000000011", "2696000000000033"]) await A.leer(bo.page, g);
   await bo.page.click("#scClose");

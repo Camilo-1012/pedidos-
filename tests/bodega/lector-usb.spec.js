@@ -29,7 +29,7 @@ test.describe("computador con lector", () => {
 
     // Despachar una guía no recibida → pregunta. La siguiente lectura (con su Enter) NO la aprueba.
     await page.click('nav.tabs button[data-v="vDespachar"]');
-    await page.locator("#desReps button", { hasText: "Jairo" }).click();
+    await A.elegirRep(page, "desReps", "Jairo");
     await page.click("#desScan");
     await expect(page.locator("#scIn")).toBeFocused();
     await lector(page, "LU00000009");
