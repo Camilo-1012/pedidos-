@@ -162,10 +162,13 @@ $("devProvBtn").onclick = async () => {
   const cp = conteoProv(devs);
   const v = await pedir({title: "Devolver al proveedor", msg: "Elige a quién le entregas los devueltos. Después escanea cada paquete que le entregas: solo se aceptan paquetes que están en «devueltos en bodega».",
     fields: [{id: "prov", label: "Proveedor", type: "select", options: [...cp.map(([pv, n]) => [pv, `${pv || "Sin proveedor"} · ${n} devuelto(s)`]), ...proveedores().filter(pv => !cp.some(([x]) => x === pv)).map(pv => [pv, pv + " · 0 devueltos"])]},
-      {id: "provN", label: "Si no tiene proveedor, nombre de quien recibe", type: "text", max: 30}],
-    yes: "Escanear", check: v => !v.prov && !v.provN.trim() ? "Escribe el nombre de quien recibe." : ""});
+      {id: "provN", label: "Si no tiene proveedor, nombre de quien recibe", type: "text", max: 30},
+      {id: "todos", label: "Sin escanear otra vez: entregar de una vez los devueltos que ya escaneé (se pueden quitar de la lista)", type: "check", value: !!prefs.retTodos}],
+    yes: "Continuar", check: v => !v.prov && !v.provN.trim() ? "Escribe el nombre de quien recibe." : ""});
   if(!v) return;
   const prov = (v.prov || v.provN.trim()).slice(0, 30);
+  prefs.retTodos = !!v.todos; savePrefs();
+  if(v.todos){ retornarVarios(prov, !v.prov); return; }
   RET = {prov, acta: numActa(prov), sinProv: !v.prov};
   abrirEscaner({titulo: "Devolver a " + prov, alLeer: retornarGuia,
     objetivo: () => RET ? `Para: ${RET.prov} · acta ${RET.acta} · le quedan ${devueltosDeProv(RET.sinProv ? "" : RET.prov).length} devuelto(s) en bodega` : "",
@@ -183,6 +186,41 @@ async function retornarGuia(g){
     return {tipo: "mal", txt: "Omitida: es de " + pv};
   const e = registrar("RETORNO", g, {prov: RET.prov, acta: RET.acta, motivo: p.motivo || "", rid: p.ultRid || ""});
   return {tipo: "ok", txt: `Entregada a ${RET.prov}` + (p.emp ? " · " + p.emp : "") + (p.motivo ? " · " + p.motivo : ""), evs: [e.id]};
+}
+/* v2.87: entregar al proveedor los devueltos que ya se escanearon al volver a la bodega, sin escanearlos otra vez.
+   Lista de los devueltos del proveedor (todos marcados; se desmarca lo que no se entrega) → confirmar → un RETORNO por
+   paquete con la misma acta, igual que al escanear (se sincroniza igual; el acta y el historial no cambian). */
+function retornarVarios(prov, sinProv){
+  const ps = devueltosDeProv(sinProv ? "" : prov).sort((a, b) => String(a.devAt || "").localeCompare(String(b.devAt || "")));
+  if(!ps.length){ toast(`${prov} no tiene devueltos en bodega.`); return; }
+  const acta = numActa(prov);
+  mostrarListado("Devolver a " + prov,
+    `<p class="hint">Devueltos en bodega de <b>${esc(sinProv ? "sin proveedor" : prov)}</b>. Quedan marcados todos: desmarca los que no le entregas. Se registran como entregados al proveedor con el acta <b>${esc(acta)}</b>, sin escanearlos otra vez.</p>
+     <div class="row"><button type="button" class="small" id="rvTodos">Marcar todos</button><button type="button" class="small" id="rvNinguno">Desmarcar todos</button></div>
+     <ul class="lista" id="rvLista">${ps.map(p => `<li class="paq"><label class="chk rvChk"><input type="checkbox" data-rv="${esc(p.guia)}" checked> <span><b>${esc(p.guia)}</b> ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}<span class="hint"> · devuelto ${esc(fechaHora(p.devAt))}${p.motivo ? " · " + esc(p.motivo) : ""}</span></span></label></li>`).join("")}</ul>
+     <p class="hint" id="rvN" role="status"></p>`,
+    [["Cancelar", () => $("dlgLista").close()], ["Entregar", () => confirmarVarios(), "primary"]]);
+  const chks = () => [...$("ltBody").querySelectorAll("input[data-rv]")];
+  const btn = [...$("ltActs").children].pop(); btn.id = "rvOk";
+  const cuenta = () => { const n = chks().filter(c => c.checked).length; $("rvN").textContent = `${n} de ${ps.length} marcado(s)`; btn.textContent = `Entregar ${n} a ${prov}`; btn.disabled = !n; };
+  chks().forEach(c => c.onchange = cuenta);
+  $("rvTodos").onclick = () => { chks().forEach(c => c.checked = true); cuenta(); };
+  $("rvNinguno").onclick = () => { chks().forEach(c => c.checked = false); cuenta(); };
+  cuenta();
+  async function confirmarVarios(){
+    const gs = chks().filter(c => c.checked).map(c => c.dataset.rv);
+    if(!gs.length) return;
+    if(!await confirmar("Devolver al proveedor", `Vas a registrar ${gs.length} paquete(s) como entregados a ${prov} (acta ${acta}). Confirma que se los estás entregando físicamente.`, "Sí, se los entrego")) return;
+    let n = 0;
+    for(const g of gs){
+      const p = paq(g); if(!p || !esDevuelto(p)) continue;   // cambió mientras tanto (otro celular)
+      registrar("RETORNO", g, {prov, acta, motivo: p.motivo || "", rid: p.ultRid || ""}); n++;
+    }
+    if($("dlgLista").open) $("dlgLista").close();
+    pintarTodo();
+    toast(`${n} paquete(s) entregados a ${prov} · acta ${acta}.`);
+    if(n) verActa(acta);
+  }
 }
 // Acta: sale de los eventos RETORNO vigentes (sin los deshechos) con ese número, así se puede volver a abrir.
 function datosActa(acta){
