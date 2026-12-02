@@ -189,7 +189,13 @@ function render(){
   // Cómo ordenar
   $("ordAuto").checked = !modoDirecciones(); $("ordDir").checked = modoDirecciones();
   $("ordPrimKr").checked = !state.ordenPrimero || state.ordenPrimero === "carreras"; $("ordPrimCl").checked = state.ordenPrimero === "calles"; $("ordPrimAm").checked = state.ordenPrimero === "ambas";
-  $("ordAsc").checked = !!state.ordenAsc;
+  // v2.86: sentido por eje; el que va primero, arriba.
+  $("ordKrAsc").checked = ascEje("x"); $("ordKrDesc").checked = !ascEje("x");
+  $("ordClAsc").checked = ascEje("y"); $("ordClDesc").checked = !ascEje("y");
+  const clPrimero = state.ordenPrimero === "calles", zig = state.ordenPrimero === "ambas";
+  $("ordEjeKr").style.order = clPrimero ? 2 : 1; $("ordEjeCl").style.order = clPrimero ? 1 : 2;
+  $("ordKrTit").textContent = zig ? "Carreras" : clPrimero ? "2.º En cada calle, las carreras" : "1.º Carreras";
+  $("ordClTit").textContent = zig ? "Calles de la primera carrera (las demás alternan para no devolverse)" : clPrimero ? "1.º Calles" : "2.º En cada carrera, las calles";
   $("ordDirBox").hidden = !modoDirecciones();
   $("ordInfo").textContent = modoDirecciones() ? "Los pedidos nuevos entran en su lugar. Puedes mover a mano: toca el número de una parada o usa «Orden manual»; para volver a este orden, toca «Ordenar ruta»." :
     "La app calcula el recorrido más corto con el mapa. Waze solo navega a cada parada: no recibe la lista completa.";

@@ -397,6 +397,9 @@ details.sec[open] > summary .secSum{display:none}
 .addrParts.bqParts{grid-template-columns:minmax(0,1.3fr) auto minmax(0,1.1fr) auto minmax(0,.8fr)}
 .seg.seg3{grid-template-columns:repeat(3,minmax(0,1fr))}
 .seg.seg3 label{font-size:13px;text-align:center;padding:0 4px;line-height:1.15}
+/* v2.86: sentido de cada eje en «Por direcciones»; el eje que va primero se muestra arriba (order desde render). */
+.ordSent{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.ordTit{display:block;margin-bottom:4px;font:600 13px var(--body);color:var(--ink)}
 
 /* Apps de entrega en el modo conducción */
 .dvApps{display:grid;grid-template-columns:1fr 1fr auto;gap:8px}

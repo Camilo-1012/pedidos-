@@ -28,7 +28,7 @@ test("por direcciones: carreras y calles de mayor a menor, al revés, y calles p
   await expect(page.locator("#routeInfo")).toContainText("Por direcciones: carreras de mayor a menor");
   expect(await page.$$eval("#list li.stop .num", e => e.map(x => x.firstChild.textContent))).toEqual(["1", "2", "3", "4", "5", "6", "7"]);
   // De menor a mayor
-  await page.click("#ordAsc"); await listo(page);
+  await page.click("label[for=ordKrAsc]"); await page.click("label[for=ordClAsc]"); await listo(page);
   expect((await orden(page))[0]).toBe("Calle 145 # 106-20");
   // Calles primero (de menor a mayor): Calle 139 … Calle 145
   await page.click("label[for=ordPrimCl]"); await listo(page);
@@ -36,7 +36,7 @@ test("por direcciones: carreras y calles de mayor a menor, al revés, y calles p
   expect(o[0]).toBe("Calle 139 # 112-15");
   expect(o.slice(-2)).toEqual(["Carrera 141A # 144-58", "Calle 145 # 106-20"]);   // la 144-58 está a la altura de la calle 144
   // Un pedido nuevo entra en su lugar sin mover las demás; un «No estaba» va al final
-  await page.click("#ordAsc"); await page.click("label[for=ordPrimKr]"); await listo(page);
+  await page.click("label[for=ordKrDesc]"); await page.click("label[for=ordClDesc]"); await page.click("label[for=ordPrimKr]"); await listo(page);
   await page.evaluate(() => { state.stops.push(mkStop({ addr: "Carrera 143 # 140-20" })); save(); render(); return optimize(true, { estable: true }); });
   expect((await orden(page)).slice(0, 3)).toEqual(["Carrera 145 # 139-10", "Carrera 143 # 140-20", "Carrera 141A # 144-58"]);
   await page.evaluate(() => toggleFail(state.stops[0]));
@@ -90,7 +90,7 @@ test("por direcciones: letras en orden (130 < 130 Bis < 130A … < 130F < 130G <
     "Carrera 124 Bis # 130D-80", "Carrera 124 Bis # 130B-01", "Carrera 124 Bis # 130A Bis B-05", "Carrera 124 Bis # 130A-10",
     "Carrera 124 Bis # 130 Bis-95", "Carrera 124 Bis # 130-90"];
   expect(await orden(page)).toEqual(esperado);                 // de mayor a menor
-  await page.click("#ordAsc"); await listo(page);
+  await page.click("label[for=ordKrAsc]"); await page.click("label[for=ordClAsc]"); await listo(page);
   expect(await orden(page)).toEqual(esperado.slice().reverse()); // de menor a mayor
   // Zigzag: misma regla dentro de la carrera
   await page.click("label[for=ordPrimAm]"); await listo(page);
@@ -99,7 +99,7 @@ test("por direcciones: letras en orden (130 < 130 Bis < 130A … < 130F < 130G <
   // Calles primero: Calle 130F # 124-90 va después de Calle 130D # 124-10 (de mayor a menor: F antes que D) y la
   // carrera con letra y placa grande no pasa a la carrera siguiente.
   await cargar(page, [{ addr: "Calle 130D # 124-10" }, { addr: "Calle 130F # 124-90" }, { addr: "Calle 130F # 124F-80" }, { addr: "Calle 130F # 125-05" }]);
-  await page.click("#ordAsc"); await page.click("label[for=ordPrimCl]"); await listo(page);
+  await page.click("label[for=ordKrDesc]"); await page.click("label[for=ordClDesc]"); await page.click("label[for=ordPrimCl]"); await listo(page);
   expect(await orden(page)).toEqual(["Calle 130F # 125-05", "Calle 130F # 124F-80", "Calle 130F # 124-90", "Calle 130D # 124-10"]);
   expect(errs).toEqual([]);
 });

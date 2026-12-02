@@ -47,8 +47,11 @@ $("btnVoice").onclick = ()=>{ openEdit({addr:""}, true); startDictation(); };
 // después, cada paquete conserva su número.
 // v2.69: si se movieron paradas a mano, se pregunta antes de perder ese orden.
 $("btnSort").onclick = ()=>{
-  if(state.ordenManual && state.stops.filter(s=>s.status!=="done").length > 1)
-    confirmBox("Ordenar de nuevo", "Moviste paradas a mano. Si ordenas de nuevo, se pierde ese orden. ¿Ordenar de nuevo?", ()=>optimize(false));
+  const varias = state.stops.filter(s=>s.status!=="done").length > 1;
+  // v2.86: con la ruta en curso, ordenar también cambia los números de las pendientes (quedan seguidos: 31, 32, 33…).
+  const msg = [state.ordenManual && varias ? "Moviste paradas a mano: si ordenas de nuevo, se pierde ese orden." : "",
+    rutaEnCurso() && varias ? "Las paradas pendientes quedarán numeradas en el orden nuevo (los entregados no cambian). Si ya escribiste números en los paquetes, tendrás que corregirlos." : ""].filter(Boolean);
+  if(msg.length) confirmBox("Ordenar de nuevo", msg.join(" ") + " ¿Ordenar?", ()=>optimize(false));
   else optimize(false);
 };
 // Dirección de partida escrita: manda sobre la última entrega si se escribe después (state.startAt).
@@ -105,7 +108,14 @@ for(const r of document.querySelectorAll("input[name=ordenModo], input[name=ordP
   if(r.name === "ordenModo") state.ordenModo = r.value; else state.ordenPrimero = r.value;
   save(); render(); optimize(false);
 });
-$("ordAsc").addEventListener("change", e=>{ state.ordenAsc = e.target.checked; save(); render(); optimize(false); });
+// v2.86: sentido de cada eje por separado (antes una sola casilla «De menor a mayor» para los dos).
+for(const r of document.querySelectorAll("input[name=ordKr], input[name=ordCl]")) r.addEventListener("change", ()=>{
+  if(!r.checked) return;
+  // La primera vez se fijan los dos con lo que había, para que el otro eje no cambie.
+  state.ordenAscKr = ascEje("x"); state.ordenAscCl = ascEje("y");
+  state[r.name === "ordKr" ? "ordenAscKr" : "ordenAscCl"] = r.value === "asc";
+  save(); render(); optimize(false);
+});
 $("byZone").addEventListener("change", e=>{ state.byZone = e.target.checked; save(); optimize(true); });
 $("roundTrip").addEventListener("change", e=>{ state.roundTrip = e.target.checked; save(); optimize(true); });
 $("routeOpts").addEventListener("toggle", ()=>{ if(!!state.optsOpen !== $("routeOpts").open){ state.optsOpen = $("routeOpts").open; save(); } });
@@ -253,7 +263,7 @@ $("restoreFile").addEventListener("change", async e=>{
 /* ============ App instalable y sin conexión ============ */
 // Al bloquear: apaga la cámara y cierra ventanas abiertas para que no queden datos a la vista.
 window.RUTA_onLock = ()=>{ try{ stopScan(); }catch(e){} };
-const APP_VERSION = "2.85";
+const APP_VERSION = "2.86";
 $("ver").textContent = "Versión " + APP_VERSION + ". Funciona sin internet una vez abierta la primera vez.";
 if(navigator.storage && navigator.storage.estimate){
   navigator.storage.estimate().then(e=>{ if(e && e.usage) $("ver").textContent += ` Espacio usado en este celular: ${(e.usage/1048576).toFixed(1).replace(".",",")} MB (la mayor parte es el lector de etiquetas).`; }).catch(()=>{});

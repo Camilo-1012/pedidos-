@@ -46,14 +46,16 @@ test("números fijos en ruta y orden estable con GPS, entregas, No estaba y pedi
   await page.click("#btnDrive");
   await expect(page.locator("#dvGuia .orden")).toHaveText(despues[0].split("=")[1]);
   await page.click("#dvExit");
-  // «Ordenar ruta» a mitad de ruta puede cambiar el orden, pero no los números
+  // v2.86: «Ordenar ruta» a mitad de ruta pregunta y deja las pendientes numeradas en el orden nuevo (2…7, seguidas)
   await page.click("#btnSort");
+  await expect(page.locator("#cfMsg")).toContainText("numeradas en el orden nuevo");
+  await page.click("#frmConfirm button[type=submit]");
   await expect.poll(() => page.evaluate(() => !optimizing)).toBe(true);
-  expect((await numsLista(page)).slice().sort()).toEqual(["2", "3", "4", "5", "6", "7"]);
+  expect(await numsLista(page)).toEqual(["2", "3", "4", "5", "6", "7"]);
   expect(errs).toEqual([]);
 });
 
-test("en ruta: aviso de orden más corto (sin reordenar solo); «Ordenar ruta» reordena y conserva los números", async ({ page }) => {
+test("en ruta: aviso de orden más corto (sin reordenar solo); «Ordenar ruta» reordena y numera seguido", async ({ page }) => {
   await sinInternetExterno(page);
   await entrar(page); await cargar(page, PARADAS);
   await page.evaluate(() => { state.autoWaze = false; save(); });
@@ -67,9 +69,9 @@ test("en ruta: aviso de orden más corto (sin reordenar solo); «Ordenar ruta» 
   expect(await pendientes(page)).toEqual(alReves);
   await expect(page.locator("#mejoraInfo")).toBeVisible();
   await expect(page.locator("#mejoraInfo")).toContainText(/Hay un orden \d+ % más corto/);
-  await page.click("#btnSort");
+  await page.click("#btnSort"); await page.click("#frmConfirm button[type=submit]");
   await expect.poll(() => page.evaluate(() => !optimizing)).toBe(true);
-  expect((await numsLista(page)).slice().sort()).toEqual(["2", "3", "4", "5", "6"]);
+  expect(await numsLista(page)).toEqual(["2", "3", "4", "5", "6"]);
   await expect(page.locator("#mejoraInfo")).toBeHidden();
 });
 

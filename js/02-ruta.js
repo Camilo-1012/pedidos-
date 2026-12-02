@@ -326,7 +326,11 @@ function refinarPorTramos(origin, ordered, back, blocks){
    - Antes de la primera entrega los números siguen la lista (1, 2, 3…). Desde la primera entrega cada paquete conserva
      su número; las paradas nuevas toman el siguiente número libre. */
 const MEJORA_AVISO = 0.05;
-function rutaEnCurso(){ return state.stops.some(s=>s.status==="done"); }
+/* v2.86: solo cuentan las entregas de HOY. Si quedaron entregados de otro día (no se tocó «Jornada nueva»), la jornada
+   de hoy arranca en 1, 2, 3… Una entrega sin hora (versiones viejas) cuenta como de hoy, para no mover números. */
+const hoyTxt = ()=>new Date().toDateString();
+const entregaVieja = s=>s.status==="done" && !!s.doneAt && new Date(s.doneAt).toDateString() !== hoyTxt();
+function rutaEnCurso(){ return state.stops.some(s=>s.status==="done" && !entregaVieja(s)); }
 function estabilizar(origin, ordered, back){
   const conocidas = new Set(baseConocidas || state.suggestedIds || []);
   if(!conocidas.size || ordered.length < 2) return ordered;
@@ -355,12 +359,30 @@ function numerar(){
   if(!state || !state.stops) return;
   const fijos = rutaEnCurso();
   if(!fijos){ let n = 0; for(const s of state.stops) if(s.status!=="done") s.num = ++n; return; }
-  let max = 0; for(const s of state.stops) if(s.num > max) max = s.num;
+  // v2.86: «Ordenar ruta» (o cambiar cómo se ordena) con la ruta en curso: las pendientes quedan seguidas en el orden
+  // nuevo. Lo que se reordena solo (pedido nuevo, señal, GPS) no entra aquí: los números siguen fijos.
+  if(renumerarAlOrdenar){ renumerarPendientes(); return; }
+  const actuales = state.stops.filter(s=>!entregaVieja(s));   // los números de otro día no cuentan
+  let max = 0; for(const s of actuales) if(s.num > max) max = s.num;
   const vistos = new Set();
-  for(const s of state.stops){
+  for(const s of actuales){
     if(!s.num || vistos.has(s.num)) s.num = ++max;   // sin número o repetido (p. ej. llegó de otro celular)
     vistos.add(s.num);
   }
+}
+/* v2.86: numera las pendientes en el orden de la lista, desde el número pendiente más bajo y saltando los de las
+   entregadas de hoy. Ej.: entregadas 1…30 y llegaron 60 de la 2.ª salida con 50, 60, 40… → quedan 31, 32, 33…
+   Devuelve [primero, último] si algún número cambió (para avisar), o null. */
+let renumerarAlOrdenar = false;
+function renumerarPendientes(){
+  const pend = state.stops.filter(x=>x.status!=="done");
+  if(!pend.length) return null;
+  const tomados = new Set(state.stops.filter(x=>x.status==="done" && !entregaVieja(x)).map(x=>x.num));
+  let n = Math.min(...pend.map(x=>x.num || Infinity));
+  if(!isFinite(n)) n = 1;
+  let cambio = false; const ini = (()=>{ let m = n; while(tomados.has(m)) m++; return m; })();
+  for(const x of pend){ while(tomados.has(n)) n++; if(x.num !== n) cambio = true; x.num = n++; }
+  return cambio ? [ini, n - 1] : null;
 }
 /* ============ Orden manual (v2.69) ============
    A) moverAPuesto: el repartidor escribe el número de una parada.
@@ -416,12 +438,9 @@ function aplicarOrdenManual(ids){
   if(!elegidas.length) return false;
   const pend = [...elegidas, ...state.stops.filter(x=>x.status!=="done" && !vistos.has(x))];
   if(rutaEnCurso()){
-    let n = Math.min(...pend.map(x=>x.num || Infinity));
-    if(!isFinite(n)) n = 1;
-    const tomados = new Set(state.stops.filter(x=>x.status==="done").map(x=>x.num));
-    for(const x of pend){ while(tomados.has(n)) n++; x.num = n++; }
-  }
-  recomponer(pend);
+    recomponer(pend);
+    renumerarPendientes();
+  } else recomponer(pend);
   state.ordenManual = true;
   return true;
 }
@@ -500,7 +519,9 @@ function applyOrder(orderIds){
    - Calles primero: al revés.
    - Ambas (zigzag): carreras de mayor a menor y, en cada carrera, las calles en el sentido que empiece más cerca de
      donde terminó la carrera anterior (bajando por una y subiendo por la siguiente), para no devolverse.
-   «De menor a mayor» invierte. Una carrera agrupa sus letras y bis (141, 141A, 141 Bis B) y las direcciones sobre
+   v2.86: el sentido se elige por separado para carreras y para calles (state.ordenAscKr / state.ordenAscCl; si no
+   están, se usa el anterior state.ordenAsc para los dos). Ej.: carreras de menor a mayor y, en cada carrera, las
+   calles de mayor a menor, siempre en ese sentido (sin alternar como el zigzag). Una carrera agrupa sus letras y bis (141, 141A, 141 Bis B) y las direcciones sobre
    calles que caen en esa franja (Calle 144 # 141-20 va con la carrera 141). Los «No estaba» van al final. */
 const modoDirecciones = ()=>state.ordenModo === "direcciones";
 const franja = v=>Math.floor(v + 1e-9);
@@ -512,22 +533,28 @@ function ejes(st){
   if(!c || c.t !== t || c.x0 !== st.x || c.y0 !== st.y){ const e = ejesOrden(t); c = {t, x0: st.x, y0: st.y, x: e ? e.x : st.x, y: e ? e.y : st.y}; ejesCache.set(st, c); }
   return c;
 }
+// Sentido de cada eje: "x" = carreras, "y" = calles. true = de menor a mayor.
+function ascEje(e){
+  const v = state[e === "x" ? "ordenAscKr" : "ordenAscCl"];
+  return typeof v === "boolean" ? v : !!state.ordenAsc;
+}
 function cmpDirecciones(a0, b0){
-  const s = state.ordenAsc ? 1 : -1, a = ejes(a0), b = ejes(b0);
+  const a = ejes(a0), b = ejes(b0);
   const [p, q] = state.ordenPrimero === "calles" ? ["y", "x"] : ["x", "y"];
+  const sp = ascEje(p) ? 1 : -1, sq = ascEje(q) ? 1 : -1;
   const ka = franja(a[p]), kb = franja(b[p]);
-  if(ka !== kb) return s * (ka - kb);
-  return s * (a[q] - b[q]) || s * (a[p] - b[p]);
+  if(ka !== kb) return sp * (ka - kb);
+  return sq * (a[q] - b[q]) || sp * (a[p] - b[p]);
 }
 function zigzag(lista){
-  const s = state.ordenAsc ? 1 : -1;
+  const s = ascEje("x") ? 1 : -1;
   const grupos = new Map();
   for(const st of lista){ const k = franja(ejes(st).x); if(!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(st); }
   const out = []; let y = null;
   for(const k of [...grupos.keys()].sort((a, b)=>s * (a - b))){
     const g = grupos.get(k).sort((a, b)=>(ejes(b).y - ejes(a).y) || (s * (ejes(a).x - ejes(b).x)));   // calles de mayor a menor
-    // La primera carrera va en el sentido elegido; las demás, empezando por el extremo más cercano a donde se quedó.
-    const bajar = y === null ? !state.ordenAsc : Math.abs(y - ejes(g[0]).y) <= Math.abs(y - ejes(g[g.length-1]).y);
+    // La primera carrera va en el sentido elegido para las calles; las demás, empezando por el extremo más cercano.
+    const bajar = y === null ? !ascEje("y") : Math.abs(y - ejes(g[0]).y) <= Math.abs(y - ejes(g[g.length-1]).y);
     if(!bajar) g.reverse();
     out.push(...g); y = ejes(g[g.length-1]).y;
   }
@@ -554,9 +581,9 @@ function ordenDirecciones(lista, estable){
   return P;
 }
 function textoOrdenDirecciones(){
-  const dir = state.ordenAsc ? "de menor a mayor" : "de mayor a menor";
-  if(state.ordenPrimero === "ambas") return `Por direcciones (zigzag): carreras ${dir} y, en cada una, las calles bajando o subiendo según dónde terminó la anterior, para no devolverse.`;
-  return state.ordenPrimero === "calles" ? `Por direcciones: calles ${dir} y, en cada calle, las carreras ${dir}.` : `Por direcciones: carreras ${dir} y, en cada carrera, las calles ${dir}.`;
+  const dir = e=>ascEje(e) ? "de menor a mayor" : "de mayor a menor";
+  if(state.ordenPrimero === "ambas") return `Por direcciones (zigzag): carreras ${dir("x")} y, en cada una, las calles bajando o subiendo según dónde terminó la anterior, para no devolverse (la primera, ${dir("y")}).`;
+  return state.ordenPrimero === "calles" ? `Por direcciones: calles ${dir("y")} y, en cada calle, las carreras ${dir("x")}.` : `Por direcciones: carreras ${dir("x")} y, en cada carrera, las calles ${dir("y")}.`;
 }
 let optimizing = null, pendingOpt = false, optEstable = false, baseConocidas = null;
 // optimize(silent, {estable:true}): lo que pasa solo (pedido nuevo, editar, GPS, volver la señal, llegó algo del otro
@@ -567,8 +594,19 @@ function optimize(silent, opts){
   if(!estable) state.ordenManual = false;   // v2.69: reordenar todo reemplaza el orden manual
   if(optimizing){ pendingOpt = true; optEstable = optEstable && estable; return optimizing; }
   optEstable = estable;
+  // v2.86: con la ruta en curso, un orden completo pedido por el repartidor vuelve a numerar las pendientes.
+  const numsAntes = !estable && rutaEnCurso() ? state.stops.filter(s=>s.status!=="done").map(s=>s.id + ":" + s.num).join() : null;
+  if(numsAntes !== null) renumerarAlOrdenar = true;
   optimizing = optimizeNow(silent).catch(err=>console.error(err)).finally(()=>{
     optimizing = null;
+    if(numsAntes !== null){
+      renumerarAlOrdenar = false;
+      const pend = state.stops.filter(s=>s.status!=="done");
+      if(pend.length && numsAntes !== pend.map(s=>s.id + ":" + s.num).join()){
+        const ns = pend.map(s=>s.num);
+        toast(`Ruta ordenada. Paradas pendientes numeradas en el orden nuevo: ${Math.min(...ns)} a ${Math.max(...ns)}. Si ya los escribiste en los paquetes, corrígelos.`);
+      }
+    }
     if(pendingOpt){ pendingOpt = false; optimize(true, {estable: optEstable}); }
   });
   return optimizing;

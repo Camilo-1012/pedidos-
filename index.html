@@ -125,9 +125,22 @@
           <input type="radio" name="ordPrim" id="ordPrimCl" value="calles"><label for="ordPrimCl">Calles primero</label>
           <input type="radio" name="ordPrim" id="ordPrimAm" value="ambas"><label for="ordPrimAm">Ambas (zigzag)</label>
         </div>
-        <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px;margin-top:8px">
-          <input type="checkbox" id="ordAsc" style="width:auto"> De menor a mayor (si no, de mayor a menor)
-        </label>
+        <div class="ordSent" id="ordSent">
+          <div class="ordEje" id="ordEjeKr">
+            <span class="ordTit" id="ordKrTit">1.º Carreras</span>
+            <div class="seg seg2" role="radiogroup" aria-label="Sentido de las carreras">
+              <input type="radio" name="ordKr" id="ordKrDesc" value="desc"><label for="ordKrDesc">Mayor → menor</label>
+              <input type="radio" name="ordKr" id="ordKrAsc" value="asc"><label for="ordKrAsc">Menor → mayor</label>
+            </div>
+          </div>
+          <div class="ordEje" id="ordEjeCl">
+            <span class="ordTit" id="ordClTit">2.º En cada carrera, las calles</span>
+            <div class="seg seg2" role="radiogroup" aria-label="Sentido de las calles">
+              <input type="radio" name="ordCl" id="ordClDesc" value="desc"><label for="ordClDesc">Mayor → menor</label>
+              <input type="radio" name="ordCl" id="ordClAsc" value="asc"><label for="ordClAsc">Menor → mayor</label>
+            </div>
+          </div>
+        </div>
       </div>
       <p class="hint" id="ordInfo" style="margin:6px 0 0"></p>
     </div>

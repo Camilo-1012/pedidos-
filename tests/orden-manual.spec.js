@@ -109,12 +109,16 @@ test("▲▼ con la ruta en curso intercambian también los números; «Ordenar 
   await expect(page.locator("#cfMsg")).toContainText("se pierde ese orden");
   await page.click("#cfNo");
   expect(await pend(page)).toEqual([[2, "141"], [3, "143"], [4, "142"], [5, "144"]]);
-  // «Sí»: reordena y ya no vuelve a preguntar
+  // «Sí»: reordena; ya no habla del orden manual, pero (ruta en curso, v2.86) sí avisa que se renumeran las pendientes
   await page.click("#btnSort"); await page.click("#frmConfirm button[type=submit]");
   await page.waitForFunction(() => !optimizing);
   expect(await page.evaluate(() => state.ordenManual)).toBe(false);
+  expect((await pend(page)).map(x => x[0])).toEqual([2, 3, 4, 5]);
   await page.click("#btnSort");
-  await expect(page.locator("#dlgConfirm")).toBeHidden();
+  await expect(page.locator("#dlgConfirm")).toBeVisible();
+  await expect(page.locator("#cfMsg")).not.toContainText("se pierde ese orden");
+  await expect(page.locator("#cfMsg")).toContainText("numeradas en el orden nuevo");
+  await page.click("#cfNo");
 });
 
 test("un pedido nuevo no deshace el orden manual (entra en su hueco)", async ({ page }) => {
