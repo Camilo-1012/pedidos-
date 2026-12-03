@@ -273,7 +273,7 @@ function resumenDia(dia){
       else if(e.tipo === "ASIGNADO") fila(rid).asignados++;
       else if(e.tipo === "DEVUELTO") fila(rid).devueltos++;
       else if(e.tipo === "ENTREGADO") fila(rid).entregados++;
-      else if(e.tipo === "FALTANTE") fila(rid).faltantes++;
+      else if(e.tipo === "FALTANTE" && rid) fila(rid).faltantes++;   // v2.88: el ajuste «Poner en 0» no tiene repartidor
     }
   }
   return {recibidos, filas: [...filas.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))};

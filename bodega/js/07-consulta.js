@@ -12,7 +12,7 @@ function detalleEv(e){
     case "DEVUELTO": return "por " + repNombre(d.rid) + (d.motivo ? " · " + d.motivo : "");
     case "ENTREGADO": return d.por_rep ? "reportó " + repNombre(d.rid) + " desde su app" : "al liquidar a " + repNombre(d.rid);
     case "NO_ENTREGADO": return repNombre(d.rid) + (d.motivo ? " · " + d.motivo : "");
-    case "FALTANTE": return repNombre(d.rid);
+    case "FALTANTE": return d.aj ? `puesta en 0 · ajuste ${d.aj}` + (d.motivo ? " · " + d.motivo : "") : repNombre(d.rid);
     case "RETORNO": return "a " + (d.prov || "proveedor") + (d.acta ? " · acta " + d.acta : "");
     case "NOVEDAD": return d.nota || "";
     case "UBICACION": return d.zid ? "zona elegida: " + ((ZONAS.get(d.zid) || {}).nombre || "zona borrada") : `Calle ${txtVia(d.cl) || "?"} · Carrera ${txtViaKr(d.kr) || "?"}`;
@@ -37,7 +37,9 @@ function quienLaTiene(p){
       det: ["Viene en un listado, pero nadie la ha escaneado en Recibir"], origen};
     case "ENTREGADO": return {cls:"ok", etq:"Entregada al cliente", quien: repNombre(p.ultRid), icono:"✓",
       det: [`Entregó ${repNombre(p.ultRid)} · ${fechaHora(p.cerrado)}`, p.porRep ? "Lo reportó el repartidor desde su app" : "Registrada al liquidar en Devolver"], origen};
-    case "FALTANTE": return {cls:"bad", etq:"Faltante", quien: repNombre(p.ultRid), icono:"!",
+    case "FALTANTE": if(ajusteDe(p)){ const a = ajusteDe(p).d; return {cls:"bad", etq:"Puesta en 0 (ajuste de bodega)", quien:"Fuera de la bodega", icono:"0",
+      det: [`Ajuste ${a.aj} · ${a.motivo || "sin motivo"} · ${fechaHora(p.cerrado)}`, "Si está físicamente, recíbela otra vez en «Recibir» o deshaz el ajuste en ☰ → Poner en 0 → Ajustes anteriores"], origen}; }
+      return {cls:"bad", etq:"Faltante", quien: repNombre(p.ultRid), icono:"!",
       det: [`Marcada faltante ${fechaHora(p.cerrado)} · última persona que la tuvo`], origen};
     case "RETORNADO": return {cls:"prov", etq:"Devuelta al proveedor", quien: p.retProv || "Proveedor", icono:"↩",
       det: [fechaHora(p.retAt) + (p.retActa ? " · acta " + p.retActa : "")], origen};
