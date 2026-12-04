@@ -61,10 +61,13 @@ function devueltosDe(rid, q){
 const anuladoEv = (() => { let cache = null, tam = -1; return id => { if(tam !== EV.size){ cache = new Set([...EV.values()].filter(e => e.tipo === "ANULAR").map(e => e.d.ref)); tam = EV.size; } return cache.has(id); }; })();
 const pagosDe = (rid, q) => PAGOS.filter(p => p.rid === rid && p.q === q);
 function resumenQuincena(rid, q){
-  const ent = entregadosDe(rid, q), pg = pagosDe(rid, q);
+  const nube = !qLocal(q) && NUBE_Q.get(q), xn = nube && (nube.get(rid) || {ent: [], llev: new Set(), dev: 0, fal: 0});
+  const ent = xn ? xn.ent : entregadosDe(rid, q), pg = pagosDe(rid, q);
   const pagN = pg.reduce((a, p) => a + (+p.n || 0), 0), pagV = pg.reduce((a, p) => a + (+p.valor || 0), 0);
   const pendN = Math.max(0, ent.length - pagN), tarifa = tarifaActual();
-  return {q, ent, n: ent.length, valor: ent.length * tarifa, pagN, pagV, pendN, pendV: pendN * tarifa, dev: devueltosDe(rid, q), enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
+  const loc = xn ? null : conteosLocales(rid, q);
+  return {q, ent, n: ent.length, valor: ent.length * tarifa, pagN, pagV, pendN, pendV: pendN * tarifa, dev: xn ? xn.dev : devueltosDe(rid, q),
+    llev: xn ? xn.llev.size : loc.llev, fal: xn ? xn.fal : loc.fal, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
 }
 // Acumulado pendiente de todas las quincenas con datos en este celular.
 function pendienteTotal(rid){
@@ -75,6 +78,7 @@ function pendienteTotal(rid){
 
 let qSel = quincenaAPagar();
 function abrirPagos(){
+  $("dlgLista").classList.remove("conPlanilla");
   const qs = quincenasRecientes(6); if(!qs.includes(qSel)) qSel = qs[0];
   const reps = [...REPS.values()].filter(r => r.activo || entregadosDe(r.rid, qSel).length || pagosDe(r.rid, qSel).length).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   const filas = reps.map(r => ({r, s: resumenQuincena(r.rid, qSel), t: pendienteTotal(r.rid)}));
@@ -91,22 +95,27 @@ function abrirPagos(){
       <div class="kpi ok"><b>${pesos(tot.pag)}</b><span>pagado</span></div>
       <div class="kpi"><b>${pesos(tot.pend)}</b><span>por pagar</span></div>
     </div>
-    <p class="hint" style="margin:0">Solo se pagan los entregados. Devoluciones, faltantes y lo que sigue en ruta no se cuentan.</p>
+    <p class="hint" style="margin:0">Solo se pagan los entregados. Devoluciones, faltantes y lo que sigue en ruta no se cuentan. «Liquidación» = hoja para revisar, imprimir y compartir el pago de cada uno.</p>
+    ${qLocal(qSel) ? "" : NUBE_Q.has(qSel) ? `<p class="hint" id="pgNubeOk" style="margin:0">☁ Datos de esta quincena traídos de la nube.</p>`
+      : `<div class="alerta" id="pgNubeAviso" style="margin:0">Esta quincena es de hace más de un mes: el celular ya no guarda todos sus paquetes y los conteos pueden salir incompletos. ${syncOn() ? `<button type="button" class="small primary" id="pgNube">Traer de la nube</button>` : "Conecta la nube (☰ → Equipo) para verla completa."}</div>`}
     <div class="pgLista">${filas.map(({r, s, t}) => `
       <div class="pgCard" data-rid="${esc(r.rid)}">
         <div class="pgHead"><b>${esc(r.nombre)}</b><span class="pgValor">${pesos(s.valor)}</span></div>
-        <div class="hint">${s.n} entregado(s) × ${pesos(tarifaActual())}${s.dev ? ` · ${s.dev} devuelto(s), no se pagan` : ""}${s.enRuta ? ` · ${s.enRuta} en ruta` : ""}</div>
+        <div class="pgCuenta"><span><b>${s.llev}</b> llevados</span><span class="ok"><b>${s.n}</b> entregados</span><span><b>${s.dev}</b> devueltos</span>${s.fal ? `<span><b>${s.fal}</b> faltantes</span>` : ""}</div>
+        <div class="hint">${s.n} entregado(s) × ${pesos(tarifaActual())}${s.dev ? ` · ${s.dev} devuelto(s), no se pagan` : ""}${s.enRuta ? ` · ${s.enRuta} en ruta ahora` : ""}</div>
         <div class="hint">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : s.n ? " · ✓ al día" : ""}</div>
         ${t.n > s.pendN ? `<div class="hint">Acumulado pendiente (todas las quincenas): <b>${t.n} = ${pesos(t.valor)}</b></div>` : ""}
         <div class="row">
           ${s.pendN ? `<button type="button" class="small primary" data-a="pagar">Marcar pagado ${pesos(s.pendV)}</button>` : ""}
           ${s.pagN ? `<button type="button" class="small" data-a="deshacer">Deshacer último pago</button>` : ""}
+          ${s.n || s.llev || s.pagN ? `<button type="button" class="small" data-a="liq">Liquidación</button>` : ""}
           ${s.n ? `<button type="button" class="small" data-a="ver">Ver guías</button>` : ""}
         </div>
       </div>`).join("") || `<p class="hint">No hay repartidores.</p>`}</div>`,
     [["Excel de la quincena", () => excelQuincena(qSel)], ["Cerrar", () => $("dlgLista").close()]]);
   $("pgQ").onchange = e => { qSel = e.target.value; abrirPagos(); };
   if($("pgCambiar")) $("pgCambiar").onclick = cambiarTarifa;
+  if($("pgNube")) $("pgNube").onclick = () => traerQuincenaNube(qSel);
   $("ltBody").querySelectorAll(".pgCard button[data-a]").forEach(b => b.onclick = () => accionPago(b.dataset.a, b.closest(".pgCard").dataset.rid));
 }
 function accionPago(a, rid){
@@ -121,6 +130,8 @@ function accionPago(a, rid){
     if(!confirm(`¿Deshacer el pago de ${pesos(ult.valor)} a ${r.nombre}? Queda registrado que se deshizo.`)) return;
     registrar("PAGO", null, {rid, q: qSel, n: -ult.n, valor: -ult.valor, tarifa: ult.tarifa, anula: ult.id});
     toast("Pago deshecho.");
+  } else if(a === "liq"){
+    abrirLiq(rid, qSel); return;
   } else if(a === "ver"){
     mostrarListado(`${r.nombre} · ${nombreQuincena(qSel)}`, `<p class="hint" style="margin:0">${s.n} entregado(s) = ${pesos(s.valor)}</p>
       <ol class="pgGuias">${s.ent.map(p => `<li><b>${esc(p.guia)}</b> <span class="hint">${esc(p.emp || "")} · ${esc(fechaHora(p.cerrado))}${p.porRep ? " · reportado por él" : ""}</span></li>`).join("")}</ol>`,
@@ -161,3 +172,179 @@ function excelQuincena(q){
   descargarXlsx(hojas, `pagos-${q}.xlsx`);
 }
 if($("btnPagos")) $("btnPagos").onclick = abrirPagos;
+
+/* ===== v2.89: liquidación de la quincena por repartidor (revisar, imprimir y compartir el pago) =====
+   Llevados = guías distintas que se le despacharon en la quincena (ASIGNADO vigente a él con fecha en la quincena).
+   Entregados = los que se pagan (mismo cálculo de Pagos). Devueltos y faltantes = registrados en la quincena a su nombre.
+   La efectividad (entregados ÷ llevados) es orientativa: puede entregar en esta quincena algo que llevó en la anterior.
+   Quincenas de hace más de ~1 mes: el celular ya purgó los paquetes cerrados (30 días); «Traer de la nube» baja los
+   movimientos de la quincena (+16 días para ver correcciones posteriores) y los cuenta igual, sin mezclarlos con los datos
+   del celular (quedan en NUBE_Q mientras la app esté abierta). Los pagos (PAGO) siempre están completos en el celular. */
+const NUBE_Q = new Map();   // q → Map(rid → {ent:[{guia, emp, cerrado, porRep}], llev:Set, dev, fal})
+// La quincena está completa en el celular si empezó hace menos de 29 días (los paquetes cerrados se purgan a los 30).
+const qLocal = q => rangoQuincena(q)[0].getTime() >= Date.now() - 29 * 864e5;
+function conteosLocales(rid, q){
+  const llev = new Set(); let fal = 0;
+  for(const e of EV.values()){
+    if(!e.d || e.d.rid !== rid || anuladoEv(e.id) || quincenaDe(e.at) !== q) continue;
+    if(e.tipo === "ASIGNADO" && e.guia) llev.add(e.guia); else if(e.tipo === "FALTANTE") fal++;
+  }
+  return {llev: llev.size, fal};
+}
+// Mismos conteos a partir de una lista de movimientos (los de la nube).
+const TIPOS_ESTADO = new Set(["RECIBIDO", "ASIGNADO", "DEVUELTO", "ENTREGADO", "FALTANTE", "RETORNO"]);
+function resumenEventosQ(evs, q){
+  const anul = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d && e.d.ref));
+  const vale = evs.filter(e => e.guia && e.tipo !== "ANULAR" && !anul.has(e.id)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const m = new Map(), de = rid => m.get(rid) || (m.set(rid, {ent: [], llev: new Set(), dev: 0, fal: 0}), m.get(rid));
+  const ult = new Map(), emp = new Map();
+  for(const e of vale){
+    const d = e.d || {};
+    if(d.emp && !emp.has(e.guia)) emp.set(e.guia, d.emp);
+    if(TIPOS_ESTADO.has(e.tipo)) ult.set(e.guia, e);
+    if(!d.rid || quincenaDe(e.at) !== q) continue;
+    if(e.tipo === "ASIGNADO") de(d.rid).llev.add(e.guia);
+    else if(e.tipo === "DEVUELTO") de(d.rid).dev++;
+    else if(e.tipo === "FALTANTE") de(d.rid).fal++;
+  }
+  for(const [g, e] of ult) if(e.tipo === "ENTREGADO" && e.d && e.d.rid && quincenaDe(e.at) === q)
+    de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, porRep: !!e.d.por_rep});
+  m.forEach(x => x.ent.sort((a, b) => a.cerrado.localeCompare(b.cerrado)));
+  return m;
+}
+async function traerQuincenaNube(q){
+  if(!syncOn()){ toast("Conecta la nube primero (☰ → Equipo)."); return; }
+  const [ini, fin] = rangoQuincena(q), hasta = new Date(Math.min(Date.now() + 864e5, fin.getTime() + 16 * 864e5));
+  const b = $("pgNube"); if(b){ b.disabled = true; b.textContent = "Trayendo…"; }
+  try{
+    const evs = await nubeRango(ini.toISOString(), hasta.toISOString(), n => { if(b) b.textContent = `Trayendo… ${n}`; });
+    evs.forEach(e => { if(typeof e.d === "string") try{ e.d = JSON.parse(e.d); }catch(_){ e.d = {}; } });
+    NUBE_Q.set(q, resumenEventosQ(evs, q));
+    toast(`Quincena ${nombreQuincena(q)}: ${evs.length} movimiento(s) de la nube.`);
+  }catch(e){ toast("No se pudo traer de la nube: " + (e.message || e)); }
+  if($("dlgLista").open && $("pgQ")) abrirPagos();
+}
+
+function datosLiq(rid, q){
+  const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, s = resumenQuincena(rid, q), tarifa = tarifaActual();
+  const dias = new Map(); s.ent.forEach(p => { const d = diaDe(p.cerrado); dias.set(d, (dias.get(d) || 0) + 1); });
+  const ini = String(r.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
+  const pagos = s.pagos.filter(p => !s.pagos.some(x => x.anula === p.id) && !p.anula);
+  return {r, q, s, tarifa, num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
+    dias: [...dias].sort((a, b) => a[0].localeCompare(b[0])), emp: conteoEmp(s.ent), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
+    gen: fechaHora(new Date().toISOString()), por: USER.name};
+}
+const diaTxt = d => { const [y, m, dd] = d.split("-").map(Number); return `${["dom","lun","mar","mié","jue","vie","sáb"][new Date(y, m - 1, dd).getDay()]} ${dd} ${MESES[m - 1]}`; };
+function htmlLiq(d){
+  const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
+  return `<div class="pl" id="planilla">
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Liquidación de quincena</h1></div>
+      <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.gen)}</span></div></header>
+    <section class="plInfo">
+      <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
+      <div><span>Quincena</span><b>${esc(d.quincena)}</b></div>
+      <div><span>Día de pago</span><b>${esc(d.diaPago)}</b></div>
+      <div><span>Tarifa por entregado</span><b>${pesos(d.tarifa)}</b></div>
+    </section>
+    <section class="plRes liqRes">${caja(d.s.llev, "llevados")}${caja(d.s.n, "entregados (se pagan)", "tot")}${caja(d.s.dev, "devueltos")}${d.s.fal ? caja(d.s.fal, "faltantes") : ""}${d.efect != null ? caja(d.efect + " %", "efectividad") : ""}</section>
+    <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}</section>
+    ${d.emp.length ? `<p class="liqNota">Entregados por empresa: ${d.emp.map(([e, n]) => `${esc(e || "Sin empresa")} ${n}`).join(" · ")}</p>` : ""}
+    <h2 class="liqTit">Entregados por día</h2>
+    <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Entregados</th><th class="n">Valor</th></tr></thead>
+      <tbody>${d.dias.map(([dia, n]) => `<tr><td>${esc(diaTxt(dia))}</td><td class="n">${n}</td><td class="n">${pesos(n * d.tarifa)}</td></tr>`).join("") || `<tr><td colspan="3" class="plVacio">Sin entregados en esta quincena.</td></tr>`}
+        <tr class="plTot"><td>Total</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
+    ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
+      <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    <h2 class="liqTit">Guías entregadas (${d.s.n})</h2>
+    <table class="plTb liqGuias"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Entregado</th><th>Cómo</th></tr></thead>
+      <tbody>${d.s.ent.map((p, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(fechaHora(p.cerrado))}</td><td>${p.porRep ? "En su app" : "Liquidado en bodega"}</td></tr>`).join("") || `<tr><td colspan="5" class="plVacio">Sin entregados.</td></tr>`}</tbody></table>
+    <section class="plFirmas">
+      <div><span>Pagó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
+      <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
+    </section>
+    <p class="plPie">Se pagan solo los paquetes entregados (${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)}). Devoluciones, faltantes y lo que sigue en ruta no se pagan.${d.s.nube ? " Datos traídos de la nube." : ""} Documento de control interno · ${esc(d.gen)}</p>
+  </div>`;
+}
+const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincena: ${d.quincena} · se paga el ${d.diaPago}\n` +
+  `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
+  `Valor: ${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
+  (d.dias.length ? "Por día: " + d.dias.map(([dia, n]) => `${diaTxt(dia)} ${n}`).join(" · ") : "");
+function excelLiq(d){
+  descargarXlsx([{nombre: "Liquidación", anchos: [6, 22, 12, 18, 20], filas: [
+    [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.tarifa], [],
+    ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
+    ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], [],
+    ["Día", "Entregados", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, n]) => [diaTxt(dia), n, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.n, b: true}, {v: d.s.valor, b: true}], [],
+    ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at), p.n, p.valor, p.por || ""]), []] : []),
+    ["#", "Guía", "Empresa", "Entregado", "Cómo"].map(v => ({v, b: true})),
+    ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
+    [], ["Generado", d.gen + " por " + d.por]]}], `liquidacion-${nombreArchivo(d.r.nombre, "repartidor")}-${d.q}.xlsx`);
+}
+// Imagen PNG para WhatsApp (como la planilla): datos y totales a la izquierda, guías en columnas a la derecha.
+function imagenLiq(d){
+  const F = (w, sz) => `${w} ${sz}px system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif`;
+  const n = d.s.ent.length, K = Math.max(1, Math.min(3, Math.ceil(n / 25))), R = Math.max(1, Math.ceil(n / K));
+  const P = 40, IZQ = 600, CW = 620, GAP = 28, RH = 44, CAB = 150;
+  const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
+  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 330;
+  const H = Math.max(900, CAB + 40 + 60 + R * RH + 80, altoIzq);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col || "#111"; g.textAlign = al || "left"; g.fillText(String(t), x, y); };
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.fillStyle = "#1f2a30"; g.fillRect(0, 0, W, CAB);
+  txt("RUTA DE ENTREGAS · BODEGA", P, 50, F(700, 22), "#f5c32c");
+  txt("Liquidación de quincena", P, 104, F(800, 46), "#fff");
+  txt(d.num, W - P, 70, F(800, 34), "#fff", "right"); txt(d.gen, W - P, 110, F(400, 22), "#cfd8dc", "right");
+  let y = CAB + 50;
+  [["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa", pesos(d.tarifa) + " por entregado"]].forEach(([k, v]) => {
+    txt(k, P, y, F(600, 20), "#5f6b70"); txt(v, P, y + 32, F(800, 28)); y += 70; });
+  const caja = (x, yy, w, num, t, fondo, col) => { g.fillStyle = fondo; g.fillRect(x, yy, w, 112); txt(num, x + 18, yy + 58, F(800, 44), col || "#111"); txt(t, x + 18, yy + 94, F(600, 20), "#33403f"); };
+  const w2 = (IZQ - 16) / 2;
+  caja(P, y, w2, d.s.n, "entregados (se pagan)", "#fff4cc"); caja(P + w2 + 16, y, w2, d.s.llev, "llevados", "#eef2f3"); y += 128;
+  caja(P, y, w2, pesos(d.s.valor), "valor quincena", "#fff4cc"); caja(P + w2 + 16, y, w2, pesos(d.s.pendV), d.s.pendV ? "por pagar" : "por pagar (al día)", "#eef2f3"); y += 146;
+  txt(`Devueltos ${d.s.dev}${d.s.fal ? " · Faltantes " + d.s.fal : ""}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 46;
+  txt("Entregados por día", P, y, F(800, 24)); y += 14;
+  g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Entregados", P + IZQ - 180, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;
+  d.dias.forEach(([dia, k], i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } txt(diaTxt(dia), P + 12, y + 30, F(500, 22)); txt(k, P + IZQ - 180, y + 30, F(700, 22), "#111", "right"); txt(pesos(k * d.tarifa), P + IZQ - 12, y + 30, F(500, 22), "#111", "right"); y += 44; });
+  g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); txt("Total", P + 12, y + 30, F(800, 22)); txt(d.s.n, P + IZQ - 180, y + 30, F(800, 22), "#111", "right"); txt(pesos(d.s.valor), P + IZQ - 12, y + 30, F(800, 22), "#111", "right"); y += 70;
+  g.strokeStyle = "#333"; g.lineWidth = 2;
+  [[P, "Pagó (bodega)", d.por], [P + w2 + 16, "Recibí conforme", d.r.nombre]].forEach(([x, t, nom]) => { g.beginPath(); g.moveTo(x, y + 50); g.lineTo(x + w2, y + 50); g.stroke(); txt(t, x, y + 80, F(600, 18), "#5f6b70"); txt(nom, x, y + 106, F(600, 20)); });
+  const X0 = P + IZQ + GAP, Y0 = CAB + 40;
+  txt(`Guías entregadas (${n})`, X0, Y0 + 10, F(800, 26));
+  const colEmp = e => e === "Xcargo" ? "#b77d00" : e === "iMile" ? "#0e7f99" : e === "Prochip" ? "#1e7a45" : "#555";
+  const ab = e => e === "Xcargo" ? "XC" : e === "iMile" ? "iM" : e === "Prochip" ? "PC" : "";
+  d.s.ent.forEach((p, i) => {
+    const col = Math.floor(i / R), fila = i % R, x = X0 + col * (CW + GAP), yy = Y0 + 40 + fila * RH;
+    if(fila % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(x, yy, CW, RH); }
+    txt(i + 1, x + 44, yy + 31, F(500, 20), "#5f6b70", "right");
+    txt(p.guia, x + 58, yy + 31, F(800, 26));
+    txt(ab(p.emp), x + 390, yy + 31, F(800, 20), colEmp(p.emp));
+    txt(fechaHora(p.cerrado), x + CW - 10, yy + 31, F(400, 19), "#33403f", "right");
+  });
+  if(!n) txt("Sin entregados en esta quincena.", X0, Y0 + 70, F(500, 24), "#5f6b70");
+  txt(`Se pagan solo los entregados: ${n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)}`, P, H - 28, F(600, 20), "#33403f");
+  return new Promise(res => c.toBlob(res, "image/png"));
+}
+async function compartirLiq(d){
+  const texto = textoLiq(d);
+  try{
+    const b = await imagenLiq(d), f = new File([b], `liquidacion-${nombreArchivo(d.r.nombre, "repartidor")}-${d.q}.png`, {type: "image/png"});
+    if(navigator.canShare && navigator.canShare({files: [f]})){ await navigator.share({files: [f], title: "Liquidación " + d.num, text: texto}); return; }
+    const a = document.createElement("a"); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+    toast("Imagen descargada: adjúntala en el chat de WhatsApp que se abrió.");
+  }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
+}
+function abrirLiq(rid, q){
+  const d = datosLiq(rid, q);
+  const aviso = !qLocal(q) && !NUBE_Q.has(q) ? `<p class="alerta liqAviso">Quincena de hace más de un mes: puede salir incompleta. En Pagos toca «Traer de la nube».</p>` : "";
+  mostrarListado("Liquidación · " + d.r.nombre, aviso + htmlLiq(d),
+    [["Compartir (WhatsApp)", () => compartirLiq(d), "primary"],
+     ["Imprimir / PDF", () => window.print()],
+     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(textoLiq(d)); toast("Liquidación copiada."); }catch(e){ toast("No se pudo copiar."); } }],
+     ["Excel", () => excelLiq(d)],
+     ["Volver a Pagos", abrirPagos]]);
+  $("dlgLista").classList.add("conPlanilla");
+  $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
+}

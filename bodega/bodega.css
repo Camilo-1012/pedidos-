@@ -301,3 +301,15 @@ button.bad{color:var(--bad);border-color:currentColor}
 .yaEst .lista{max-height:40vh;overflow:auto}
 
 /* v2.76: el tema visual de Bodega (colores, tipografía, componentes) está en bodega/tema.css. */
+
+/* v2.89: Pagos con conteos claros y liquidación de quincena */
+.pgCuenta{display:flex;flex-wrap:wrap;gap:6px}
+.pgCuenta span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px}
+.pgCuenta span b{font-size:15px;margin-right:2px}
+.pgCuenta span.ok{border-color:#2e7d4f;background:color-mix(in srgb,#2e7d4f 12%,transparent)}
+.liqTit{margin:6px 18px 6px;font:800 15px/1.2 var(--display);color:var(--pl-ink);text-transform:none}
+.liqNota{margin:0 18px 10px;font-size:13px;color:#333}
+.plTb .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.plTb tr.plTot td{background:#e9eeee;font-weight:800}
+.liqRes .plBox b{font-size:20px}
+@media print{ .liqAviso{display:none!important} .liqGuias tr{break-inside:avoid} }
