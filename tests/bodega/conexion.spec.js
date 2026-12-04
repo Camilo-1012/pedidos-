@@ -106,7 +106,7 @@ test("el despachador asigna, al repartidor le aparece, completa la dirección y 
   // El recorrido lo dice.
   await bo.page.click('nav.tabs button[data-v="vConsultar"]');
   await bo.page.fill("#conGuia", "CON0000001"); await bo.page.click("#conForm button[type=submit]");
-  await expect(bo.page.locator("#conRes .linea")).toContainText("Entregada reportó Andrea desde su app");
+  await expect(bo.page.locator("#conRes .linea")).toContainText("Entregada por Andrea · reportada desde su app");
 
   // Andrea se equivocó y deshace CON0000001: en la bodega vuelve a estar en ruta.
   await ru.page.evaluate(() => toggleDone(state.stops.find(s => s.guia === "CON0000001")));

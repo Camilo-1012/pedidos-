@@ -111,8 +111,21 @@ test("histórico: una guía de hace 3 meses (que ya no está en el celular) se c
   await b.page.click("#hisGuia"); await A.responder(b.page, { g: "0001" });
   const linea = b.page.locator("#ltBody .linea li");
   await expect(linea).toHaveCount(3);
-  await expect(linea.nth(0)).toContainText("Recibida en bodega Camión agosto · Ana · celular dVIEJO");
-  await expect(linea.nth(1)).toContainText("Despachada a Jairo · Luis");
+  // v2.94: el movimiento separa al repartidor de quién lo registró; resumen arriba.
+  await expect(linea.nth(0)).toContainText("Recibida en bodega Camión agosto");
+  await expect(linea.nth(0)).toContainText("Recibió: Ana · celular dVIEJO");
+  await expect(linea.nth(1)).toContainText("Despachada a Jairo");
+  await expect(linea.nth(1)).toContainText("Despachó: Luis");
+  await expect(linea.nth(1).locator(".movRep")).toHaveText("Jairo");
+  await expect(linea.nth(2)).toContainText("Entregada por Jairo · al cerrar la liquidación");
+  await expect(linea.nth(2)).toContainText("Liquidó: Ana");
+  const res = b.page.locator("#ltBody .movRes");
+  await expect(res.locator(".mrEst")).toContainText("Entregada");
+  await expect(res).toContainText("Recibió Ana");
+  await expect(res).toContainText("Despachó Luis");
+  await expect(res.locator(".mrRep")).toContainText("Repartidor Jairo");
+  await expect(res.locator(".mrEnt")).toContainText("Entregó Jairo");
+  await expect(res.locator(".mrEnt")).toContainText("registró Ana");
   await b.page.locator("#dlgLista .dlgHead button").click();
   const dia = viejo.toISOString().slice(0, 10);
   await b.page.click("#hisExcel");

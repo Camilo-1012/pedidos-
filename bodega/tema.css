@@ -316,3 +316,34 @@ body[data-app="bodega"] .ahoraOjo{flex-basis:100%;font-size:var(--fs-sm);font-we
 body[data-app="bodega"] .ahora li.mismo{padding:var(--sp-2);border-radius:var(--r-md);background:color-mix(in srgb, var(--warn) 14%, transparent)}
 body[data-app="bodega"] .reps button.cargandoOtro{border-color:var(--info);box-shadow:inset 0 0 0 1px var(--info)}
 body[data-app="bodega"] .reps button.cargandoOtro::after{content:attr(data-cargando);display:block;margin-top:2px;font-size:var(--fs-xs);font-weight:700;color:var(--info)}
+
+/* v2.94: historial y recorrido más claros: resumen arriba y movimientos con repartidor resaltado y quién lo registró. */
+body[data-app="bodega"] .movRes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+body[data-app="bodega"] .movRes .mr{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2, transparent)}
+body[data-app="bodega"] .movRes .mr span{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+body[data-app="bodega"] .movRes .mr b{font-size:18px;line-height:1.2;overflow-wrap:anywhere}
+body[data-app="bodega"] .movRes .mr small{font-size:12.5px;color:var(--muted)}
+body[data-app="bodega"] .movRes .mrRep,body[data-app="bodega"] .movRes .mrEnt{border-width:2px}
+body[data-app="bodega"] .movRes .mrRep{border-color:#3b82c4}
+body[data-app="bodega"] .movRes .mrEnt{border-color:#2e9b5f}
+body[data-app="bodega"] .movRes .mrDev{border-color:#d08a1e}
+body[data-app="bodega"] .movRes .mrEst{border-left-width:6px}
+body[data-app="bodega"] .movTit{margin:6px 0 0;font-weight:700;font-size:14px}
+body[data-app="bodega"] .linea.movs{gap:8px;padding-left:0;list-style:none}
+body[data-app="bodega"] .linea.movs li.mov{border-left:4px solid var(--line);padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--line) 18%,transparent)}
+body[data-app="bodega"] .mov .movCab{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+body[data-app="bodega"] .mov .movTipo{font-size:15px}
+body[data-app="bodega"] .mov .movQue{font-size:15px;margin-top:2px}
+body[data-app="bodega"] .mov .movRep{font-size:16px;color:var(--movRep,#5aa9ff)}
+body[data-app="bodega"] .mov .movNota{color:var(--muted)}
+body[data-app="bodega"] .mov .movPor{font-size:13px;color:var(--muted);margin-top:2px}
+body[data-app="bodega"] .mov .movPor b{color:inherit;filter:brightness(1.25)}
+body[data-app="bodega"] .t-asig{border-left-color:#3b82c4!important}
+body[data-app="bodega"] .t-ent{border-left-color:#2e9b5f!important}
+body[data-app="bodega"] .t-dev{border-left-color:#d08a1e!important}
+body[data-app="bodega"] .t-fal,body[data-app="bodega"] .t-ret{border-left-color:#c0392b!important}
+body[data-app="bodega"] .t-rec,body[data-app="bodega"] .t-esp{border-left-color:#7d8b93!important}
+body[data-app="bodega"] .mov.t-ent .movTipo{color:#2e9b5f}
+body[data-app="bodega"] .mov.t-asig .movTipo{color:#3b82c4}
+body[data-app="bodega"] .mov.t-dev .movTipo{color:#d08a1e}
+@media (prefers-color-scheme: light){ body[data-app="bodega"] .mov .movRep{--movRep:#1f5f9e} }
