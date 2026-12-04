@@ -57,15 +57,19 @@ test("pagos por quincena: entregados × $1.600, devueltos no se pagan, marcar pa
   expect(errs).toEqual([]);
 });
 
-test("quincenas: del 2 al 16 y del 17 al 1 del mes siguiente (v2.49)", async ({ page }) => {
+test("quincenas: del 1 al 15 (pago el 17) y del 16 al fin de mes (pago el 2) (v2.91)", async ({ page }) => {
   await A.entrar(page);
-  expect(await page.evaluate(() => [quincenaDe("2026-11-01T15:00:00"), quincenaDe("2026-11-02T08:00:00"), quincenaDe("2026-11-16T20:00:00"), quincenaDe("2026-11-17T09:00:00"),
-    quincenaDe("2027-01-01T10:00:00"), nombreQuincena("2026-11-2"), nombreQuincena("2026-02-2"), nombreQuincena("2026-12-1"), nombreQuincena("2026-12-2")]))
-    .toEqual(["2026-10-2", "2026-11-1", "2026-11-1", "2026-11-2", "2026-12-2", "17 nov – 1 dic 2026", "17 feb – 1 mar 2026", "2–16 dic 2026", "17 dic 2026 – 1 ene 2027"]);
-  // Rango [inicio, fin): 2 al 16 y 17 al 1.
-  expect(await page.evaluate(() => rangoQuincena("2026-11-2").map(d => d.toDateString()))).toEqual([new Date(2026, 10, 17).toDateString(), new Date(2026, 11, 2).toDateString()]);
-  // Pagos el 17 (quincena 2–16) y el 2 (quincena 17–1).
+  expect(await page.evaluate(() => [quincenaDe("2026-11-01T00:30:00"), quincenaDe("2026-11-15T23:30:00"), quincenaDe("2026-11-16T00:10:00"), quincenaDe("2026-11-30T20:00:00"),
+    quincenaDe("2026-12-31T23:00:00"), quincenaDe("2027-01-01T10:00:00"), nombreQuincena("2026-11-2"), nombreQuincena("2026-02-2"), nombreQuincena("2028-02-2"), nombreQuincena("2026-12-1"), nombreQuincena("2026-12-2")]))
+    .toEqual(["2026-11-1", "2026-11-1", "2026-11-2", "2026-11-2", "2026-12-2", "2027-01-1", "16–30 nov 2026", "16–28 feb 2026", "16–29 feb 2028", "1–15 dic 2026", "16–31 dic 2026"]);
+  // Rango [inicio, fin): 1 al 15 y 16 al fin de mes.
+  expect(await page.evaluate(() => rangoQuincena("2026-11-2").map(d => d.toDateString()))).toEqual([new Date(2026, 10, 16).toDateString(), new Date(2026, 11, 1).toDateString()]);
+  expect(await page.evaluate(() => rangoQuincena("2026-12-1").map(d => d.toDateString()))).toEqual([new Date(2026, 11, 1).toDateString(), new Date(2026, 11, 16).toDateString()]);
+  // Pagos el 17 (quincena 1–15) y el 2 del mes siguiente (quincena 16–fin).
   expect(await page.evaluate(() => [textoFecha(fechaPago("2026-11-1")), textoFecha(fechaPago("2026-11-2")), textoFecha(fechaPago("2026-12-2")),
     quincenaAPagar(new Date(2026, 11, 2)), quincenaAPagar(new Date(2026, 11, 3)), quincenaAPagar(new Date(2026, 10, 17)), quincenaAPagar(new Date(2026, 10, 18))]))
     .toEqual(["17 nov", "2 dic", "2 ene", "2026-11-2", "2026-12-1", "2026-11-1", "2026-11-2"]);
+  // Las quincenas recientes van seguidas, sin huecos ni repetidas.
+  const qs = await page.evaluate(() => quincenasRecientes(6));
+  expect(new Set(qs).size).toBe(6);
 });
