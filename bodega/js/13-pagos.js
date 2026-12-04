@@ -45,10 +45,33 @@ function quincenasRecientes(n){
   return out;
 }
 
-// Entregados de un repartidor (uno por guía, con la fecha de entrega final).
+/* v2.92: cada entregado cuenta en el DÍA QUE SALIÓ con el repartidor (su despacho), no en la hora en que se cerró la
+   liquidación (que suele ser al otro día: 37 del 1 dic liquidados el 2 a las 06:06 salían como «2 dic: 60»). Con eso
+   también cae en la quincena de su salida. Salida = el primer ASIGNADO a ese repartidor de la tanda que terminó en
+   la entrega (volver a dárselo a él mismo —2.ª salida, cambio de zona— no la mueve). Sin despacho registrado: la
+   fecha de la entrega. evs = movimientos vigentes en orden; i = índice del ENTREGADO. */
+const CORTA_SALIDA = new Set(["RECIBIDO", "DEVUELTO", "ENTREGADO", "FALTANTE", "RETORNO"]);
+function salidaDe(evs, i){
+  const rid = (evs[i].d || {}).rid; let at = "";
+  for(let k = i - 1; k >= 0; k--){
+    const e = evs[k], d = e.d || {};
+    if(e.tipo === "ASIGNADO"){ if(rid && d.rid && d.rid !== rid) break; at = e.at; continue; }
+    // Recibir y despachar en el mismo escaneo (guía sin recepción) quedan con la misma hora y su orden puede salir
+    // invertido: un RECIBIDO antes de encontrar el despacho no corta.
+    if(e.tipo === "RECIBIDO" && !at) continue;
+    if(CORTA_SALIDA.has(e.tipo)) break;
+  }
+  return at || evs[i].at;
+}
+function salidaP(p){
+  let i = p.evs.length - 1; while(i >= 0 && p.evs[i].tipo !== "ENTREGADO") i--;
+  return i < 0 ? p.cerrado : salidaDe(p.evs, i);
+}
+const salioDe = x => x.salio || salidaP(x);
+// Entregados de un repartidor (uno por guía), por la quincena de su salida, en orden de salida.
 function entregadosDe(rid, q){
-  return paquetes(p => p.estado === "ENTREGADO" && (p.ultRid || p.rid) === rid && (!q || quincenaDe(p.cerrado) === q))
-    .sort((a, b) => a.cerrado.localeCompare(b.cerrado));
+  return paquetes(p => p.estado === "ENTREGADO" && (p.ultRid || p.rid) === rid && (!q || quincenaDe(salidaP(p)) === q))
+    .sort((a, b) => salidaP(a).localeCompare(salidaP(b)) || a.cerrado.localeCompare(b.cerrado));
 }
 function devueltosDe(rid, q){
   let n = 0;
@@ -68,7 +91,7 @@ function resumenQuincena(rid, q){
 }
 // Acumulado pendiente de todas las quincenas con datos en este celular.
 function pendienteTotal(rid){
-  const qs = new Set(entregadosDe(rid).map(p => quincenaDe(p.cerrado)));
+  const qs = new Set(entregadosDe(rid).map(p => quincenaDe(salidaP(p))));
   let n = 0; qs.forEach(q => { n += resumenQuincena(rid, q).pendN; });
   return {n, valor: n * tarifaActual()};
 }
@@ -132,7 +155,7 @@ function accionPago(a, rid){
     abrirLiq(rid, qSel); return;
   } else if(a === "ver"){
     mostrarListado(`${r.nombre} · ${nombreQuincena(qSel)}`, `<p class="hint" style="margin:0">${s.n} entregado(s) = ${pesos(s.valor)}</p>
-      <ol class="pgGuias">${s.ent.map(p => `<li><b>${esc(p.guia)}</b> <span class="hint">${esc(p.emp || "")} · ${esc(fechaHora(p.cerrado))}${p.porRep ? " · reportado por él" : ""}</span></li>`).join("")}</ol>`,
+      <ol class="pgGuias">${s.ent.map(p => `<li><b>${esc(p.guia)}</b> <span class="hint">${esc(p.emp || "")} · salió ${esc(fechaHora(salioDe(p)))} · cerrada ${esc(fechaHora(p.cerrado))}${p.porRep ? " · reportado por él" : ""}</span></li>`).join("")}</ol>`,
       [["Volver", abrirPagos]]);
     return;
   }
@@ -159,12 +182,12 @@ function excelQuincena(q){
   ]}];
   for(const {r, s} of res){
     if(!s.n) continue;
-    const dias = new Map(); s.ent.forEach(p => { const d = diaDe(p.cerrado); dias.set(d, (dias.get(d) || 0) + 1); });
-    hojas.push({nombre: r.nombre.slice(0, 28), anchos: [14, 22, 10, 20, 18], filas: [
+    const dias = new Map(); s.ent.forEach(p => { const d = diaDe(salioDe(p)); dias.set(d, (dias.get(d) || 0) + 1); });
+    hojas.push({nombre: r.nombre.slice(0, 28), anchos: [14, 22, 10, 18, 20, 18], filas: [
       [{v: r.nombre + " · " + nombreQuincena(q), b: true}], [],
-      ["Día", "Entregados", "Valor"].map(v => ({v, b: true})), ...[...dias].map(([d, n]) => [d, n, n * tarifaActual()]), [],
-      ["#", "Guía", "Empresa", "Entregado", "Cómo"].map(v => ({v, b: true})),
-      ...s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(p.cerrado), p.porRep ? "Reportado en su app" : "Liquidado en bodega"])
+      ["Día de salida", "Entregados", "Valor"].map(v => ({v, b: true})), ...[...dias].sort((a, b) => a[0].localeCompare(b[0])).map(([d, n]) => [d, n, n * tarifaActual()]), [],
+      ["#", "Guía", "Empresa", "Salió", "Entregado (cierre)", "Cómo"].map(v => ({v, b: true})),
+      ...s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(salioDe(p)), fechaHora(p.cerrado), p.porRep ? "Reportado en su app" : "Liquidado en bodega"])
     ]});
   }
   descargarXlsx(hojas, `pagos-${q}.xlsx`);
@@ -214,7 +237,7 @@ function llevadosGuia(evs, q){
       if(x.tipo === "ENTREGADO"){ fin = dx.rid && dx.rid !== rid ? "Entregada por " + repNombre(dx.rid) : "Entregada"; break; }
       if(x.tipo === "DEVUELTO"){ fin = "Devuelta"; break; }
       if(x.tipo === "FALTANTE"){ fin = dx.aj ? "Puesta en 0" : "Faltante"; break; }
-      if(x.tipo === "RECIBIDO"){ fin = "Volvió a la bodega"; break; }
+      if(x.tipo === "RECIBIDO"){ if(x.at === e.at) continue; fin = "Volvió a la bodega"; break; }   // mismo escaneo (recibir + despachar)
       if(x.tipo === "RETORNO"){ fin = "Devuelta al proveedor"; break; }
     }
     out.set(rid, {guia: e.guia, at: e.at, fin, cuenta, emp: empresaPorGuia(e.guia) || ""});
@@ -236,16 +259,20 @@ function resumenEventosQ(evs, q){
     if(e.tipo === "DEVUELTO") de(d.rid).dev++;
     else if(e.tipo === "FALTANTE") de(d.rid).fal++;
   }
-  for(const [g, e] of ult) if(e.tipo === "ENTREGADO" && e.d && e.d.rid && quincenaDe(e.at) === q)
-    de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, porRep: !!e.d.por_rep});
   const porGuia = new Map(); vale.forEach(e => { const l = porGuia.get(e.guia) || []; l.push(e); porGuia.set(e.guia, l); });
+  for(const [g, e] of ult){
+    if(e.tipo !== "ENTREGADO" || !e.d || !e.d.rid) continue;
+    const l = porGuia.get(g), salio = salidaDe(l, l.lastIndexOf(e));
+    if(quincenaDe(salio) === q) de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, salio, porRep: !!e.d.por_rep});
+  }
   for(const evsG of porGuia.values()) for(const [rid, x] of llevadosGuia(evsG, q)){ const o = de(rid); if(x.cuenta) o.llev.add(x.guia); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
-  m.forEach(x => { x.ent.sort((a, b) => a.cerrado.localeCompare(b.cerrado)); x.det = (x.det || []).sort((a, b) => a.at.localeCompare(b.at)); x.no = (x.no || []).sort((a, b) => a.at.localeCompare(b.at)); });
+  m.forEach(x => { x.ent.sort((a, b) => a.salio.localeCompare(b.salio) || a.cerrado.localeCompare(b.cerrado)); x.det = (x.det || []).sort((a, b) => a.at.localeCompare(b.at)); x.no = (x.no || []).sort((a, b) => a.at.localeCompare(b.at)); });
   return m;
 }
 async function traerQuincenaNube(q){
   if(!syncOn()){ toast("Conecta la nube primero (☰ → Equipo)."); return; }
-  const [ini, fin] = rangoQuincena(q), hasta = new Date(Math.min(Date.now() + 864e5, fin.getTime() + 16 * 864e5));
+  // 7 días antes: para conocer el día de salida de lo que se liquidó dentro de la quincena.
+  const [ini0, fin] = rangoQuincena(q), ini = new Date(ini0.getTime() - 7 * 864e5), hasta = new Date(Math.min(Date.now() + 864e5, fin.getTime() + 16 * 864e5));
   const b = $("pgNube"); if(b){ b.disabled = true; b.textContent = "Trayendo…"; }
   try{
     const evs = await nubeRango(ini.toISOString(), hasta.toISOString(), n => { if(b) b.textContent = `Trayendo… ${n}`; });
@@ -258,11 +285,13 @@ async function traerQuincenaNube(q){
 
 function datosLiq(rid, q){
   const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, s = resumenQuincena(rid, q), tarifa = tarifaActual();
-  const dias = new Map(); s.ent.forEach(p => { const d = diaDe(p.cerrado); dias.set(d, (dias.get(d) || 0) + 1); });
+  // v2.92: por día de salida: [día, llevadas, entregadas] (las entregadas, en el día que salieron).
+  const dias = new Map(), fila = k => dias.get(k) || (dias.set(k, [k, 0, 0]), dias.get(k));
+  s.llevDet.forEach(x => fila(diaDe(x.at))[1]++); s.ent.forEach(p => fila(diaDe(salioDe(p)))[2]++);
   const ini = String(r.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
   const pagos = s.pagos.filter(p => !s.pagos.some(x => x.anula === p.id) && !p.anula);
   return {r, q, s, tarifa, num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
-    dias: [...dias].sort((a, b) => a[0].localeCompare(b[0])), emp: conteoEmp(s.ent),
+    dias: [...dias.values()].sort((a, b) => a[0].localeCompare(b[0])), emp: conteoEmp(s.ent),
     llevDias: (() => { const m = new Map(); s.llevDet.forEach(x => { const k = diaDe(x.at); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => a[0].localeCompare(b[0])); })(), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
     gen: fechaHora(new Date().toISOString()), por: USER.name};
 }
@@ -281,10 +310,11 @@ function htmlLiq(d){
     <section class="plRes liqRes">${caja(d.s.llev, "llevados")}${caja(d.s.n, "entregados (se pagan)", "tot")}${caja(d.s.dev, "devueltos")}${d.s.fal ? caja(d.s.fal, "faltantes") : ""}${d.efect != null ? caja(d.efect + " %", "efectividad") : ""}</section>
     <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}</section>
     ${d.emp.length ? `<p class="liqNota">Entregados por empresa: ${d.emp.map(([e, n]) => `${esc(e || "Sin empresa")} ${n}`).join(" · ")}</p>` : ""}
-    <h2 class="liqTit">Entregados por día</h2>
-    <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Entregados</th><th class="n">Valor</th></tr></thead>
-      <tbody>${d.dias.map(([dia, n]) => `<tr><td>${esc(diaTxt(dia))}</td><td class="n">${n}</td><td class="n">${pesos(n * d.tarifa)}</td></tr>`).join("") || `<tr><td colspan="3" class="plVacio">Sin entregados en esta quincena.</td></tr>`}
-        <tr class="plTot"><td>Total</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
+    <h2 class="liqTit">Por día de salida</h2>
+    <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Llevados</th><th class="n">Entregados</th><th class="n">Valor</th></tr></thead>
+      <tbody>${d.dias.map(([dia, l, n]) => `<tr><td>${esc(diaTxt(dia))}</td><td class="n">${l}</td><td class="n">${n}</td><td class="n">${pesos(n * d.tarifa)}</td></tr>`).join("") || `<tr><td colspan="4" class="plVacio">Sin movimientos en esta quincena.</td></tr>`}
+        <tr class="plTot"><td>Total</td><td class="n">${d.s.llev}</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
+    <p class="liqNota">Cada entregado cuenta el día que salió con él, aunque la liquidación se haya cerrado después.</p>
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
       <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2 class="liqTit">Guías llevadas (${d.s.llev})</h2>
@@ -295,8 +325,8 @@ function htmlLiq(d){
     <table class="plTb liqNo"><thead><tr><th class="c">#</th><th>Guía</th><th>Escaneada</th><th>Qué pasó</th></tr></thead>
       <tbody>${d.s.llevNo.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2 class="liqTit">Guías entregadas (${d.s.n})</h2>
-    <table class="plTb liqGuias"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Entregado</th><th>Cómo</th></tr></thead>
-      <tbody>${d.s.ent.map((p, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(fechaHora(p.cerrado))}</td><td>${p.porRep ? "En su app" : "Liquidado en bodega"}</td></tr>`).join("") || `<tr><td colspan="5" class="plVacio">Sin entregados.</td></tr>`}</tbody></table>
+    <table class="plTb liqGuias"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Salió</th><th>Entregada (cierre)</th><th>Cómo</th></tr></thead>
+      <tbody>${d.s.ent.map((p, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(fechaHora(salioDe(p)))}</td><td>${esc(fechaHora(p.cerrado))}</td><td>${p.porRep ? "En su app" : "Liquidado en bodega"}</td></tr>`).join("") || `<tr><td colspan="6" class="plVacio">Sin entregados.</td></tr>`}</tbody></table>
     <section class="plFirmas">
       <div><span>Pagó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
@@ -307,16 +337,16 @@ function htmlLiq(d){
 const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincena: ${d.quincena} · se paga el ${d.diaPago}\n` +
   `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
   `Valor: ${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
-  (d.dias.length ? "Por día: " + d.dias.map(([dia, n]) => `${diaTxt(dia)} ${n}`).join(" · ") : "");
+  (d.dias.length ? "Por día de salida (llevados/entregados): " + d.dias.map(([dia, l, n]) => `${diaTxt(dia)} ${l}/${n}`).join(" · ") : "");
 function excelLiq(d){
   descargarXlsx([{nombre: "Liquidación", anchos: [6, 22, 12, 18, 20], filas: [
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.tarifa], [],
     ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
     ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], [],
-    ["Día", "Entregados", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, n]) => [diaTxt(dia), n, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.n, b: true}, {v: d.s.valor, b: true}], [],
+    ["Día de salida", "Llevados", "Entregados", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, l, n]) => [diaTxt(dia), l, n, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.llev, b: true}, {v: d.s.n, b: true}, {v: d.s.valor, b: true}], [],
     ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at), p.n, p.valor, p.por || ""]), []] : []),
-    ["#", "Guía", "Empresa", "Entregado", "Cómo"].map(v => ({v, b: true})),
-    ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
+    ["#", "Guía", "Empresa", "Salió", "Entregada (cierre)", "Cómo"].map(v => ({v, b: true})),
+    ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(salioDe(p)), fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
     [], ["Generado", d.gen + " por " + d.por]]},
     {nombre: "Llevadas", anchos: [6, 22, 18, 40], filas: [
       [{v: `Guías llevadas por ${d.r.nombre} · ${d.quincena} (${d.s.llev})`, b: true}], [],
@@ -348,10 +378,11 @@ function imagenLiq(d){
   caja(P, y, w2, d.s.n, "entregados (se pagan)", "#fff4cc"); caja(P + w2 + 16, y, w2, d.s.llev, "llevados", "#eef2f3"); y += 128;
   caja(P, y, w2, pesos(d.s.valor), "valor quincena", "#fff4cc"); caja(P + w2 + 16, y, w2, pesos(d.s.pendV), d.s.pendV ? "por pagar" : "por pagar (al día)", "#eef2f3"); y += 146;
   txt(`Devueltos ${d.s.dev}${d.s.fal ? " · Faltantes " + d.s.fal : ""}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 46;
-  txt("Entregados por día", P, y, F(800, 24)); y += 14;
-  g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Entregados", P + IZQ - 180, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;
-  d.dias.forEach(([dia, k], i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } txt(diaTxt(dia), P + 12, y + 30, F(500, 22)); txt(k, P + IZQ - 180, y + 30, F(700, 22), "#111", "right"); txt(pesos(k * d.tarifa), P + IZQ - 12, y + 30, F(500, 22), "#111", "right"); y += 44; });
-  g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); txt("Total", P + 12, y + 30, F(800, 22)); txt(d.s.n, P + IZQ - 180, y + 30, F(800, 22), "#111", "right"); txt(pesos(d.s.valor), P + IZQ - 12, y + 30, F(800, 22), "#111", "right"); y += 70;
+  txt("Por día de salida", P, y, F(800, 24)); y += 14;
+  const cL = P + IZQ - 330, cE = P + IZQ - 180;
+  g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Llevados", cL, y + 28, F(700, 18), "#fff", "right"); txt("Entregados", cE, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;
+  d.dias.forEach(([dia, l, k], i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } txt(diaTxt(dia), P + 12, y + 30, F(500, 22)); txt(l, cL, y + 30, F(500, 22), "#111", "right"); txt(k, cE, y + 30, F(700, 22), "#111", "right"); txt(pesos(k * d.tarifa), P + IZQ - 12, y + 30, F(500, 22), "#111", "right"); y += 44; });
+  g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); txt("Total", P + 12, y + 30, F(800, 22)); txt(d.s.llev, cL, y + 30, F(800, 22), "#111", "right"); txt(d.s.n, cE, y + 30, F(800, 22), "#111", "right"); txt(pesos(d.s.valor), P + IZQ - 12, y + 30, F(800, 22), "#111", "right"); y += 70;
   g.strokeStyle = "#333"; g.lineWidth = 2;
   [[P, "Pagó (bodega)", d.por], [P + w2 + 16, "Recibí conforme", d.r.nombre]].forEach(([x, t, nom]) => { g.beginPath(); g.moveTo(x, y + 50); g.lineTo(x + w2, y + 50); g.stroke(); txt(t, x, y + 80, F(600, 18), "#5f6b70"); txt(nom, x, y + 106, F(600, 20)); });
   const X0 = P + IZQ + GAP, Y0 = CAB + 40;
@@ -364,7 +395,7 @@ function imagenLiq(d){
     txt(i + 1, x + 44, yy + 31, F(500, 20), "#5f6b70", "right");
     txt(p.guia, x + 58, yy + 31, F(800, 26));
     txt(ab(p.emp), x + 390, yy + 31, F(800, 20), colEmp(p.emp));
-    txt(fechaHora(p.cerrado), x + CW - 10, yy + 31, F(400, 19), "#33403f", "right");
+    txt("salió " + fechaHora(salioDe(p)), x + CW - 10, yy + 31, F(400, 19), "#33403f", "right");
   });
   if(!n) txt("Sin entregados en esta quincena.", X0, Y0 + 70, F(500, 24), "#5f6b70");
   txt(`Se pagan solo los entregados: ${n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)}`, P, H - 28, F(600, 20), "#33403f");

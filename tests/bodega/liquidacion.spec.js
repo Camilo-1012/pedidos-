@@ -42,7 +42,7 @@ test("liquidación: conteos claros, hoja imprimible, imagen, Excel y cálculo de
   await expect(pl.locator(".plRes").nth(1)).toContainText("$4.800valor de la quincena");
   await expect(pl.locator(".liqGuias tbody tr")).toHaveCount(3);
   await expect(pl.locator(".liqGuias tbody tr").first()).toContainText("En su app");
-  await expect(pl.locator(".liqDias tr.plTot")).toContainText("Total3$4.800");
+  await expect(pl.locator(".liqDias tr.plTot")).toContainText("Total53$4.800");   // v2.92: llevados y entregados por día de salida
   await expect(pl.locator(".plFirmas")).toContainText("Recibí conforme (repartidor)");
   await CAP("liq-2-hoja");
   if(process.env.CAPTURAS){ const b64 = await page.evaluate(async () => { const b = await imagenLiq(datosLiq(repsActivos().find(r => r.nombre === "Jairo").rid, quincenaDe(new Date().toISOString()))); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(",")[1]); f.readAsDataURL(b); }); });
@@ -128,5 +128,49 @@ test("llevados: no cuenta lo escaneado por error y pasado a otro el mismo día; 
   await expect(page.locator("#planilla .liqNo")).toContainText("Pasó a John el mismo día (no la llevó)");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^liquidacion-Jairo-/);
+  expect(errs).toEqual([]);
+});
+
+// v2.92: caso real de Jairo Cárdenas (1–3 dic): salió 37 / 23 / 27 y la liquidación del 1 se cerró el 2 a las 06:06,
+// así que «Entregados por día» decía 2 dic: 60. Ahora cada entregado cuenta el día que salió (y en su quincena).
+test("liquidación por día de salida: lo liquidado al otro día cuenta el día que salió; la quincena es la de la salida", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  await A.agregarRep(page, "Jairo");
+  const rid = await page.evaluate(() => {
+    const j = repsActivos().find(r => r.nombre === "Jairo").rid;
+    const ev = (tipo, guia, d, at) => ({id: crypto.randomUUID(), at: new Date(at).toISOString(), tipo, guia, d, por: "Luis", dev: "x"});
+    const L = [];
+    const salida = (gs, sal, ent) => gs.forEach(g => L.push(ev("RECIBIDO", g, {emp: "Xcargo"}, sal.replace(/:\d\d-/, ":00-")), ev("ASIGNADO", g, {rid: j, sal: 1}, sal), ev("ENTREGADO", g, {rid: j}, ent)));
+    salida(["SD00000011", "SD00000012", "SD00000013"], "2026-12-01T09:46:00-05:00", "2026-12-02T06:06:00-05:00");   // liquidada al otro día
+    salida(["SD00000021", "SD00000022"], "2026-12-02T10:33:00-05:00", "2026-12-02T21:30:00-05:00");
+    salida(["SD00000031", "SD00000032"], "2026-12-03T10:38:00-05:00", "2026-12-03T19:31:00-05:00");
+    // Salió el 1, «cambio de zona» (a él mismo) el 2 y entregada el 2: cuenta el 1.
+    L.push(ev("RECIBIDO", "SD00000014", {emp: "Xcargo"}, "2026-12-01T09:00:00-05:00"), ev("ASIGNADO", "SD00000014", {rid: j}, "2026-12-01T09:50:00-05:00"),
+      ev("ASIGNADO", "SD00000014", {rid: j, reasigna: true, de: j, motivo: "Cambio de zona"}, "2026-12-02T08:00:00-05:00"), ev("ENTREGADO", "SD00000014", {rid: j}, "2026-12-02T21:30:00-05:00"));
+    // Salió el 30 nov y se liquidó el 1 dic: es de la quincena 16–30 nov.
+    L.push(ev("RECIBIDO", "SD00000001", {emp: "Xcargo"}, "2026-11-30T08:00:00-05:00"), ev("ASIGNADO", "SD00000001", {rid: j}, "2026-11-30T18:00:00-05:00"), ev("ENTREGADO", "SD00000001", {rid: j}, "2026-12-01T06:00:00-05:00"));
+    aplicarRemotos(L); pintarTodo();
+    return j;
+  });
+  const r = await page.evaluate(rid => {
+    const d = datosLiq(rid, "2026-12-1"), nov = resumenQuincena(rid, "2026-11-2");
+    const m = resumenEventosQ([...EV.values()].map(e => ({...e})), "2026-12-1").get(rid);
+    return {dias: d.dias, n: d.s.n, llev: d.s.llev, nov: nov.ent.map(p => p.guia), nubeEnt: m.ent.map(x => x.guia + "@" + diaDe(x.salio))};
+  }, rid);
+  expect(r.dias).toEqual([["2026-12-01", 4, 4], ["2026-12-02", 2, 2], ["2026-12-03", 2, 2]]);
+  expect([r.n, r.llev]).toEqual([8, 8]);
+  expect(r.nov).toEqual(["SD00000001"]);
+  expect(r.nubeEnt).toEqual(["SD00000011@2026-12-01", "SD00000012@2026-12-01", "SD00000013@2026-12-01", "SD00000014@2026-12-01",
+    "SD00000021@2026-12-02", "SD00000022@2026-12-02", "SD00000031@2026-12-03", "SD00000032@2026-12-03"]);
+  // En la hoja: una fila por día de salida con llevados y entregados.
+  await page.evaluate(rid => abrirLiq(rid, "2026-12-1"), rid);
+  const filas = page.locator("#planilla .liqDias tbody tr");
+  await expect(filas).toHaveCount(4);
+  await expect(filas.nth(0)).toHaveText(/mar 1 dic\s*4\s*4\s*\$6\.400/);
+  await expect(filas.nth(1)).toHaveText(/mié 2 dic\s*2\s*2\s*\$3\.200/);
+  await expect(filas.nth(2)).toHaveText(/jue 3 dic\s*2\s*2\s*\$3\.200/);
+  await expect(filas.nth(3)).toHaveText(/Total\s*8\s*8\s*\$12\.800/);
+  await expect(page.locator("#planilla .liqGuias tbody tr").first()).toContainText("01/12 09:46");
   expect(errs).toEqual([]);
 });
