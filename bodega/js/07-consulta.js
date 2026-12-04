@@ -25,10 +25,11 @@ const ROL_EV = {ESPERADO: "Importó", RECIBIDO: "Recibió", ASIGNADO: "Despachó
   FALTANTE: "Registró", RETORNO: "Entregó al proveedor", UBICACION: "Registró", NOVEDAD: "Registró"};
 const CLS_EV = {ESPERADO: "esp", RECIBIDO: "rec", ASIGNADO: "asig", DEVUELTO: "dev", ENTREGADO: "ent", NO_ENTREGADO: "dev", FALTANTE: "fal", RETORNO: "ret"};
 const rolEv = e => e.tipo === "ENTREGADO" ? ((e.d || {}).por_rep ? "Lo reportó en su app" : "Liquidó") : (ROL_EV[e.tipo] || "Registró");
-function queEv(e){
+function queEv(e, zona){
   const d = e.d || {}, rep = rid => `<b class="movRep">${esc(repNombre(rid))}</b>`, mot = d.motivo ? " · " + esc(d.motivo) : "";
   switch(e.tipo){
-    case "ASIGNADO": return "a " + rep(d.rid) + (d.reasigna && d.de && d.de !== d.rid ? ` <span class="movNota">(antes la tenía ${esc(repNombre(d.de))})</span>` : "") + (d.motivo ? ` <span class="movNota">· ${esc(d.motivo.toLowerCase())}</span>` : "");
+    case "ASIGNADO": return "a " + rep(d.rid) + (d.reasigna && d.de && d.de !== d.rid ? ` <span class="movNota">(antes la tenía ${esc(repNombre(d.de))})</span>` : "") + (d.motivo ? ` <span class="movNota">· ${esc(d.motivo.toLowerCase())}</span>` : "")
+      + (zona ? ` · zona <b class="movZona">${esc(zona)}</b>` : ` · <span class="movNota">sin zona</span>`) + (salTxt(d) ? ` <span class="movNota">· ${salTxt(d)}</span>` : "");
     case "ENTREGADO": return "por " + rep(d.rid) + ` <span class="movNota">· ${d.por_rep ? "reportada desde su app" : "al cerrar la liquidación"}</span>`;
     case "DEVUELTO": return "por " + rep(d.rid) + mot;
     case "NO_ENTREGADO": return rep(d.rid) + mot;
@@ -36,16 +37,32 @@ function queEv(e){
     default: return esc(detalleEv(e));
   }
 }
+/* Zona para la que iba un despacho: la de la salida (ASIGNADO d.zsal), la que se le mandó a la Ruta (d.zona) o, si no
+   hay, la de la dirección registrada antes (UBICACION) o la del paquete en este celular. evs en orden; i = índice. */
+function zonaAsig(evs, i){
+  const d = evs[i].d || {}, z = d.zsal && ZONAS.get(d.zsal);
+  if(z) return z.nombre;
+  if(d.zona) return d.zona;
+  for(let k = i - 1; k >= 0; k--){
+    const u = evs[k]; if(u.tipo !== "UBICACION") continue;
+    const ud = u.d || {}, zu = ud.zid ? ZONAS.get(ud.zid) : zonaPorUbic(ud.cl, ud.kr);
+    if(zu) return zu.nombre;
+  }
+  const zp = zonaDir(paq(evs[i].guia));
+  return zp ? zp.nombre : "";
+}
+const salTxt = d => d && d.sal ? `${d.sal}ª salida` : "";
 // Un movimiento: hora + tipo (color) · qué pasó (repartidor resaltado) · quién lo registró, celular y subida.
-function liMov(e, extra, anulado){
+function liMov(e, extra, anulado, zona){
   return `<li class="mov t-${CLS_EV[e.tipo] || "otro"}${anulado ? " anulado" : ""}">
     <div class="movCab"><time>${esc(fechaHora(e.at))}</time> <b class="movTipo">${esc(TXT_EV[e.tipo] || e.tipo)}</b></div>
-    <div class="movQue">${queEv(e)}</div>
+    <div class="movQue">${queEv(e, zona)}</div>
     <div class="movPor">${esc(rolEv(e))}: <b>${esc(e.por || "?")}</b>${extra || ""}</div></li>`;
 }
 // Resumen arriba: estado final, quién la recibió, quién la despachó, a qué repartidor y quién la entregó/devolvió.
 function resumenMov(evs){
   const ult = t => [...evs].reverse().find(e => t.includes(e.tipo));
+  const iAsg = evs.map(e => e.tipo).lastIndexOf("ASIGNADO"), zona = iAsg >= 0 ? zonaAsig(evs, iAsg) : "";
   const rec = ult(["RECIBIDO"]), asg = ult(["ASIGNADO"]), fin = ult(["RECIBIDO", "ASIGNADO", "DEVUELTO", "ENTREGADO", "FALTANTE", "RETORNO"]);
   const nSal = evs.filter(e => e.tipo === "ASIGNADO" && !(e.d || {}).reasigna).length;
   const est = !fin ? ["Sin recibir", "esp"] : {RECIBIDO: ["En bodega", "rec"], ASIGNADO: ["En ruta", "asig"], DEVUELTO: ["Devuelta a la bodega", "dev"], ENTREGADO: ["Entregada", "ent"],
@@ -60,7 +77,8 @@ function resumenMov(evs){
     <div class="mr mrEst t-${est[1]}"><span>Estado</span> <b>${esc(est[0])}</b></div>
     ${rec ? fila("Recibió", rec.por || "?", `${fechaHora(rec.at)}${lote && lote.nombre ? " · cargue " + lote.nombre : ""}`) : ""}
     ${asg ? fila("Despachó", asg.por || "?", fechaHora(asg.at) + (nSal > 1 ? ` · salió ${nSal} veces` : "")) : ""}
-    ${asg ? fila("Repartidor", repNombre(asg.d.rid), fin && fin.tipo === "ASIGNADO" ? "la tiene ahora" : "", "mrRep") : ""}
+    ${asg ? fila("Repartidor", repNombre(asg.d.rid), [salTxt(asg.d), fin && fin.tipo === "ASIGNADO" ? "la tiene ahora" : ""].filter(Boolean).join(" · "), "mrRep") : ""}
+    ${asg ? fila("Zona", zona || "Sin zona", "para la que iba", "mrZona") : ""}
     ${cierre}</div>`;
 }
 /* v2.81: «¿Quién la tiene?» — respuesta directa arriba de la ficha: un repartidor (y desde cuándo), la bodega, el
@@ -118,7 +136,7 @@ function verPaquete(g){
     <div class="row"><button type="button" class="small" id="conNube">Historial completo (nube)</button>${quitable(p) ? `<button type="button" class="small bad" id="conQuitar">${p.estado === "RUTA" ? "Quitar: guía mal leída" : "Quitar de la bodega (cargado por error)"}</button>` : ""}</div>
     <details class="plegable recorrido" id="conRecorrido"${recAbierto ? " open" : ""}><summary><b>Recorrido de la guía</b><span class="hint">${nMov} movimiento(s)</span></summary>
     ${nAnul ? `<div class="recHdr"><button type="button" class="small" id="conVerAnul" aria-pressed="false">Ver lecturas corregidas (${nAnul})</button></div>` : ""}
-    <ol class="linea movs${nAnul ? " ocultaAnul" : ""}" id="conLinea">${todos.filter(e => e.tipo !== "ANULAR").map(e => liMov(e, `${e.sub ? "" : " · sin subir"}${anul.has(e.id) ? (motivoAnul.has(e.id) ? " · corregida: " + esc(motivoAnul.get(e.id)) : " · deshecha") : ""}`, anul.has(e.id))).join("")}</ol></details></div>`;
+    <ol class="linea movs${nAnul ? " ocultaAnul" : ""}" id="conLinea">${todos.filter(e => e.tipo !== "ANULAR").map((e, i, arr) => liMov(e, `${e.sub ? "" : " · sin subir"}${anul.has(e.id) ? (motivoAnul.has(e.id) ? " · corregida: " + esc(motivoAnul.get(e.id)) : " · deshecha") : ""}`, anul.has(e.id), e.tipo === "ASIGNADO" ? zonaAsig(arr, i) : "")).join("")}</ol></details></div>`;
   $("conRecorrido").ontoggle = ev => { prefs.conRecAbierto = ev.target.open; savePrefs(); };
   $("conNube").onclick = () => historialNube(g);
   if($("conVerAnul")) $("conVerAnul").onclick = ev => { const ver = $("conLinea").classList.toggle("ocultaAnul") === false;
@@ -225,8 +243,8 @@ async function historialNube(txt){
       const anul = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
       const vig = evs.filter(e => e.tipo !== "ANULAR").sort(ordenEv);
       return `<div class="ficha"><b class="guiaG">${esc(g)}</b>${resumenMov(vig.filter(e => !anul.has(e.id)))}
-        <p class="movTit">Movimientos (${vig.length})</p><ol class="linea movs">${vig.map(e =>
-        liMov(e, ` <span class="movDev">· celular ${esc(e.dev || "?")}${e.srv_at ? " · subido " + esc(fechaHora(e.srv_at)) : ""}${anul.has(e.id) ? " · deshecha" : ""}</span>`, anul.has(e.id))).join("")}</ol></div>`;
+        <p class="movTit">Movimientos (${vig.length})</p><ol class="linea movs">${vig.map((e, i) =>
+        liMov(e, ` <span class="movDev">· celular ${esc(e.dev || "?")}${e.srv_at ? " · subido " + esc(fechaHora(e.srv_at)) : ""}${anul.has(e.id) ? " · deshecha" : ""}</span>`, anul.has(e.id), e.tipo === "ASIGNADO" ? zonaAsig(vig, i) : "")).join("")}</ol></div>`;
     }).join("") + (rows.length >= 500 ? `<p class="hint">Se muestran los primeros 500 movimientos: escribe la guía completa.</p>` : "");
   }catch(e){ $("ltBody").innerHTML = `<p class="uerr">No se pudo consultar la nube (${esc(e.message || e)}).</p>`; }
 }

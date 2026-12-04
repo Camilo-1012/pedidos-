@@ -347,3 +347,5 @@ body[data-app="bodega"] .mov.t-ent .movTipo{color:#2e9b5f}
 body[data-app="bodega"] .mov.t-asig .movTipo{color:#3b82c4}
 body[data-app="bodega"] .mov.t-dev .movTipo{color:#d08a1e}
 @media (prefers-color-scheme: light){ body[data-app="bodega"] .mov .movRep{--movRep:#1f5f9e} }
+body[data-app="bodega"] .movRes .mrZona{border-color:#b08a2e;border-width:2px}
+body[data-app="bodega"] .mov .movZona{font-size:15px}

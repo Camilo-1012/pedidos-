@@ -102,7 +102,7 @@ test("histórico: una guía de hace 3 meses (que ya no está en el celular) se c
   ev("REP", null, { rid: "rj", nombre: "Jairo", activo: true }, 0, "Camilo");
   ev("LOTE", null, { lid: "l1", nombre: "Camión agosto", emp: "iMile" }, 1, "Ana");
   ev("RECIBIDO", "HIST000001", { lid: "l1", emp: "iMile" }, 2, "Ana");
-  ev("ASIGNADO", "HIST000001", { rid: "rj" }, 30, "Luis");
+  ev("ASIGNADO", "HIST000001", { rid: "rj", sal: 1, zona: "Toscana" }, 30, "Luis");
   ev("ENTREGADO", "HIST000001", { rid: "rj" }, 300, "Ana");
   const b = await celular(browser, nube, "Ana");
   await conectar(b.page, "despacho@b.co", "clave2");
@@ -114,7 +114,7 @@ test("histórico: una guía de hace 3 meses (que ya no está en el celular) se c
   // v2.94: el movimiento separa al repartidor de quién lo registró; resumen arriba.
   await expect(linea.nth(0)).toContainText("Recibida en bodega Camión agosto");
   await expect(linea.nth(0)).toContainText("Recibió: Ana · celular dVIEJO");
-  await expect(linea.nth(1)).toContainText("Despachada a Jairo");
+  await expect(linea.nth(1)).toContainText("Despachada a Jairo · zona Toscana · 1ª salida");
   await expect(linea.nth(1)).toContainText("Despachó: Luis");
   await expect(linea.nth(1).locator(".movRep")).toHaveText("Jairo");
   await expect(linea.nth(2)).toContainText("Entregada por Jairo · al cerrar la liquidación");
@@ -123,7 +123,8 @@ test("histórico: una guía de hace 3 meses (que ya no está en el celular) se c
   await expect(res.locator(".mrEst")).toContainText("Entregada");
   await expect(res).toContainText("Recibió Ana");
   await expect(res).toContainText("Despachó Luis");
-  await expect(res.locator(".mrRep")).toContainText("Repartidor Jairo");
+  await expect(res.locator(".mrRep")).toContainText("Repartidor Jairo 1ª salida");
+  await expect(res.locator(".mrZona")).toContainText("Zona Toscana");
   await expect(res.locator(".mrEnt")).toContainText("Entregó Jairo");
   await expect(res.locator(".mrEnt")).toContainText("registró Ana");
   await b.page.locator("#dlgLista .dlgHead button").click();
