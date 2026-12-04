@@ -152,9 +152,9 @@ async function confirmarLiquidacion(r){
    sale el acta (número AD-…, lista, totales por empresa, firmas) para WhatsApp, PDF y Excel. Nada se borra. */
 let RET = null;
 const devueltosDeProv = prov => paquetes(p => esDevuelto(p) && provDe(p) === prov);
-function numActa(prov){
+function numActa(prov, pre){
   const a = new Date(), ini = String(prov || "P").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
-  return `AD-${String(a.getFullYear()).slice(2)}${pad2(a.getMonth()+1)}${pad2(a.getDate())}-${pad2(a.getHours())}${pad2(a.getMinutes())}-${ini}`;
+  return `${pre || "AD"}-${String(a.getFullYear()).slice(2)}${pad2(a.getMonth()+1)}${pad2(a.getDate())}-${pad2(a.getHours())}${pad2(a.getMinutes())}-${ini}`;
 }
 $("devProvBtn").onclick = async () => {
   const devs = paquetes(esDevuelto);
@@ -228,13 +228,13 @@ function datosActa(acta){
   for(const p of PAQ.values()){ const e = p.evs.find(x => x.tipo === "RETORNO" && (x.d || {}).acta === acta); if(e) filas.push({p, e}); }
   filas.sort((a, b) => String(a.e.at).localeCompare(String(b.e.at)));
   const ps = filas.map(f => f.p), e0 = filas[0] && filas[0].e;
-  return {acta, filas, ps, prov: e0 ? e0.d.prov : "", fecha: e0 ? fechaHora(e0.at) : "", por: e0 ? e0.por : USER.name, emp: conteoEmp(ps)};
+  return {acta, filas, ps, prov: e0 ? e0.d.prov : "", fecha: e0 ? fechaHora(e0.at) : "", por: e0 ? e0.por : USER.name, emp: conteoEmp(ps), fz: !!(e0 && e0.d.fz)};
 }
 function htmlActa(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   const filas = d.filas.map(({p, e}, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(e.d.motivo || "")}</td><td>${esc(e.d.rid ? repNombre(e.d.rid) : "")}</td><td class="c"><span class="plChk"></span></td></tr>`).join("");
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Acta de devolución al proveedor</h1></div>
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>${d.fz ? "Acta de devolución · fuera de zona" : "Acta de devolución al proveedor"}</h1></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.acta)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Proveedor</span><b>${esc(d.prov)}</b></div>
@@ -249,17 +249,17 @@ function htmlActa(d){
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (proveedor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.prov)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <p class="plPie">Recibo los paquetes relacionados, devueltos por no poderse entregar. Documento de control interno · Ruta de Entregas · ${esc(d.fecha)}</p>
+    <p class="plPie">Recibo los paquetes relacionados, devueltos ${d.fz ? "por estar fuera de la zona de entrega (no se despacharon)" : "por no poderse entregar"}. Documento de control interno · Ruta de Entregas · ${esc(d.fecha)}</p>
   </div>`;
 }
-const textoActa = d => `Acta de devolución al proveedor ${d.acta}\nProveedor: ${d.prov} · ${d.fecha}\nPaquetes: ${d.ps.length}` +
+const textoActa = d => `Acta de devolución ${d.fz ? "(fuera de zona) " : "al proveedor "}${d.acta}\nProveedor: ${d.prov} · ${d.fecha}\nPaquetes: ${d.ps.length}` +
   (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + "\n" +
   d.filas.map(({p, e}, i) => `${i + 1}. ${p.guia}${p.emp ? " · " + p.emp : ""}${e.d.motivo ? " · " + e.d.motivo : ""}`).join("\n");
 function excelActa(d){
   descargarXlsx([{nombre: "Acta " + d.acta, anchos: [6, 22, 12, 26, 18, 16], filas: [
     [{v: "Acta de devolución al proveedor " + d.acta, b: true}], ["Proveedor", d.prov], ["Entregó (bodega)", d.por], ["Fecha", d.fecha], [],
     ["#", "Guía", "Empresa", "Motivo de la devolución", "Lo devolvió", "Volvió a bodega"],
-    ...d.filas.map(({p, e}, i) => [i + 1, p.guia, p.emp || "", e.d.motivo || "", e.d.rid ? repNombre(e.d.rid) : "", fechaHora(p.devAt)]),
+    ...d.filas.map(({p, e}, i) => [i + 1, p.guia, p.emp || "", e.d.motivo || "", e.d.rid ? repNombre(e.d.rid) : "", fechaHora(p.devAt || p.recibido)]),
     [], [{v: "Total", b: true}, {v: d.ps.length, b: true}], ...d.emp.map(([e, n]) => [e || "Sin empresa", n])]}],
     `acta-devolucion-${nombreArchivo(d.prov, "proveedor")}-${nombreArchivo(d.acta, "acta")}.xlsx`);
 }
@@ -295,6 +295,60 @@ $("devActas").onclick = () => {
 function pintarDevProv(){
   const n = paquetes(esDevuelto).length;
   $("devProvN").textContent = n; $("devProvN").hidden = !n;
+  const f = paquetes(fueraDeZona).length;
+  $("devFueraN").textContent = f; $("devFueraN").hidden = !f;
+}
+
+/* ===== v2.95: devolver al proveedor los paquetes fuera de zona =====
+   Paquetes en bodega que nunca se despacharon y cuya calle/carrera no cae en ninguna zona activa (no son de ninguna
+   ruta). Se le devuelven a su proveedor con un acta aparte (AF-…), motivo «Fuera de zona (Calle · Carrera)». Mismo
+   evento RETORNO {prov, acta, motivo, rid:"", fz:true}: sincroniza igual, sale de «en bodega», queda en el histórico y
+   en «Actas de devolución». Los que no tienen calle ni carrera (sin datos) no cuentan: van con la zona del repartidor. */
+const ubicTxtFz = p => [p.cl != null ? "Calle " + txtVia(p.cl) : "", p.kr != null ? "Carrera " + txtViaKr(p.kr) : ""].filter(Boolean).join(" · ");
+const fueraDeZona = p => enBodegaNuevo(p) && (p.cl != null || p.kr != null) && !p.zidManual && zonasActivas().length > 0 && !zonaDe(p)
+  && !p.evs.some(e => e.tipo === "ASIGNADO");
+$("devFueraBtn").onclick = async () => {
+  const fz = paquetes(fueraDeZona);
+  if(!fz.length){ toast("No hay paquetes fuera de zona en bodega (con dirección fuera de todas las zonas y sin despachar)."); return; }
+  const cp = conteoProv(fz);
+  const v = await pedir({title: "Devolver fuera de zona", msg: `Hay ${fz.length} paquete(s) en bodega con dirección fuera de todas las zonas y que nunca se despacharon. Elige a quién se los entregas: salen en una lista (todos marcados) y se registran con un acta aparte.`,
+    fields: [{id: "prov", label: "Proveedor", type: "select", options: cp.map(([pv, n]) => [pv, `${pv || "Sin proveedor"} · ${n} fuera de zona`])},
+      {id: "provN", label: "Si no tiene proveedor, nombre de quien recibe", type: "text", max: 30}],
+    yes: "Continuar", check: v => !v.prov && !v.provN.trim() ? "Escribe el nombre de quien recibe." : ""});
+  if(!v) return;
+  devolverFueraZona((v.prov || v.provN.trim()).slice(0, 30), v.prov);
+};
+function devolverFueraZona(prov, provFiltro){
+  const ps = paquetes(p => fueraDeZona(p) && provDe(p) === (provFiltro || "")).sort((a, b) => (a.cl ?? 999) - (b.cl ?? 999) || (a.kr ?? 999) - (b.kr ?? 999));
+  if(!ps.length){ toast("Ese proveedor no tiene paquetes fuera de zona."); return; }
+  const acta = numActa(prov, "AF");
+  mostrarListado("Fuera de zona · " + prov,
+    `<p class="hint">En bodega, sin despachar y con dirección fuera de todas las zonas. Quedan marcados todos: desmarca los que no le entregas a <b>${esc(prov)}</b>. Acta <b>${esc(acta)}</b>.</p>
+     <div class="row"><button type="button" class="small" id="fzTodos">Marcar todos</button><button type="button" class="small" id="fzNinguno">Desmarcar todos</button></div>
+     <ul class="lista" id="fzLista">${ps.map(p => `<li class="paq"><label class="chk rvChk"><input type="checkbox" data-fz="${esc(p.guia)}" checked> <span><b>${esc(p.guia)}</b> ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}<span class="hint"> · ${esc(ubicTxtFz(p))} · recibido ${esc(fechaHora(p.recibido))}</span></span></label></li>`).join("")}</ul>
+     <p class="hint" id="fzN" role="status"></p>`,
+    [["Cancelar", () => $("dlgLista").close()], ["Entregar", () => confirmarFz(), "primary"]]);
+  const chks = () => [...$("ltBody").querySelectorAll("input[data-fz]")];
+  const btn = [...$("ltActs").children].pop(); btn.id = "fzOk";
+  const cuenta = () => { const n = chks().filter(c => c.checked).length; $("fzN").textContent = `${n} de ${ps.length} marcado(s)`; btn.textContent = `Entregar ${n} a ${prov}`; btn.disabled = !n; };
+  chks().forEach(c => c.onchange = cuenta);
+  $("fzTodos").onclick = () => { chks().forEach(c => c.checked = true); cuenta(); };
+  $("fzNinguno").onclick = () => { chks().forEach(c => c.checked = false); cuenta(); };
+  cuenta();
+  async function confirmarFz(){
+    const gs = chks().filter(c => c.checked).map(c => c.dataset.fz);
+    if(!gs.length) return;
+    if(!await confirmar("Devolver fuera de zona", `Vas a registrar ${gs.length} paquete(s) fuera de zona como entregados a ${prov} (acta ${acta}). Confirma que se los estás entregando físicamente.`, "Sí, se los entrego")) return;
+    let n = 0;
+    for(const g of gs){
+      const p = paq(g); if(!p || !fueraDeZona(p)) continue;   // cambió mientras tanto (otro celular lo despachó o le puso zona)
+      registrar("RETORNO", g, {prov, acta, motivo: "Fuera de zona" + (ubicTxtFz(p) ? " (" + ubicTxtFz(p) + ")" : ""), rid: "", fz: true}); n++;
+    }
+    if($("dlgLista").open) $("dlgLista").close();
+    pintarTodo();
+    toast(`${n} paquete(s) fuera de zona entregados a ${prov} · acta ${acta}.`);
+    if(n) verActa(acta);
+  }
 }
 
 /* ===== v2.65: historial de devoluciones (para reclamos) =====
