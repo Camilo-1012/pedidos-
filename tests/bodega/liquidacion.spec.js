@@ -2,6 +2,8 @@
 // conteo desde movimientos (nube) igual al del celular.
 const { test, expect } = require("@playwright/test");
 const A = require("./ayuda");
+// Días y horas como en los celulares (Bogotá); GitHub corre en UTC.
+test.use({ timezoneId: "America/Bogota" });
 
 test("liquidación: conteos claros, hoja imprimible, imagen, Excel y cálculo de la nube igual al local", async ({ page }) => {
   const errs = A.vigilarErrores(page);
