@@ -123,7 +123,8 @@ test("histórico: una guía de hace 3 meses (que ya no está en el celular) se c
   await expect(res.locator(".mrEst")).toContainText("Entregada");
   await expect(res).toContainText("Recibió Ana");
   await expect(res).toContainText("Despachó Luis");
-  await expect(res.locator(".mrRep")).toContainText("Repartidor Jairo 1ª salida");
+  await expect(res.locator(".mrRep")).toContainText("Repartidor Jairo");
+  await expect(res).toContainText("1ª salida");
   await expect(res.locator(".mrZona")).toContainText("Zona Toscana");
   await expect(res.locator(".mrEnt")).toContainText("Entregó Jairo");
   await expect(res.locator(".mrEnt")).toContainText("registró Ana");

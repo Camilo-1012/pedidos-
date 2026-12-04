@@ -317,35 +317,60 @@ body[data-app="bodega"] .ahora li.mismo{padding:var(--sp-2);border-radius:var(--
 body[data-app="bodega"] .reps button.cargandoOtro{border-color:var(--info);box-shadow:inset 0 0 0 1px var(--info)}
 body[data-app="bodega"] .reps button.cargandoOtro::after{content:attr(data-cargando);display:block;margin-top:2px;font-size:var(--fs-xs);font-weight:700;color:var(--info)}
 
-/* v2.94: historial y recorrido más claros: resumen arriba y movimientos con repartidor resaltado y quién lo registró. */
-body[data-app="bodega"] .movRes{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
-body[data-app="bodega"] .movRes .mr{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface-2, transparent)}
-body[data-app="bodega"] .movRes .mr span{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
-body[data-app="bodega"] .movRes .mr b{font-size:18px;line-height:1.2;overflow-wrap:anywhere}
-body[data-app="bodega"] .movRes .mr small{font-size:12.5px;color:var(--muted)}
-body[data-app="bodega"] .movRes .mrRep,body[data-app="bodega"] .movRes .mrEnt{border-width:2px}
-body[data-app="bodega"] .movRes .mrRep{border-color:#3b82c4}
-body[data-app="bodega"] .movRes .mrEnt{border-color:#2e9b5f}
-body[data-app="bodega"] .movRes .mrDev{border-color:#d08a1e}
-body[data-app="bodega"] .movRes .mrEst{border-left-width:6px}
-body[data-app="bodega"] .movTit{margin:6px 0 0;font-weight:700;font-size:14px}
-body[data-app="bodega"] .linea.movs{gap:8px;padding-left:0;list-style:none}
-body[data-app="bodega"] .linea.movs li.mov{border-left:4px solid var(--line);padding:6px 10px;border-radius:6px;background:color-mix(in srgb,var(--line) 18%,transparent)}
+/* v2.94: historial y recorrido más claros. Resumen = etiqueta de estado + tres pasos (Recibida → Despachada → Entregada);
+   el color va solo en el indicador del paso. Movimientos con el repartidor resaltado y quién lo registró. */
+body[data-app="bodega"]{--c-rec:#7d8b93;--c-asig:#3b82c4;--c-ent:#2e9b5f;--c-dev:#d08a1e;--c-fal:#c0392b}
+body[data-app="bodega"] .fichaHist{gap:12px}
+body[data-app="bodega"] .fichaHist .guiaG{display:block}
+body[data-app="bodega"] .movRes{display:flex;flex-direction:column;gap:12px}
+body[data-app="bodega"] .mrEst{align-self:flex-start;display:inline-flex;align-items:center;gap:6px;padding:4px 12px;border-radius:999px;font-weight:700;font-size:14px;
+  background:color-mix(in srgb,var(--c) 16%,transparent);color:var(--c);border:1px solid color-mix(in srgb,var(--c) 45%,transparent)}
+body[data-app="bodega"] .mrEst::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c)}
+body[data-app="bodega"] .t-rec,body[data-app="bodega"] .t-esp{--c:var(--c-rec)}
+body[data-app="bodega"] .t-asig{--c:var(--c-asig)}
+body[data-app="bodega"] .t-ent{--c:var(--c-ent)}
+body[data-app="bodega"] .t-dev{--c:var(--c-dev)}
+body[data-app="bodega"] .t-fal,body[data-app="bodega"] .t-ret{--c:var(--c-fal)}
+body[data-app="bodega"] .mrPasos{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+body[data-app="bodega"] .paso{position:relative;display:grid;grid-template-columns:22px 1fr;gap:10px;padding-bottom:14px}
+body[data-app="bodega"] .paso:last-child{padding-bottom:0}
+body[data-app="bodega"] .paso:not(:last-child)::after{content:"";position:absolute;left:10px;top:20px;bottom:0;width:2px;background:var(--line)}
+body[data-app="bodega"] .pDot{width:14px;height:14px;margin:3px 4px 0;border-radius:50%;background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent)}
+body[data-app="bodega"] .paso.pend .pDot{background:transparent;border:2px solid var(--line);box-shadow:none}
+body[data-app="bodega"] .paso.pend .pTit{color:var(--muted)}
+body[data-app="bodega"] .pCuerpo p{margin:0}
+body[data-app="bodega"] .pTit{font-weight:800;font-size:16px;line-height:1.3}
+body[data-app="bodega"] .pTxt{font-size:15px;margin-top:2px}
+body[data-app="bodega"] .pMeta{font-size:13px;color:var(--muted);margin-top:2px}
+body[data-app="bodega"] .pDatos{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:6px;margin-top:8px}
+body[data-app="bodega"] .dato{display:flex;flex-direction:column;padding:6px 10px;border-radius:8px;background:color-mix(in srgb,var(--line) 30%,transparent)}
+body[data-app="bodega"] .dato span{font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+body[data-app="bodega"] .dato b{font-size:16px;line-height:1.25;overflow-wrap:anywhere}
+body[data-app="bodega"] .movTit{margin:4px 0 0;padding-top:12px;border-top:1px solid var(--line);font-weight:700;font-size:14px}
+body[data-app="bodega"] .linea.movs{gap:6px;padding-left:0;list-style:none}
+body[data-app="bodega"] .linea.movs li.mov{border-left:3px solid var(--c,var(--line));padding:6px 10px;border-radius:0 6px 6px 0;background:color-mix(in srgb,var(--line) 16%,transparent)}
 body[data-app="bodega"] .mov .movCab{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
-body[data-app="bodega"] .mov .movTipo{font-size:15px}
-body[data-app="bodega"] .mov .movQue{font-size:15px;margin-top:2px}
-body[data-app="bodega"] .mov .movRep{font-size:16px;color:var(--movRep,#5aa9ff)}
+body[data-app="bodega"] .mov .movCab time{font-size:13px}
+body[data-app="bodega"] .mov .movTipo{font-size:14.5px;color:var(--c,inherit)}
+body[data-app="bodega"] .mov.t-rec .movTipo,body[data-app="bodega"] .mov.t-esp .movTipo{color:inherit}
+body[data-app="bodega"] .mov .movQue{font-size:14.5px;margin-top:1px}
+body[data-app="bodega"] .mov .movRep{font-weight:700}
 body[data-app="bodega"] .mov .movNota{color:var(--muted)}
-body[data-app="bodega"] .mov .movPor{font-size:13px;color:var(--muted);margin-top:2px}
-body[data-app="bodega"] .mov .movPor b{color:inherit;filter:brightness(1.25)}
-body[data-app="bodega"] .t-asig{border-left-color:#3b82c4!important}
-body[data-app="bodega"] .t-ent{border-left-color:#2e9b5f!important}
-body[data-app="bodega"] .t-dev{border-left-color:#d08a1e!important}
-body[data-app="bodega"] .t-fal,body[data-app="bodega"] .t-ret{border-left-color:#c0392b!important}
-body[data-app="bodega"] .t-rec,body[data-app="bodega"] .t-esp{border-left-color:#7d8b93!important}
-body[data-app="bodega"] .mov.t-ent .movTipo{color:#2e9b5f}
-body[data-app="bodega"] .mov.t-asig .movTipo{color:#3b82c4}
-body[data-app="bodega"] .mov.t-dev .movTipo{color:#d08a1e}
-@media (prefers-color-scheme: light){ body[data-app="bodega"] .mov .movRep{--movRep:#1f5f9e} }
-body[data-app="bodega"] .movRes .mrZona{border-color:#b08a2e;border-width:2px}
-body[data-app="bodega"] .mov .movZona{font-size:15px}
+body[data-app="bodega"] .mov .movPor{font-size:12.5px;color:var(--muted);margin-top:2px}
+body[data-app="bodega"] .mov .movPor b{color:var(--ink)}
+@media (min-width:760px){
+  body[data-app="bodega"] .mrPasos{display:grid;grid-template-columns:repeat(3,1fr);gap:0}
+  body[data-app="bodega"] .paso{grid-template-columns:1fr;gap:8px;padding:0 14px 0 0}
+  body[data-app="bodega"] .paso:not(:last-child)::after{left:22px;right:0;top:9px;bottom:auto;width:auto;height:2px}
+  body[data-app="bodega"] .pDot{margin:2px 0 0}
+}
+body[data-app="bodega"] .mrPasos{align-items:start}
+body[data-app="bodega"] .mrPasos > li.paso{display:grid;align-items:start;margin:0}
+body[data-app="bodega"] .mrPasos > li.paso > .pDot{align-self:start;grid-row:1;position:relative;z-index:1}
+body[data-app="bodega"] .mrPasos > li.paso > .pCuerpo{grid-row:1;min-width:0}
+body[data-app="bodega"] .mrPasos > li.paso::before{content:none}
+body[data-app="bodega"] .pDatos{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media (min-width:760px){
+  body[data-app="bodega"] .mrPasos > li.paso > .pDot,body[data-app="bodega"] .mrPasos > li.paso > .pCuerpo{grid-row:auto}
+  body[data-app="bodega"] .pDatos{grid-template-columns:1fr}
+}

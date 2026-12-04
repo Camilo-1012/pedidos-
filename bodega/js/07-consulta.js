@@ -7,7 +7,7 @@ function detalleEv(e){
   const d = e.d || {};
   switch(e.tipo){
     case "ESPERADO": return (LOTES.get(d.lid) || {}).nombre || (d.lid ? "" : "sin lote");
-    case "RECIBIDO": return ((LOTES.get(d.lid) || {}).nombre || (d.lid ? "" : "sin lote")) + (d.al_despachar ? " · al despacharla (sin escaneo de recepción)" : d.al_importar ? " · al importar el listado" : "");
+    case "RECIBIDO": return ((LOTES.get(d.lid) || {}).nombre || (d.lid ? "" : "Sin lote")) + (d.al_despachar ? " · al despacharla (sin escaneo de recepción)" : d.al_importar ? " · al importar el listado" : "");
     case "ASIGNADO": return "a " + repNombre(d.rid) + (d.reasigna && d.de && d.de !== d.rid ? " (antes la tenía " + repNombre(d.de) + ")" : "") + (d.motivo ? " · " + d.motivo.toLowerCase() : "");
     case "DEVUELTO": return "por " + repNombre(d.rid) + (d.motivo ? " · " + d.motivo : "");
     case "ENTREGADO": return d.por_rep ? "reportó " + repNombre(d.rid) + " desde su app" : "al liquidar a " + repNombre(d.rid);
@@ -59,7 +59,8 @@ function liMov(e, extra, anulado, zona){
     <div class="movQue">${queEv(e, zona)}</div>
     <div class="movPor">${esc(rolEv(e))}: <b>${esc(e.por || "?")}</b>${extra || ""}</div></li>`;
 }
-// Resumen arriba: estado final, quién la recibió, quién la despachó, a qué repartidor y quién la entregó/devolvió.
+// Resumen arriba (v2.94): estado y el recorrido en tres pasos —Recibida → Despachada (quién despachó, a qué repartidor,
+// zona y salida) → Entregada / Devuelta / pendiente—, con el color solo en el indicador de cada paso.
 function resumenMov(evs){
   const ult = t => [...evs].reverse().find(e => t.includes(e.tipo));
   const iAsg = evs.map(e => e.tipo).lastIndexOf("ASIGNADO"), zona = iAsg >= 0 ? zonaAsig(evs, iAsg) : "";
@@ -67,19 +68,25 @@ function resumenMov(evs){
   const nSal = evs.filter(e => e.tipo === "ASIGNADO" && !(e.d || {}).reasigna).length;
   const est = !fin ? ["Sin recibir", "esp"] : {RECIBIDO: ["En bodega", "rec"], ASIGNADO: ["En ruta", "asig"], DEVUELTO: ["Devuelta a la bodega", "dev"], ENTREGADO: ["Entregada", "ent"],
     FALTANTE: [(fin.d || {}).aj ? "Puesta en 0" : "Faltante", "fal"], RETORNO: ["Devuelta al proveedor", "ret"]}[fin.tipo];
-  const fila = (k, quien, det, cls) => `<div class="mr${cls ? " " + cls : ""}"><span>${esc(k)}</span> <b>${esc(quien)}</b>${det ? ` <small>${esc(det)}</small>` : ""}</div>`;
   const lote = rec && LOTES.get((rec.d || {}).lid);
-  let cierre = "";
-  if(fin && fin.tipo === "ENTREGADO") cierre = fila("Entregó", repNombre(fin.d.rid), `${fechaHora(fin.at)} · ${fin.d.por_rep ? "lo reportó en su app" : "al cerrar la liquidación (registró " + (fin.por || "?") + ")"}`, "mrEnt");
-  else if(fin && fin.tipo === "DEVUELTO") cierre = fila("Devolvió", repNombre(fin.d.rid), `${fechaHora(fin.at)}${fin.d.motivo ? " · " + fin.d.motivo : ""} · la recibió ${fin.por || "?"}`, "mrDev");
-  else if(fin && fin.tipo === "RETORNO") cierre = fila("Devuelta al proveedor", fin.d.prov || "proveedor", `${fechaHora(fin.at)}${fin.d.acta ? " · acta " + fin.d.acta : ""} · registró ${fin.por || "?"}`);
-  return `<div class="movRes">
-    <div class="mr mrEst t-${est[1]}"><span>Estado</span> <b>${esc(est[0])}</b></div>
-    ${rec ? fila("Recibió", rec.por || "?", `${fechaHora(rec.at)}${lote && lote.nombre ? " · cargue " + lote.nombre : ""}`) : ""}
-    ${asg ? fila("Despachó", asg.por || "?", fechaHora(asg.at) + (nSal > 1 ? ` · salió ${nSal} veces` : "")) : ""}
-    ${asg ? fila("Repartidor", repNombre(asg.d.rid), [salTxt(asg.d), fin && fin.tipo === "ASIGNADO" ? "la tiene ahora" : ""].filter(Boolean).join(" · "), "mrRep") : ""}
-    ${asg ? fila("Zona", zona || "Sin zona", "para la que iba", "mrZona") : ""}
-    ${cierre}</div>`;
+  const paso = (cls, tit, quien, meta, extra, hecho) => `<li class="paso t-${cls}${hecho === false ? " pend" : ""}"><span class="pDot" aria-hidden="true"></span>
+    <div class="pCuerpo"><p class="pTit">${esc(tit)}</p>${quien ? `<p class="pTxt">${quien}</p>` : ""}${meta ? `<p class="pMeta">${esc(meta)}</p>` : ""}${extra || ""}</div></li>`;
+  const b = t => `<b>${esc(t)}</b>`;
+  const p1 = rec ? paso("rec", "Recibida", "Recibió " + b(rec.por || "?"), fechaHora(rec.at) + (lote && lote.nombre ? " · cargue " + lote.nombre : ""))
+    : paso("rec", "Recibida", "", "Sin recepción registrada", "", false);
+  const datos = asg ? `<div class="pDatos">
+      <div class="dato mrRep"><span>Repartidor</span> <b>${esc(repNombre(asg.d.rid))}</b></div>
+      <div class="dato mrZona"><span>Zona</span> <b>${esc(zona || "Sin zona")}</b></div>
+</div>` : "";
+  const p2 = asg ? paso("asig", "Despachada", "Despachó " + b(asg.por || "?"), [fechaHora(asg.at), salTxt(asg.d), nSal > 1 ? `salió ${nSal} veces` : ""].filter(Boolean).join(" · "), datos)
+    : paso("asig", "Despachada", "", "Aún no se despacha", "", false);
+  let p3;
+  if(fin && fin.tipo === "ENTREGADO") p3 = paso("ent mrEnt", "Entregada", "Entregó " + b(repNombre(fin.d.rid)), `${fechaHora(fin.at)} · ${fin.d.por_rep ? "lo reportó en su app" : "al cerrar la liquidación · registró " + (fin.por || "?")}`);
+  else if(fin && fin.tipo === "DEVUELTO") p3 = paso("dev", "Devuelta", "Devolvió " + b(repNombre(fin.d.rid)), `${fechaHora(fin.at)}${fin.d.motivo ? " · " + fin.d.motivo : ""} · la recibió ${fin.por || "?"}`);
+  else if(fin && fin.tipo === "RETORNO") p3 = paso("ret", "Devuelta al proveedor", b(fin.d.prov || "Proveedor"), `${fechaHora(fin.at)}${fin.d.acta ? " · acta " + fin.d.acta : ""} · registró ${fin.por || "?"}`);
+  else if(fin && fin.tipo === "FALTANTE") p3 = paso("fal", est[0], "", `${fechaHora(fin.at)} · registró ${fin.por || "?"}`);
+  else p3 = paso("ent", "Entregada", "", fin && fin.tipo === "ASIGNADO" ? "Pendiente: la tiene el repartidor" : "Pendiente", "", false);
+  return `<div class="movRes"><span class="mrEst t-${est[1]}">${esc(est[0])}</span><ol class="mrPasos">${p1}${p2}${p3}</ol></div>`;
 }
 /* v2.81: «¿Quién la tiene?» — respuesta directa arriba de la ficha: un repartidor (y desde cuándo), la bodega, el
    proveedor, aún sin llegar, entregada o faltante. Sale del estado calculado (mismos datos en los dos celulares). */
@@ -242,7 +249,7 @@ async function historialNube(txt){
     $("ltBody").innerHTML = [...porGuia].map(([g, evs]) => {
       const anul = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
       const vig = evs.filter(e => e.tipo !== "ANULAR").sort(ordenEv);
-      return `<div class="ficha"><b class="guiaG">${esc(g)}</b>${resumenMov(vig.filter(e => !anul.has(e.id)))}
+      return `<div class="ficha fichaHist"><b class="guiaG">${esc(g)}</b>${resumenMov(vig.filter(e => !anul.has(e.id)))}
         <p class="movTit">Movimientos (${vig.length})</p><ol class="linea movs">${vig.map((e, i) =>
         liMov(e, ` <span class="movDev">· celular ${esc(e.dev || "?")}${e.srv_at ? " · subido " + esc(fechaHora(e.srv_at)) : ""}${anul.has(e.id) ? " · deshecha" : ""}</span>`, anul.has(e.id), e.tipo === "ASIGNADO" ? zonaAsig(vig, i) : "")).join("")}</ol></div>`;
     }).join("") + (rows.length >= 500 ? `<p class="hint">Se muestran los primeros 500 movimientos: escribe la guía completa.</p>` : "");
