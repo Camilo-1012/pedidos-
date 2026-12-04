@@ -55,7 +55,9 @@ function salidaDe(evs, i){
   const rid = (evs[i].d || {}).rid; let at = "";
   for(let k = i - 1; k >= 0; k--){
     const e = evs[k], d = e.d || {};
-    if(e.tipo === "ASIGNADO"){ if(rid && d.rid && d.rid !== rid) break; at = e.at; continue; }
+    // v2.93: la salida es el despacho más cercano antes de la entrega (si se le volvió a dar otro día —salió otra vez,
+    // cambio de zona—, la entrega cuenta el día de esa última salida; así cuadra con la tabla por día).
+    if(e.tipo === "ASIGNADO"){ if(rid && d.rid && d.rid !== rid) break; at = e.at; break; }
     // Recibir y despachar en el mismo escaneo (guía sin recepción) quedan con la misma hora y su orden puede salir
     // invertido: un RECIBIDO antes de encontrar el despacho no corta.
     if(e.tipo === "RECIBIDO" && !at) continue;
@@ -85,9 +87,10 @@ function resumenQuincena(rid, q){
   const ent = xn ? xn.ent : entregadosDe(rid, q), pg = pagosDe(rid, q);
   const pagN = pg.reduce((a, p) => a + (+p.n || 0), 0), pagV = pg.reduce((a, p) => a + (+p.valor || 0), 0);
   const pendN = Math.max(0, ent.length - pagN), tarifa = tarifaActual();
-  const loc = xn ? null : conteosLocales(rid, q);
-  return {q, ent, n: ent.length, valor: ent.length * tarifa, pagN, pagV, pendN, pendV: pendN * tarifa, dev: xn ? xn.dev : devueltosDe(rid, q),
-    llev: xn ? xn.llev.size : loc.llev, llevDet: xn ? (xn.det || []) : loc.det, llevNo: xn ? (xn.no || []) : loc.no, fal: xn ? xn.fal : loc.fal, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
+  const loc = xn ? null : conteosLocales(rid, q), det = xn ? (xn.det || []) : loc.det, cuadre = cuadreDe(det, ent);
+  // v2.93: devueltos y faltantes salen del resultado de cada salida (así llevados = suma de resultados, sin diferencias).
+  return {q, ent, n: ent.length, valor: ent.length * tarifa, pagN, pagV, pendN, pendV: pendN * tarifa, dev: cuadre.dev,
+    llev: det.length, llevDet: det, llevNo: xn ? (xn.no || []) : loc.no, fal: cuadre.fal, cuadre, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
 }
 // Acumulado pendiente de todas las quincenas con datos en este celular.
 function pendienteTotal(rid){
@@ -124,6 +127,7 @@ function abrirPagos(){
         <div class="pgCuenta"><span><b>${s.llev}</b> llevados</span><span class="ok"><b>${s.n}</b> entregados</span><span><b>${s.dev}</b> devueltos</span>${s.fal ? `<span><b>${s.fal}</b> faltantes</span>` : ""}</div>
         <div class="hint">${s.n} entregado(s) × ${pesos(tarifaActual())}${s.dev ? ` · ${s.dev} devuelto(s), no se pagan` : ""}${s.enRuta ? ` · ${s.enRuta} en ruta ahora` : ""}</div>
         <div class="hint">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : s.n ? " · ✓ al día" : ""}</div>
+        ${["fal", "ruta", "otraSalida", "otro", "bodega"].some(k => s.cuadre[k]) ? `<div class="hint pgCuadre">${esc(textoCuadre(s.cuadre))}</div>` : ""}
         ${s.llevNo.length ? `<div class="hint">${s.llevNo.length} guía(s) escaneadas a su nombre por error (pasaron a otro el mismo día) no cuentan como llevadas.</div>` : ""}
         ${t.n > s.pendN ? `<div class="hint">Acumulado pendiente (todas las quincenas): <b>${t.n} = ${pesos(t.valor)}</b></div>` : ""}
         <div class="row">
@@ -205,22 +209,57 @@ const NUBE_Q = new Map();   // q → Map(rid → {ent:[{guia, emp, cerrado, porR
 // La quincena está completa en el celular si empezó hace menos de 29 días (los paquetes cerrados se purgan a los 30).
 const qLocal = q => rangoQuincena(q)[0].getTime() >= Date.now() - 29 * 864e5;
 function conteosLocales(rid, q){
-  let fal = 0; const det = [], no = [];
-  for(const e of EV.values()) if(e.tipo === "FALTANTE" && e.d && e.d.rid === rid && !anuladoEv(e.id) && quincenaDe(e.at) === q) fal++;
+  const det = [], no = [];
   for(const p of PAQ.values()){
     if(!p.evs.some(e => e.tipo === "ASIGNADO" && e.d && e.d.rid === rid)) continue;
     for(const x of llevadasPorDia(p.evs, q)) if(x.rid === rid) (x.cuenta ? det : no).push(x);
   }
   det.sort((a, b) => a.at.localeCompare(b.at)); no.sort((a, b) => a.at.localeCompare(b.at));
-  return {llev: det.length, det, no, fal};
+  return {llev: det.length, det, no};
 }
 /* v2.92: «llevados» como las planillas (y el script de Supabase): cada día que la guía sale con él cuenta una vez ese
    día; si salió el 1, volvió y salió otra vez el 2, cuenta el 1 y el 2. Devuelve una fila por guía, repartidor y día. */
 function llevadasPorDia(evs, q){
   const dias = new Set(evs.filter(e => e.tipo === "ASIGNADO" && e.d && e.d.rid && quincenaDe(e.at) === q).map(e => diaDe(e.at)));
   const out = [];
-  for(const dia of dias) for(const [rid, x] of llevadosGuia(evs, at => diaDe(at) === dia)) out.push({...x, rid});
+  for(const dia of dias) for(const [rid, x] of llevadosGuia(evs, at => diaDe(at) === dia))
+    out.push(x.cuenta ? {...x, rid, ...destinoSalida(evs, rid, x.at)} : {...x, rid, cat: "error"});
   return out;
+}
+/* v2.93: cómo terminó CADA salida (cuadre sin diferencias). Desde el despacho hasta la siguiente salida de la guía
+   (a otro repartidor, o a él otro día), lo último que pasó: entregada / devuelta / faltante; si no pasó nada, sigue en
+   ruta. Una guía cerrada como «Entregado» en la liquidación que después volvió a salir NO fue una entrega de esa salida
+   (volvió a la bodega): «otraSalida» si volvió a salir con él, «otro» si la llevó (y entregó) otro repartidor.
+   cat: ent | dev | fal | ruta | otraSalida | otro | bodega. Siempre: llevados = suma de las categorías. */
+const CAT_TXT = {ent: "Entregadas (se pagan)", dev: "Devueltas", fal: "Faltantes", ruta: "En ruta (sin liquidar)",
+  otraSalida: "Volvieron a salir con el mismo repartidor otro día", otro: "Las terminó otro repartidor", bodega: "Volvieron a la bodega sin registrar devolución"};
+const CAT_ORDEN = ["ent", "dev", "fal", "ruta", "otraSalida", "otro", "bodega"];
+function destinoSalida(evs, rid, at){
+  const i = evs.findIndex(e => e.tipo === "ASIGNADO" && e.d && e.d.rid === rid && e.at === at), dia = diaDe(at);
+  let est = null, rec = false, sig = null;
+  for(let k = i + 1; k < evs.length; k++){
+    const e = evs[k], d = e.d || {};
+    if(e.tipo === "ASIGNADO"){ if(d.rid === rid && diaDe(e.at) === dia) continue; sig = e; break; }
+    if(e.tipo === "RECIBIDO"){ if(e.at !== at) rec = true; continue; }
+    if(e.tipo === "ENTREGADO" || e.tipo === "DEVUELTO" || e.tipo === "FALTANTE" || e.tipo === "RETORNO") est = e;
+  }
+  const quien = e => repNombre(e.d.rid), cuando = e => diaTxt(diaDe(e.at));
+  if(est && (est.tipo === "DEVUELTO" || est.tipo === "RETORNO")) return {cat: "dev", fin: est.tipo === "RETORNO" ? "Devuelta (y entregada al proveedor)" : "Devuelta" + (est.d.motivo ? " · " + est.d.motivo : "")};
+  if(est && est.tipo === "FALTANTE") return {cat: "fal", fin: est.d.aj ? "Puesta en 0 (ajuste " + est.d.aj + ")" : "Faltante"};
+  if(est && est.tipo === "ENTREGADO"){
+    if(!sig) return (est.d.rid || rid) === rid ? {cat: "ent", fin: "Entregada"} : {cat: "otro", fin: "Entregada por " + quien(est)};
+    if(sig.d.rid === rid) return {cat: "otraSalida", fin: `Se cerró como entregada pero volvió a salir con el mismo repartidor el ${cuando(sig)} (cuenta en esa salida)`};
+    return {cat: "otro", fin: `Se cerró como entregada pero volvió a la bodega y la llevó ${quien(sig)} el ${cuando(sig)} (se le paga a quien la entregó)`};
+  }
+  if(sig) return sig.d.rid === rid ? {cat: "otraSalida", fin: `Siguió en ruta y volvió a salir el ${cuando(sig)}`} : {cat: "otro", fin: `Pasó a ${quien(sig)} el ${cuando(sig)}`};
+  if(rec) return {cat: "bodega", fin: "Volvió a la bodega sin registrar devolución"};
+  return {cat: "ruta", fin: "En ruta (sin liquidar)"};
+}
+function cuadreDe(det, ent){
+  const c = Object.fromEntries(CAT_ORDEN.map(k => [k, 0])); det.forEach(x => { c[x.cat] = (c[x.cat] || 0) + 1; });
+  c.llev = det.length; c.pagados = ent.length; c.sinSalida = Math.max(0, ent.length - c.ent);   // entregados cuya salida no está en la quincena
+  c.ok = CAT_ORDEN.reduce((a, k) => a + c[k], 0) === c.llev && c.ent + c.sinSalida === c.pagados;
+  return c;
 }
 /* v2.90: «llevados» = guías que de verdad salieron con el repartidor en la quincena. Antes contaba toda guía escaneada
    a su nombre aunque se corrigiera: si se le cargó por error y el MISMO DÍA pasó a otro repartidor (escaneada a otro,
@@ -318,15 +357,16 @@ function htmlLiq(d){
     <section class="plRes liqRes">${caja(d.s.llev, "llevados")}${caja(d.s.n, "entregados (se pagan)", "tot")}${caja(d.s.dev, "devueltos")}${d.s.fal ? caja(d.s.fal, "faltantes") : ""}${d.efect != null ? caja(d.efect + " %", "efectividad") : ""}</section>
     <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}</section>
     ${d.emp.length ? `<p class="liqNota">Entregados por empresa: ${d.emp.map(([e, n]) => `${esc(e || "Sin empresa")} ${n}`).join(" · ")}</p>` : ""}
+    ${htmlCuadre(d)}
     <h2 class="liqTit">Por día de salida</h2>
     <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Llevados</th><th class="n">Entregados</th><th class="n">Valor</th></tr></thead>
       <tbody>${d.dias.map(([dia, l, n]) => `<tr><td>${esc(diaTxt(dia))}</td><td class="n">${l}</td><td class="n">${n}</td><td class="n">${pesos(n * d.tarifa)}</td></tr>`).join("") || `<tr><td colspan="4" class="plVacio">Sin movimientos en esta quincena.</td></tr>`}
         <tr class="plTot"><td>Total</td><td class="n">${d.s.llev}</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
-    <p class="liqNota">Cada entregado cuenta el día que salió con él, aunque la liquidación se haya cerrado después.</p>
+    <p class="liqNota">Cada entregado cuenta el día que salió con el repartidor, aunque la liquidación se haya cerrado después.</p>
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
       <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2 class="liqTit">Guías llevadas (${d.s.llev})</h2>
-    <p class="liqNota">Como en las planillas: cada día que salió con él (si volvió y salió otra vez, cuenta otra vez ese día). Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
+    <p class="liqNota">Como en las planillas: cada día que salió con el repartidor (si volvió y salió otra vez, cuenta otra vez ese día). Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
     <table class="plTb liqLlev"><thead><tr><th class="c">#</th><th>Guía</th><th>Salió</th><th>Cómo terminó</th></tr></thead>
       <tbody>${d.s.llevDet.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("") || `<tr><td colspan="4" class="plVacio">Sin guías llevadas.</td></tr>`}</tbody></table>
     ${d.s.llevNo.length ? `<h2 class="liqTit">No cuentan como llevadas (${d.s.llevNo.length})</h2><p class="liqNota">Se escanearon a su nombre y el mismo día pasaron a otro repartidor sin que él reportara nada (despacho corregido).</p>
@@ -342,8 +382,25 @@ function htmlLiq(d){
     <p class="plPie">Se pagan solo los paquetes entregados (${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)}). Devoluciones, faltantes y lo que sigue en ruta no se pagan.${d.s.nube ? " Datos traídos de la nube." : ""} Documento de control interno · ${esc(d.gen)}</p>
   </div>`;
 }
+// v2.93: cuadre de lo llevado: cada salida con su resultado; la suma siempre da los llevados.
+const REVISAR = x => x.cat === "otro" || x.cat === "bodega" || (x.cat === "otraSalida" && /cerró como entregada/.test(x.fin));
+function htmlCuadre(d){
+  const c = d.s.cuadre, rev = d.s.llevDet.filter(REVISAR);
+  const filas = CAT_ORDEN.filter(k => c[k] || k === "ent" || k === "dev").map(k => `<tr${k === "ent" ? ' class="liqPaga"' : ""}><td>${esc(CAT_TXT[k])}</td><td class="n">${c[k]}</td></tr>`).join("");
+  return `<h2 class="liqTit">Cuadre de lo llevado</h2>
+    <table class="plTb liqCuadre"><tbody>${filas}
+      <tr class="plTot"><td>Llevados (suma)</td><td class="n">${c.llev}</td></tr>
+      ${c.sinSalida ? `<tr><td>Entregadas sin despacho registrado (se pagan)</td><td class="n">${c.sinSalida}</td></tr>` : ""}
+      <tr class="plTot"><td>Se pagan</td><td class="n">${d.s.n}</td></tr></tbody></table>
+    ${c.ok ? "" : `<p class="alerta">⚠ El cuadre no cierra: revisar con el administrador antes de pagar.</p>`}
+    ${rev.length ? `<p class="liqNota"><b>Para revisar (${rev.length}):</b> se cerraron como entregadas y no terminaron en una entrega de esta salida; no se pagan aquí.</p>
+    <table class="plTb liqRevisar"><thead><tr><th class="c">#</th><th>Guía</th><th>Salió</th><th>Qué pasó</th></tr></thead>
+      <tbody>${rev.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("")}</tbody></table>` : ""}`;
+}
+const textoCuadre = c => "Cuadre: " + CAT_ORDEN.filter(k => c[k]).map(k => `${CAT_TXT[k]} ${c[k]}`).join(" · ") + ` = ${c.llev} llevados`;
 const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincena: ${d.quincena} · se paga el ${d.diaPago}\n` +
   `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
+  textoCuadre(d.s.cuadre) + "\n" +
   `Valor: ${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
   (d.dias.length ? "Por día de salida (llevados/entregados): " + d.dias.map(([dia, l, n]) => `${diaTxt(dia)} ${l}/${n}`).join(" · ") : "");
 function excelLiq(d){
@@ -351,6 +408,9 @@ function excelLiq(d){
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.tarifa], [],
     ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
     ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], [],
+    [{v: "Cuadre de lo llevado", b: true}, {v: "Guías", b: true}], ...CAT_ORDEN.filter(k => d.s.cuadre[k] || k === "ent" || k === "dev").map(k => [CAT_TXT[k], d.s.cuadre[k]]),
+    [{v: "Llevados (suma)", b: true}, {v: d.s.cuadre.llev, b: true}], ...(d.s.cuadre.sinSalida ? [["Entregadas sin despacho registrado", d.s.cuadre.sinSalida]] : []), [{v: "Se pagan", b: true}, {v: d.s.n, b: true}], [],
+    ...(d.s.llevDet.some(REVISAR) ? [[{v: "Para revisar (no se le pagan)", b: true}], ["Guía", "Salió", "Qué pasó"].map(v => ({v, b: true})), ...d.s.llevDet.filter(REVISAR).map(x => [x.guia, fechaHora(x.at), x.fin]), []] : []),
     ["Día de salida", "Llevados", "Entregados", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, l, n]) => [diaTxt(dia), l, n, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.llev, b: true}, {v: d.s.n, b: true}, {v: d.s.valor, b: true}], [],
     ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at), p.n, p.valor, p.por || ""]), []] : []),
     ["#", "Guía", "Empresa", "Salió", "Entregada (cierre)", "Cómo"].map(v => ({v, b: true})),
@@ -368,7 +428,7 @@ function imagenLiq(d){
   const n = d.s.ent.length, K = Math.max(1, Math.min(3, Math.ceil(n / 25))), R = Math.max(1, Math.ceil(n / K));
   const P = 40, IZQ = 600, CW = 620, GAP = 28, RH = 44, CAB = 150;
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
-  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 330;
+  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370;
   const H = Math.max(900, CAB + 40 + 60 + R * RH + 80, altoIzq);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
@@ -385,7 +445,10 @@ function imagenLiq(d){
   const w2 = (IZQ - 16) / 2;
   caja(P, y, w2, d.s.n, "entregados (se pagan)", "#fff4cc"); caja(P + w2 + 16, y, w2, d.s.llev, "llevados", "#eef2f3"); y += 128;
   caja(P, y, w2, pesos(d.s.valor), "valor quincena", "#fff4cc"); caja(P + w2 + 16, y, w2, pesos(d.s.pendV), d.s.pendV ? "por pagar" : "por pagar (al día)", "#eef2f3"); y += 146;
-  txt(`Devueltos ${d.s.dev}${d.s.fal ? " · Faltantes " + d.s.fal : ""}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 46;
+  const cc = d.s.cuadre, otros = ["fal", "ruta", "otraSalida", "otro", "bodega"].filter(k => cc[k]).map(k => `${CAT_TXT[k].replace(" (sin liquidar)", "")} ${cc[k]}`);
+  txt(`Devueltas ${cc.dev}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 30;
+  if(otros.length){ txt(otros.join(" · "), P, y, F(600, 19), "#8a4b00"); y += 30; }
+  y += 16;
   txt("Por día de salida", P, y, F(800, 24)); y += 14;
   const cL = P + IZQ - 330, cE = P + IZQ - 180;
   g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Llevados", cL, y + 28, F(700, 18), "#fff", "right"); txt("Entregados", cE, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;

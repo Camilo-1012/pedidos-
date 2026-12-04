@@ -313,3 +313,6 @@ button.bad{color:var(--bad);border-color:currentColor}
 .plTb tr.plTot td{background:#e9eeee;font-weight:800}
 .liqRes .plBox b{font-size:20px}
 @media print{ .liqAviso{display:none!important} .liqGuias tr{break-inside:avoid} }
+.liqCuadre{width:auto;min-width:min(420px,calc(100% - 36px))}
+.liqCuadre tr.liqPaga td{font-weight:800}
+.liqRevisar td:last-child{color:#8a4b00}
