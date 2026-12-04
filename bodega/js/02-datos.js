@@ -270,11 +270,13 @@ function resumenDia(dia){
       const rid = (e.d || {}).rid, k = e.tipo + "|" + rid;
       if(vistos.has(k)) continue; vistos.add(k);
       if(e.tipo === "RECIBIDO") recibidos++;
-      else if(e.tipo === "ASIGNADO") fila(rid).asignados++;
       else if(e.tipo === "DEVUELTO") fila(rid).devueltos++;
       else if(e.tipo === "ENTREGADO") fila(rid).entregados++;
       else if(e.tipo === "FALTANTE" && rid) fila(rid).faltantes++;   // v2.88: el ajuste «Poner en 0» no tiene repartidor
     }
+    // v2.90: asignados = guías que salieron con él ese día (una vez); no cuenta la escaneada por error que pasó a otro ese día.
+    if(p.evs.some(e => e.tipo === "ASIGNADO" && diaDe(e.at) === dia))
+      for(const [rid, x] of llevadosGuia(p.evs, at => diaDe(at) === dia)) if(x.cuenta) fila(rid).asignados++;
   }
   return {recibidos, filas: [...filas.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"))};
 }

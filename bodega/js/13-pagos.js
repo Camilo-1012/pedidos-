@@ -61,13 +61,13 @@ function devueltosDe(rid, q){
 const anuladoEv = (() => { let cache = null, tam = -1; return id => { if(tam !== EV.size){ cache = new Set([...EV.values()].filter(e => e.tipo === "ANULAR").map(e => e.d.ref)); tam = EV.size; } return cache.has(id); }; })();
 const pagosDe = (rid, q) => PAGOS.filter(p => p.rid === rid && p.q === q);
 function resumenQuincena(rid, q){
-  const nube = !qLocal(q) && NUBE_Q.get(q), xn = nube && (nube.get(rid) || {ent: [], llev: new Set(), dev: 0, fal: 0});
+  const nube = !qLocal(q) && NUBE_Q.get(q), xn = nube && (nube.get(rid) || {ent: [], llev: new Set(), det: [], no: [], dev: 0, fal: 0});
   const ent = xn ? xn.ent : entregadosDe(rid, q), pg = pagosDe(rid, q);
   const pagN = pg.reduce((a, p) => a + (+p.n || 0), 0), pagV = pg.reduce((a, p) => a + (+p.valor || 0), 0);
   const pendN = Math.max(0, ent.length - pagN), tarifa = tarifaActual();
   const loc = xn ? null : conteosLocales(rid, q);
   return {q, ent, n: ent.length, valor: ent.length * tarifa, pagN, pagV, pendN, pendV: pendN * tarifa, dev: xn ? xn.dev : devueltosDe(rid, q),
-    llev: xn ? xn.llev.size : loc.llev, fal: xn ? xn.fal : loc.fal, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
+    llev: xn ? xn.llev.size : loc.llev, llevDet: xn ? (xn.det || []) : loc.det, llevNo: xn ? (xn.no || []) : loc.no, fal: xn ? xn.fal : loc.fal, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
 }
 // Acumulado pendiente de todas las quincenas con datos en este celular.
 function pendienteTotal(rid){
@@ -104,6 +104,7 @@ function abrirPagos(){
         <div class="pgCuenta"><span><b>${s.llev}</b> llevados</span><span class="ok"><b>${s.n}</b> entregados</span><span><b>${s.dev}</b> devueltos</span>${s.fal ? `<span><b>${s.fal}</b> faltantes</span>` : ""}</div>
         <div class="hint">${s.n} entregado(s) × ${pesos(tarifaActual())}${s.dev ? ` · ${s.dev} devuelto(s), no se pagan` : ""}${s.enRuta ? ` · ${s.enRuta} en ruta ahora` : ""}</div>
         <div class="hint">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : s.n ? " · ✓ al día" : ""}</div>
+        ${s.llevNo.length ? `<div class="hint">${s.llevNo.length} guía(s) escaneadas a su nombre por error (pasaron a otro el mismo día) no cuentan como llevadas.</div>` : ""}
         ${t.n > s.pendN ? `<div class="hint">Acumulado pendiente (todas las quincenas): <b>${t.n} = ${pesos(t.valor)}</b></div>` : ""}
         <div class="row">
           ${s.pendN ? `<button type="button" class="small primary" data-a="pagar">Marcar pagado ${pesos(s.pendV)}</button>` : ""}
@@ -184,12 +185,44 @@ const NUBE_Q = new Map();   // q → Map(rid → {ent:[{guia, emp, cerrado, porR
 // La quincena está completa en el celular si empezó hace menos de 29 días (los paquetes cerrados se purgan a los 30).
 const qLocal = q => rangoQuincena(q)[0].getTime() >= Date.now() - 29 * 864e5;
 function conteosLocales(rid, q){
-  const llev = new Set(); let fal = 0;
-  for(const e of EV.values()){
-    if(!e.d || e.d.rid !== rid || anuladoEv(e.id) || quincenaDe(e.at) !== q) continue;
-    if(e.tipo === "ASIGNADO" && e.guia) llev.add(e.guia); else if(e.tipo === "FALTANTE") fal++;
+  let fal = 0; const det = [], no = [];
+  for(const e of EV.values()) if(e.tipo === "FALTANTE" && e.d && e.d.rid === rid && !anuladoEv(e.id) && quincenaDe(e.at) === q) fal++;
+  for(const p of PAQ.values()){
+    if(!p.evs.some(e => e.tipo === "ASIGNADO" && e.d && e.d.rid === rid)) continue;
+    const x = llevadosGuia(p.evs, q).get(rid); if(x) (x.cuenta ? det : no).push(x);
   }
-  return {llev: llev.size, fal};
+  det.sort((a, b) => a.at.localeCompare(b.at)); no.sort((a, b) => a.at.localeCompare(b.at));
+  return {llev: det.length, det, no, fal};
+}
+/* v2.90: «llevados» = guías que de verdad salieron con el repartidor en la quincena. Antes contaba toda guía escaneada
+   a su nombre aunque se corrigiera: si se le cargó por error y el MISMO DÍA pasó a otro repartidor (escaneada a otro,
+   «Corregir asignación», «Pasar salida») sin que él reportara nada, no la llevó y no cuenta. Si él la reportó
+   (entregada / no entregada) o el cambio fue otro día, sí la llevó. Volver a escanearla a él mismo (2.ª salida, cambio de
+   zona) no la duplica. evs = movimientos vigentes de una guía, en orden. Devuelve rid → {guia, at, fin, cuenta}. */
+function llevadosGuia(evs, q){
+  const dentro = typeof q === "function" ? q : at => quincenaDe(at) === q;
+  const out = new Map();
+  for(let i = 0; i < evs.length; i++){
+    const e = evs[i], rid = e.tipo === "ASIGNADO" && e.d && e.d.rid;
+    if(!rid || !dentro(e.at) || (out.has(rid) && out.get(rid).cuenta)) continue;
+    let fin = "En ruta", cuenta = true, reporto = false;
+    for(let j = i + 1; j < evs.length; j++){
+      const x = evs[j], dx = x.d || {};
+      if(x.tipo === "ASIGNADO"){
+        if(dx.rid === rid) continue;
+        const mismoDia = diaDe(x.at) === diaDe(e.at);
+        cuenta = reporto || !mismoDia; fin = (cuenta ? "Después la llevó " : "Pasó a ") + repNombre(dx.rid) + (cuenta ? "" : " el mismo día (no la llevó)"); break;
+      }
+      if(x.tipo === "NO_ENTREGADO" && dx.rid === rid){ reporto = true; fin = "Reportada no entregada"; continue; }
+      if(x.tipo === "ENTREGADO"){ fin = dx.rid && dx.rid !== rid ? "Entregada por " + repNombre(dx.rid) : "Entregada"; break; }
+      if(x.tipo === "DEVUELTO"){ fin = "Devuelta"; break; }
+      if(x.tipo === "FALTANTE"){ fin = dx.aj ? "Puesta en 0" : "Faltante"; break; }
+      if(x.tipo === "RECIBIDO"){ fin = "Volvió a la bodega"; break; }
+      if(x.tipo === "RETORNO"){ fin = "Devuelta al proveedor"; break; }
+    }
+    out.set(rid, {guia: e.guia, at: e.at, fin, cuenta, emp: empresaPorGuia(e.guia) || ""});
+  }
+  return out;
 }
 // Mismos conteos a partir de una lista de movimientos (los de la nube).
 const TIPOS_ESTADO = new Set(["RECIBIDO", "ASIGNADO", "DEVUELTO", "ENTREGADO", "FALTANTE", "RETORNO"]);
@@ -203,13 +236,14 @@ function resumenEventosQ(evs, q){
     if(d.emp && !emp.has(e.guia)) emp.set(e.guia, d.emp);
     if(TIPOS_ESTADO.has(e.tipo)) ult.set(e.guia, e);
     if(!d.rid || quincenaDe(e.at) !== q) continue;
-    if(e.tipo === "ASIGNADO") de(d.rid).llev.add(e.guia);
-    else if(e.tipo === "DEVUELTO") de(d.rid).dev++;
+    if(e.tipo === "DEVUELTO") de(d.rid).dev++;
     else if(e.tipo === "FALTANTE") de(d.rid).fal++;
   }
   for(const [g, e] of ult) if(e.tipo === "ENTREGADO" && e.d && e.d.rid && quincenaDe(e.at) === q)
     de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, porRep: !!e.d.por_rep});
-  m.forEach(x => x.ent.sort((a, b) => a.cerrado.localeCompare(b.cerrado)));
+  const porGuia = new Map(); vale.forEach(e => { const l = porGuia.get(e.guia) || []; l.push(e); porGuia.set(e.guia, l); });
+  for(const evsG of porGuia.values()) for(const [rid, x] of llevadosGuia(evsG, q)){ const o = de(rid); if(x.cuenta) o.llev.add(x.guia); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
+  m.forEach(x => { x.ent.sort((a, b) => a.cerrado.localeCompare(b.cerrado)); x.det = (x.det || []).sort((a, b) => a.at.localeCompare(b.at)); x.no = (x.no || []).sort((a, b) => a.at.localeCompare(b.at)); });
   return m;
 }
 async function traerQuincenaNube(q){
@@ -231,7 +265,8 @@ function datosLiq(rid, q){
   const ini = String(r.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
   const pagos = s.pagos.filter(p => !s.pagos.some(x => x.anula === p.id) && !p.anula);
   return {r, q, s, tarifa, num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
-    dias: [...dias].sort((a, b) => a[0].localeCompare(b[0])), emp: conteoEmp(s.ent), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
+    dias: [...dias].sort((a, b) => a[0].localeCompare(b[0])), emp: conteoEmp(s.ent),
+    llevDias: (() => { const m = new Map(); s.llevDet.forEach(x => { const k = diaDe(x.at); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => a[0].localeCompare(b[0])); })(), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
     gen: fechaHora(new Date().toISOString()), por: USER.name};
 }
 const diaTxt = d => { const [y, m, dd] = d.split("-").map(Number); return `${["dom","lun","mar","mié","jue","vie","sáb"][new Date(y, m - 1, dd).getDay()]} ${dd} ${MESES[m - 1]}`; };
@@ -255,6 +290,13 @@ function htmlLiq(d){
         <tr class="plTot"><td>Total</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
       <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    <h2 class="liqTit">Guías llevadas (${d.s.llev})</h2>
+    <p class="liqNota">Cada guía una vez, aunque haya salido varias veces en la quincena. Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
+    <table class="plTb liqLlev"><thead><tr><th class="c">#</th><th>Guía</th><th>Salió</th><th>Cómo terminó</th></tr></thead>
+      <tbody>${d.s.llevDet.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("") || `<tr><td colspan="4" class="plVacio">Sin guías llevadas.</td></tr>`}</tbody></table>
+    ${d.s.llevNo.length ? `<h2 class="liqTit">No cuentan como llevadas (${d.s.llevNo.length})</h2><p class="liqNota">Se escanearon a su nombre y el mismo día pasaron a otro repartidor sin que él reportara nada (despacho corregido).</p>
+    <table class="plTb liqNo"><thead><tr><th class="c">#</th><th>Guía</th><th>Escaneada</th><th>Qué pasó</th></tr></thead>
+      <tbody>${d.s.llevNo.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2 class="liqTit">Guías entregadas (${d.s.n})</h2>
     <table class="plTb liqGuias"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Entregado</th><th>Cómo</th></tr></thead>
       <tbody>${d.s.ent.map((p, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(fechaHora(p.cerrado))}</td><td>${p.porRep ? "En su app" : "Liquidado en bodega"}</td></tr>`).join("") || `<tr><td colspan="5" class="plVacio">Sin entregados.</td></tr>`}</tbody></table>
@@ -278,7 +320,12 @@ function excelLiq(d){
     ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at), p.n, p.valor, p.por || ""]), []] : []),
     ["#", "Guía", "Empresa", "Entregado", "Cómo"].map(v => ({v, b: true})),
     ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
-    [], ["Generado", d.gen + " por " + d.por]]}], `liquidacion-${nombreArchivo(d.r.nombre, "repartidor")}-${d.q}.xlsx`);
+    [], ["Generado", d.gen + " por " + d.por]]},
+    {nombre: "Llevadas", anchos: [6, 22, 18, 40], filas: [
+      [{v: `Guías llevadas por ${d.r.nombre} · ${d.quincena} (${d.s.llev})`, b: true}], [],
+      ["Día", "Llevadas"].map(v => ({v, b: true})), ...d.llevDias.map(([dia, n]) => [diaTxt(dia), n]), [{v: "Total", b: true}, {v: d.s.llev, b: true}], [],
+      ["#", "Guía", "Salió", "Cómo terminó"].map(v => ({v, b: true})), ...d.s.llevDet.map((x, i) => [i + 1, x.guia, fechaHora(x.at), x.fin]),
+      ...(d.s.llevNo.length ? [[], [{v: `No cuentan (${d.s.llevNo.length}): pasaron a otro el mismo día`, b: true}], ...d.s.llevNo.map((x, i) => [i + 1, x.guia, fechaHora(x.at), x.fin])] : [])]}], `liquidacion-${nombreArchivo(d.r.nombre, "repartidor")}-${d.q}.xlsx`);
 }
 // Imagen PNG para WhatsApp (como la planilla): datos y totales a la izquierda, guías en columnas a la derecha.
 function imagenLiq(d){

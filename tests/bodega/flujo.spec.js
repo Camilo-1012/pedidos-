@@ -175,7 +175,8 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
   // Resumen del día y recorrido de una guía (búsqueda por los últimos números).
   await page.click('nav.tabs button[data-v="vConsultar"]');
   const filas = await page.locator("#conResumen tbody tr").allTextContents();
-  expect(filas).toEqual(["Jairo31100", "Pedro20011"]);
+  // v2.90: G0000003 se escaneó a Jairo y el mismo día pasó a Pedro sin reporte de Jairo: cuenta solo para Pedro.
+  expect(filas).toEqual(["Jairo21100", "Pedro20011"]);
   await page.fill("#conGuia", "0002"); await page.click("#conForm button[type=submit]");
   await expect(page.locator("#conRes .linea li")).toHaveCount(3);
   await expect(page.locator("#conRes")).toContainText("Dirección errada");
@@ -192,7 +193,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
   expect(x2.Resumen[0][0]).toBe("Reporte diario de bodega");
   const res = tabla(x2.Resumen, "Repartidor");
   expect(res[0]).toEqual(["Repartidor", "Despachados hoy", "Entregados hoy", "Devueltos hoy", "Faltantes hoy", "En ruta ahora", "Efectividad"]);
-  expect(res[1]).toEqual(["Jairo", 3, 1, 1, 0, 0, 0.5]);
+  expect(res[1]).toEqual(["Jairo", 2, 1, 1, 0, 0, 0.5]);   // v2.90: G0000003 pasó a Pedro el mismo día
   const cuerpo = res.slice(1, -1), suma = k => cuerpo.reduce((a, f) => a + f[k], 0);
   expect(res[res.length - 1].slice(0, 6)).toEqual(["TOTAL", suma(1), suma(2), suma(3), suma(4), suma(5)]);
   const ph = tabla(x2["Paquetes del día"], "Guía");
