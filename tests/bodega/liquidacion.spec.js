@@ -158,8 +158,10 @@ test("liquidación por día de salida: lo liquidado al otro día cuenta el día 
     const m = resumenEventosQ([...EV.values()].map(e => ({...e})), "2026-12-1").get(rid);
     return {dias: d.dias, n: d.s.n, llev: d.s.llev, nov: nov.ent.map(p => p.guia), nubeEnt: m.ent.map(x => x.guia + "@" + diaDe(x.salio))};
   }, rid);
-  expect(r.dias).toEqual([["2026-12-01", 4, 4], ["2026-12-02", 2, 2], ["2026-12-03", 2, 2]]);
-  expect([r.n, r.llev]).toEqual([8, 8]);
+  // Llevados como el script de Supabase y las planillas: SD00000014 salió el 1 y se le volvió a registrar el 2 (cambio de
+  // zona) → cuenta el 1 y el 2; el entregado cuenta solo el día que salió (el 1).
+  expect(r.dias).toEqual([["2026-12-01", 4, 4], ["2026-12-02", 3, 2], ["2026-12-03", 2, 2]]);
+  expect([r.n, r.llev]).toEqual([8, 9]);
   expect(r.nov).toEqual(["SD00000001"]);
   expect(r.nubeEnt).toEqual(["SD00000011@2026-12-01", "SD00000012@2026-12-01", "SD00000013@2026-12-01", "SD00000014@2026-12-01",
     "SD00000021@2026-12-02", "SD00000022@2026-12-02", "SD00000031@2026-12-03", "SD00000032@2026-12-03"]);
@@ -168,9 +170,9 @@ test("liquidación por día de salida: lo liquidado al otro día cuenta el día 
   const filas = page.locator("#planilla .liqDias tbody tr");
   await expect(filas).toHaveCount(4);
   await expect(filas.nth(0)).toHaveText(/mar 1 dic\s*4\s*4\s*\$6\.400/);
-  await expect(filas.nth(1)).toHaveText(/mié 2 dic\s*2\s*2\s*\$3\.200/);
+  await expect(filas.nth(1)).toHaveText(/mié 2 dic\s*3\s*2\s*\$3\.200/);
   await expect(filas.nth(2)).toHaveText(/jue 3 dic\s*2\s*2\s*\$3\.200/);
-  await expect(filas.nth(3)).toHaveText(/Total\s*8\s*8\s*\$12\.800/);
+  await expect(filas.nth(3)).toHaveText(/Total\s*9\s*8\s*\$12\.800/);
   await expect(page.locator("#planilla .liqGuias tbody tr").first()).toContainText("01/12 09:46");
   expect(errs).toEqual([]);
 });

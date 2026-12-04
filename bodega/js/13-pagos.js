@@ -209,10 +209,18 @@ function conteosLocales(rid, q){
   for(const e of EV.values()) if(e.tipo === "FALTANTE" && e.d && e.d.rid === rid && !anuladoEv(e.id) && quincenaDe(e.at) === q) fal++;
   for(const p of PAQ.values()){
     if(!p.evs.some(e => e.tipo === "ASIGNADO" && e.d && e.d.rid === rid)) continue;
-    const x = llevadosGuia(p.evs, q).get(rid); if(x) (x.cuenta ? det : no).push(x);
+    for(const x of llevadasPorDia(p.evs, q)) if(x.rid === rid) (x.cuenta ? det : no).push(x);
   }
   det.sort((a, b) => a.at.localeCompare(b.at)); no.sort((a, b) => a.at.localeCompare(b.at));
   return {llev: det.length, det, no, fal};
+}
+/* v2.92: «llevados» como las planillas (y el script de Supabase): cada día que la guía sale con él cuenta una vez ese
+   día; si salió el 1, volvió y salió otra vez el 2, cuenta el 1 y el 2. Devuelve una fila por guía, repartidor y día. */
+function llevadasPorDia(evs, q){
+  const dias = new Set(evs.filter(e => e.tipo === "ASIGNADO" && e.d && e.d.rid && quincenaDe(e.at) === q).map(e => diaDe(e.at)));
+  const out = [];
+  for(const dia of dias) for(const [rid, x] of llevadosGuia(evs, at => diaDe(at) === dia)) out.push({...x, rid});
+  return out;
 }
 /* v2.90: «llevados» = guías que de verdad salieron con el repartidor en la quincena. Antes contaba toda guía escaneada
    a su nombre aunque se corrigiera: si se le cargó por error y el MISMO DÍA pasó a otro repartidor (escaneada a otro,
@@ -265,7 +273,7 @@ function resumenEventosQ(evs, q){
     const l = porGuia.get(g), salio = salidaDe(l, l.lastIndexOf(e));
     if(quincenaDe(salio) === q) de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, salio, porRep: !!e.d.por_rep});
   }
-  for(const evsG of porGuia.values()) for(const [rid, x] of llevadosGuia(evsG, q)){ const o = de(rid); if(x.cuenta) o.llev.add(x.guia); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
+  for(const evsG of porGuia.values()) for(const x of llevadasPorDia(evsG, q)){ const o = de(x.rid); if(x.cuenta) o.llev.add(x.guia + "|" + diaDe(x.at)); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
   m.forEach(x => { x.ent.sort((a, b) => a.salio.localeCompare(b.salio) || a.cerrado.localeCompare(b.cerrado)); x.det = (x.det || []).sort((a, b) => a.at.localeCompare(b.at)); x.no = (x.no || []).sort((a, b) => a.at.localeCompare(b.at)); });
   return m;
 }
@@ -318,7 +326,7 @@ function htmlLiq(d){
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
       <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2 class="liqTit">Guías llevadas (${d.s.llev})</h2>
-    <p class="liqNota">Cada guía una vez, aunque haya salido varias veces en la quincena. Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
+    <p class="liqNota">Como en las planillas: cada día que salió con él (si volvió y salió otra vez, cuenta otra vez ese día). Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
     <table class="plTb liqLlev"><thead><tr><th class="c">#</th><th>Guía</th><th>Salió</th><th>Cómo terminó</th></tr></thead>
       <tbody>${d.s.llevDet.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("") || `<tr><td colspan="4" class="plVacio">Sin guías llevadas.</td></tr>`}</tbody></table>
     ${d.s.llevNo.length ? `<h2 class="liqTit">No cuentan como llevadas (${d.s.llevNo.length})</h2><p class="liqNota">Se escanearon a su nombre y el mismo día pasaron a otro repartidor sin que él reportara nada (despacho corregido).</p>
