@@ -142,8 +142,16 @@ async function confirmarLiquidacion(r){
     else if(s.value === "DEVUELTO"){ const m = $("ltBody").querySelector(`select[data-mot="${CSS.escape(p.guia)}"]`); registrar("DEVUELTO", p.guia, {rid: r.rid, motivo: (m && m.value) || "Otro", liq: true}); dev++; }
     else if(s.value === "FALTANTE"){ registrar("FALTANTE", p.guia, {rid: r.rid}); fal++; }
   });
+  // v2.96: al cerrar la liquidación se le desmarcan todas las zonas (la próxima salida se le eligen de nuevo). No toca
+  // paquetes: lo que «sigue con él» conserva su zona y su salida. Se sincroniza al otro celular (REP_ZONAS).
+  const zs = zonasDeRep(r.rid);
+  if(zs.length){
+    registrar("REP_ZONAS", null, {rid: r.rid, zids: [], motivo: "Cierre de liquidación"});
+    if(prefs.zonaSin && prefs.zonaSin[r.rid]){ prefs.zonaSin = {...prefs.zonaSin, [r.rid]: ""}; savePrefs(); }
+  }
   $("dlgLista").close(); pintarTodo();
-  toast(`Liquidación de ${r.nombre}: ${ent} entregados` + (dev ? `, ${dev} devoluciones` : "") + (fal ? `, ${fal} faltantes` : "") + ".");
+  toast(`Liquidación de ${r.nombre}: ${ent} entregados` + (dev ? `, ${dev} devoluciones` : "") + (fal ? `, ${fal} faltantes` : "") + "." +
+    (zs.length ? ` Zonas desmarcadas (${zs.map(z => z.nombre).join(", ")}).` : ""));
 }
 
 /* ===== v2.63: devolver al proveedor =====
