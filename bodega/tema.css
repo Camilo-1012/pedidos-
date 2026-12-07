@@ -374,3 +374,37 @@ body[data-app="bodega"] .pDatos{grid-template-columns:repeat(2,minmax(0,1fr))}
   body[data-app="bodega"] .mrPasos > li.paso > .pDot,body[data-app="bodega"] .mrPasos > li.paso > .pCuerpo{grid-row:auto}
   body[data-app="bodega"] .pDatos{grid-template-columns:1fr}
 }
+
+/* v2.98: control de bodega por proveedor (Recibir) */
+body[data-app="bodega"] .ctrlProv{border:1px solid var(--line);border-radius:var(--r-md);padding:0 var(--sp-3);margin:0 0 var(--sp-2);background:var(--surface)}
+body[data-app="bodega"] .ctrlProv > summary h3{font-size:var(--fs-md);display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap}
+body[data-app="bodega"] .ctrlProv[open]{padding-bottom:var(--sp-3)}
+body[data-app="bodega"] .ctrlScroll{overflow-x:auto;-webkit-overflow-scrolling:touch;margin:0 calc(-1 * var(--sp-1))}
+body[data-app="bodega"] .ctrlTb{width:100%;border-collapse:collapse;font-size:var(--fs-sm);min-width:520px}
+body[data-app="bodega"] .ctrlTb th,body[data-app="bodega"] .ctrlTb td{padding:6px 6px;border-bottom:1px solid var(--line);text-align:center;white-space:nowrap}
+body[data-app="bodega"] .ctrlTb thead th{color:var(--muted);font-weight:600;font-size:var(--fs-xs);text-transform:none}
+body[data-app="bodega"] .ctrlTb tbody th{text-align:left;font-weight:700;position:sticky;left:0;background:var(--surface)}
+body[data-app="bodega"] .ctrlTb tr.tot th,body[data-app="bodega"] .ctrlTb tr.tot td{border-top:2px solid var(--line-2);border-bottom:0}
+body[data-app="bodega"] .ctrlTb .cero{color:var(--muted);opacity:.6}
+body[data-app="bodega"] .ctrlTb button.ctrlN{min-width:40px;min-height:34px;padding:2px 8px;border-radius:var(--r-sm);font-weight:700;font-variant-numeric:tabular-nums}
+body[data-app="bodega"] .ctrlTb button.ctrlN.alerta{border-color:var(--warn);color:var(--warn)}
+body[data-app="bodega"] .ctrlAviso{display:flex;flex-wrap:wrap;gap:4px var(--sp-2);align-items:baseline;border:1px solid var(--warn);border-left-width:4px;border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-sm)}
+body[data-app="bodega"] .ctrlAviso b{color:var(--warn)}
+body[data-app="bodega"] .repsTodos .quedan{display:block;margin-top:4px;color:var(--ink)}
+body[data-app="bodega"] .ctrlAcc{justify-content:flex-start}
+body[data-app="bodega"] .ctrlAcc > button{flex:0 0 auto}
+/* En el celular cada proveedor es una tarjeta con sus números (sin tabla ancha que se corta). */
+@media (max-width:640px){
+  body[data-app="bodega"] .ctrlTb{min-width:0}
+  body[data-app="bodega"] .ctrlTb thead{display:none}
+  body[data-app="bodega"] .ctrlTb,body[data-app="bodega"] .ctrlTb tbody{display:block}
+  body[data-app="bodega"] .ctrlTb tr{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;padding:var(--sp-2) 0;border-bottom:1px solid var(--line);align-items:start}
+  body[data-app="bodega"] .ctrlTb tr.tot{border-top:2px solid var(--line-2);border-bottom:0}
+  body[data-app="bodega"] .ctrlTb tr.tot th,body[data-app="bodega"] .ctrlTb tr.tot td{border:0}
+  body[data-app="bodega"] .ctrlTb tbody th{grid-column:1/-1;position:static;border:0;padding:0 2px;font-size:var(--fs-md)}
+  body[data-app="bodega"] .ctrlTb td{display:flex;flex-direction:column;align-items:stretch;gap:3px;border:0;padding:2px 0;white-space:normal}
+  body[data-app="bodega"] .ctrlTb td::after{content:attr(data-l);order:-1;font-size:11px;color:var(--muted);text-align:center;line-height:1.15;min-height:2.3em;display:flex;align-items:flex-end;justify-content:center}
+  body[data-app="bodega"] .ctrlTb button.ctrlN{min-width:0;width:100%;padding:2px 0}
+  body[data-app="bodega"] .ctrlTb .cero{display:flex;align-items:center;justify-content:center;min-height:34px}
+  body[data-app="bodega"] .ctrlScroll{overflow:visible;margin:0}
+}

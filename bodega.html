@@ -62,6 +62,8 @@
   <section class="card view" id="vRecibir" aria-labelledby="hRec">
     <h2 id="hRec">Recibir paquetes</h2>
     <p class="hint intro">Registra lo que llega a la bodega. Crea un lote por cada camión o entrega y escanea las guías una por una.</p>
+    <div id="ctrlAviso" class="ctrlAviso" role="status" hidden></div>
+    <details class="plegable ctrlProv" id="recControl"><summary><h3>Control de bodega por proveedor <span class="chip" id="ctrlTot"></span></h3></summary><div id="ctrlBody"></div></details>
     <div id="recAcum" aria-live="polite"></div>
     <p class="paso"><span class="pasoN">1</span>Elige el lote o crea uno nuevo</p>
     <label for="recLote">Lote de recepción

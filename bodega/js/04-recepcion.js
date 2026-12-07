@@ -101,8 +101,79 @@ function enlazarViejos(){
     pintarTodo(); toast(viejos.length + " cargue(s) de días anteriores cerrado(s).");
   };
 }
+/* v2.98: control de bodega por proveedor. Todo lo que está físicamente en bodega, de cualquier día, por proveedor:
+   en bodega · sin zona (sin calle ni carrera) · fuera de zona (dirección fuera de todas las zonas, sin despachar) ·
+   de días anteriores (nuevos que llegaron otro día) · devueltos · por recibir (en el listado de un cargue abierto y sin
+   llegar). Cada número abre la lista. La franja de aviso solo sale si hay días anteriores, sin zona o fuera de zona.
+   Se calcula con lo del celular (mismos datos en los dos): sin cambios en Supabase; funciona sin señal. */
+const diasEnBodega = p => p.recibido ? Math.max(0, Math.floor((new Date(hoy() + "T00:00:00") - new Date(diaDe(p.recibido) + "T00:00:00")) / 864e5)) : 0;
+const sinZonaB = p => p.estado === "BODEGA" && !zonaDe(p) && p.cl == null && p.kr == null && !p.zidManual;
+const COLS_CTRL = [
+  ["bod", "En bodega", p => p.estado === "BODEGA", "Todo lo que está físicamente en la bodega (nuevos y devueltos)."],
+  ["sz", "Sin zona", p => sinZonaB(p), "Sin calle ni carrera: toman la zona del repartidor al despacharlos."],
+  ["fz", "Fuera de zona", p => fueraDeZona(p), "Dirección fuera de todas las zonas y sin despachar: se devuelven con acta AF (Devolver)."],
+  ["ant", "Días anteriores", p => enBodegaNuevo(p) && diasEnBodega(p) > 0, "Llegaron otro día y todavía no salen a ruta."],
+  ["dev", "Devueltos", p => esDevuelto(p), "Volvieron de la ruta y esperan cargarse otra vez o volver al proveedor."],
+  ["pr", "Por recibir", p => p.estado === "ESPERADO" && p.esps.some(l => { const x = LOTES.get(l); return x && !x.anulado && !x.cerrado; }), "Vienen en el listado de un cargue abierto y no han llegado."]];
+function datosControl(){
+  const filas = new Map();
+  for(const p of PAQ.values()){
+    if(p.estado !== "BODEGA" && p.estado !== "ESPERADO") continue;
+    const pv = provDe(p) || "";
+    let f = filas.get(pv); if(!f){ f = {pv, c: {}}; COLS_CTRL.forEach(([k]) => f.c[k] = []); filas.set(pv, f); }
+    for(const [k, , fn] of COLS_CTRL) if(fn(p)) f.c[k].push(p);
+  }
+  const l = [...filas.values()].filter(f => COLS_CTRL.some(([k]) => f.c[k].length)).sort((a, b) => b.c.bod.length - a.c.bod.length || a.pv.localeCompare(b.pv, "es"));
+  const tot = {pv: "Total", c: {}}; COLS_CTRL.forEach(([k]) => tot.c[k] = l.flatMap(f => f.c[k]));
+  return {filas: l, tot};
+}
+// «Daniel: 3 de días anteriores, 2 sin zona · Javier: 1 fuera de zona» (lo que hay que mirar).
+function textoAvisoControl(d, conBodega){
+  return d.filas.map(f => { const x = [conBodega && f.c.bod.length ? f.c.bod.length + " en bodega" : "", f.c.ant.length ? f.c.ant.length + " de días anteriores" : "", f.c.sz.length ? f.c.sz.length + " sin zona" : "", f.c.fz.length ? f.c.fz.length + " fuera de zona" : ""].filter(Boolean);
+    return x.length ? `${f.pv || "Sin proveedor"}: ${x.join(", ")}` : ""; }).filter(Boolean).join(" · ");
+}
+function pintarControlProv(){
+  const box = $("ctrlBody"); if(!box) return;
+  const d = datosControl(), t = d.tot.c.bod.length;
+  $("ctrlTot").textContent = t + " en bodega";
+  const aviso = textoAvisoControl(d, false);
+  $("ctrlAviso").hidden = !aviso;
+  $("ctrlAviso").innerHTML = aviso ? `<b>⚠ Revisar en bodega</b> <span>${esc(aviso)}</span>` : "";
+  if(!d.filas.length){ box.innerHTML = `<p class="hint">No hay paquetes en bodega ni por recibir.</p>`; return; }
+  const celda = (f, k) => { const n = f.c[k].length; return `<td class="n" data-l="${esc(COLS_CTRL.find(c => c[0] === k)[1])}">${n ? `<button type="button" class="ctrlN${["ant", "sz", "fz"].includes(k) ? " alerta" : ""}" data-pv="${esc(f.pv)}" data-k="${k}">${n}</button>` : `<span class="cero">0</span>`}</td>`; };
+  const fila = (f, cls) => `<tr class="${cls || ""}"><th scope="row">${esc(f === d.tot ? "Total" : f.pv || "Sin proveedor")}</th>${COLS_CTRL.map(([k]) => celda(f, k)).join("")}</tr>`;
+  box.innerHTML = `<div class="ctrlScroll"><table class="ctrlTb"><thead><tr><th>Proveedor</th>${COLS_CTRL.map(([, t, , a]) => `<th title="${esc(a)}">${esc(t)}</th>`).join("")}</tr></thead>
+    <tbody>${d.filas.map(f => fila(f)).join("")}${d.filas.length > 1 ? fila(d.tot, "tot") : ""}</tbody></table></div>
+    <div class="row ctrlAcc"><button type="button" class="small" id="ctrlExcel">Excel del control</button></div>
+    <p class="hint">Todo lo que está hoy en la bodega, de cualquier día. Toca un número para ver los paquetes.</p>`;
+  box.querySelectorAll("button.ctrlN").forEach(b => b.onclick = () => verControl(b.dataset.pv, b.dataset.k));
+  $("ctrlExcel").onclick = () => excelControl(d);
+}
+function verControl(pv, k){
+  const d = datosControl(), f = pv === "Total" ? d.tot : d.filas.find(x => x.pv === pv); if(!f) return;
+  const [, titulo, , ayuda] = COLS_CTRL.find(c => c[0] === k);
+  const ps = f.c[k].slice().sort((a, b) => String(a.recibido || a.devAt || "").localeCompare(String(b.recibido || b.devAt || "")));
+  const ubi = p => p.cl != null || p.kr != null ? [p.cl != null ? "Calle " + txtVia(p.cl) : "", p.kr != null ? "Carrera " + txtViaKr(p.kr) : ""].filter(Boolean).join(" · ") : "sin calle ni carrera";
+  mostrarListado(`${titulo} · ${pv === "Total" ? "todos" : pv || "Sin proveedor"} (${ps.length})`,
+    `<p class="hint">${esc(ayuda)} Toca uno para ver su recorrido.</p><ul class="lista">${ps.map(p => { const l = LOTES.get(p.recLote || p.espLote), dd = diasEnBodega(p);
+      return liPaq(p, [p.recibido ? "Recibido " + esc(fechaHora(p.recibido)) : "Sin llegar", l && l.nombre ? "cargue " + esc(l.nombre) : "", esc(ubi(p)), dd > 0 && p.estado === "BODEGA" ? `<b>${dd} día(s) en bodega</b>` : ""].filter(Boolean).join(" · ")); }).join("")}</ul>`);
+}
+function excelControl(d){
+  const fecha = hoy();
+  descargarXlsx([{nombre: "Control", anchos: [22, 12, 12, 14, 16, 12, 14], filas: [
+    [{v: "Control de bodega por proveedor · " + fechaHora(new Date().toISOString()), b: true}], [],
+    ["Proveedor", ...COLS_CTRL.map(c => c[1])],
+    ...d.filas.map(f => [f.pv || "Sin proveedor", ...COLS_CTRL.map(([k]) => f.c[k].length)]),
+    [{v: "Total", b: true}, ...COLS_CTRL.map(([k]) => ({v: d.tot.c[k].length, b: true}))]]},
+   {nombre: "Paquetes", anchos: [22, 18, 16, 14, 12, 12, 22, 18, 10], filas: [
+    ["Guía", "Proveedor", "Estado", "Empresa", "Calle", "Carrera", "Cargue", "Recibido", "Días"],
+    ...[...d.tot.c.bod, ...d.tot.c.pr].map(p => [p.guia, provDe(p) || "Sin proveedor", ESTADOS[p.estado] || p.estado, p.emp || "", p.cl != null ? txtVia(p.cl) : "", p.kr != null ? txtViaKr(p.kr) : "",
+      (LOTES.get(p.recLote || p.espLote) || {}).nombre || "", p.recibido ? fechaHora(p.recibido) : "", p.estado === "BODEGA" ? diasEnBodega(p) : ""])]}],
+   `control-bodega-${fecha}.xlsx`);
+}
 function pintarRecibir(){
   pintarSelectLotes();
+  pintarControlProv();
   pintarAcumulado();
   const l = loteActual();
   $("recInfo").hidden = !l;
@@ -313,3 +384,7 @@ $("recCerrar").onclick = async () => {
   registrar("LOTE_CERRADO", null, {lid: l.lid});
   prefs.lote = null; savePrefs(); pintarTodo();
 };
+// v2.98: el control se abre o se recoge y se recuerda por celular (por defecto abierto en el PC, recogido en el celular).
+(() => { const d = $("recControl"); if(!d) return;
+  d.open = prefs.ctrlAbierto != null ? !!prefs.ctrlAbierto : matchMedia("(min-width:1024px)").matches;
+  d.addEventListener("toggle", () => { prefs.ctrlAbierto = d.open; savePrefs(); }); })();

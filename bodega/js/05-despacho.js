@@ -19,6 +19,11 @@ function gruposReps(modo){
   return modo === "dev" ? rid => conRuta.has(rid) : rid => !conAsig.has(rid);   // true = pendiente (va arriba)
 }
 const TXT_LISTOS = {des: n => `Ya despachados hoy (${n})`, dev: n => `Sin paquetes por liquidar (${n})`};
+// v2.98: cuando ya salieron todos, avisar (sin preguntar) qué quedó en bodega y de quién.
+function avisoQuedan(){
+  const d = datosControl(), n = d.tot.c.bod.length;
+  return n ? ` <span class="quedan">Quedan <b>${n}</b> en bodega: ${esc(textoAvisoControl(d, true))}.</span>` : "";
+}
 const TXT_TODOS = {des: "Ya salieron todos hoy. Ábrelos abajo para una 2.ª salida o una corrección.", dev: "Nadie tiene paquetes por liquidar."};
 function botonesReps(box, sel, alElegir, modo){
   const reps = repsActivos();
@@ -40,7 +45,7 @@ function botonesReps(box, sel, alElegir, modo){
     const esPend = r => r.rid === sel ? GRUPO_FIJO[box.id].pend : pend(r.rid);
     const arriba = reps.filter(esPend), abajo = reps.filter(r => !esPend(r));
     const ab = (prefs.repsAbierto || {})[modo] === hoy() || abajo.some(r => r.rid === sel);
-    box.innerHTML = (arriba.length ? `<div class="repsPend">${arriba.map(boton).join("")}</div>` : `<p class="hint repsTodos">${TXT_TODOS[modo]}</p>`) +
+    box.innerHTML = (arriba.length ? `<div class="repsPend">${arriba.map(boton).join("")}</div>` : `<p class="hint repsTodos">${TXT_TODOS[modo]}${modo === "des" ? avisoQuedan() : ""}</p>`) +
       (abajo.length ? `<details class="repsListos"${ab ? " open" : ""}><summary>${esc(TXT_LISTOS[modo](abajo.length))}</summary><div class="repsListosG">${abajo.map(boton).join("")}</div></details>` : "");
     const det = box.querySelector("details.repsListos");
     if(det) det.ontoggle = () => { prefs.repsAbierto = {...(prefs.repsAbierto || {}), [modo]: det.open ? hoy() : ""}; savePrefs(); };
