@@ -1,7 +1,7 @@
 /* Arranque de la pantalla Bodega: versión, navegación entre secciones, menú, repartidores, actualizaciones y carga de datos.
    Es la misma app que Ruta de Entregas: al publicar, el mismo número aquí, en js/09-arranque.js (APP_VERSION) y en sw.js (CACHE). */
 "use strict";
-const APP_VERSION = "2.96";
+const APP_VERSION = "2.97";
 
 /* ---- Secciones ---- */
 const VISTAS = ["vRecibir", "vDespachar", "vDevolver", "vConsultar"];
@@ -33,6 +33,19 @@ $("stAntesBox").onclick = () => {
        <ul class="lista">${filas.map(([r, l]) => `<li class="paq" data-rid="${esc(r.rid)}"><div><b>${esc(r.nombre)}</b> <span class="chip warn">${l.length}</span></div><div class="hint">${esc(txtEmp(l))} · desde ${esc(fechaHora(l[l.length - 1].asignado))}</div></li>`).join("")}</ul>`
     : `<p class="hint">No hay paquetes de días anteriores en ruta.</p>`);
   $("ltBody").querySelectorAll("li[data-rid]").forEach(li => li.onclick = () => { $("dlgLista").close(); prefs.rep = li.dataset.rid; savePrefs(); mostrarVista("vDevolver"); scrollTo(0, 0); });
+};
+// v2.97: tocar «en bodega (nuevos)» muestra cuáles son, como «devueltos»: los que llevan más días primero, con su
+// cargue, cuándo llegaron y quién los recibió. Tocar uno abre su recorrido en Consultar.
+$("stBodegaBox").onclick = () => {
+  const ps = paquetes(enBodegaNuevo).sort((a, b) => String(a.recibido || "").localeCompare(String(b.recibido || "")));
+  const dias = p => p.recibido ? Math.floor((new Date(hoy() + "T00:00:00") - new Date(diaDe(p.recibido) + "T00:00:00")) / 864e5) : 0;
+  const viejos = ps.filter(p => dias(p) > 0).length;
+  mostrarListado(`En bodega · nuevos (${ps.length})`, ps.length
+    ? `<p class="hint">Llegaron a la bodega y esperan salir a ruta. Al despacharlos salen de esta lista. ${esc(txtEmp(ps))}${viejos ? ` · <b>${viejos} de días anteriores</b> (arriba)` : ""}. Toca uno para ver su recorrido.</p>
+       <ul class="lista">${ps.map(p => { const d = dias(p), l = LOTES.get(p.recLote || p.espLote);
+         const rec = p.evs.find(e => e.tipo === "RECIBIDO");
+         return liPaq(p, `${p.recibido ? "Recibido " + esc(fechaHora(p.recibido)) + (rec && rec.por ? " por " + esc(rec.por) : "") : "En bodega"}${l && l.nombre ? " · cargue " + esc(l.nombre) : ""}${d > 0 ? ` · <b>${d} día(s) en bodega</b>` : ""}`); }).join("")}</ul>`
+    : `<p class="hint">No hay paquetes nuevos en bodega.</p>`);
 };
 // v2.61: tocar «devueltos» muestra cuáles volvieron de la ruta (motivo, de quién, cuándo) y esperan volver a cargarse.
 $("stDevBox").onclick = () => {
