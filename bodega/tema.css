@@ -408,3 +408,11 @@ body[data-app="bodega"] .ctrlAcc > button{flex:0 0 auto}
   body[data-app="bodega"] .ctrlTb .cero{display:flex;align-items:center;justify-content:center;min-height:34px}
   body[data-app="bodega"] .ctrlScroll{overflow:visible;margin:0}
 }
+/* v3.01: Acumulado de hoy como tabla (suma el Total) y aclaración «de En bodega» en el Control. */
+body[data-app="bodega"] .ctrlTb thead th small.ctrlDe{display:block;font-weight:500;font-size:10.5px;opacity:.8;margin-top:1px}
+body[data-app="bodega"] .acumTb button.ctrlN.acTot{background:color-mix(in srgb,var(--line) 35%,transparent)}
+body[data-app="bodega"] .acumSuma{font-variant-numeric:tabular-nums}
+@media (max-width:640px){
+  body[data-app="bodega"] .ctrlTb.acumTb tr{grid-template-columns:repeat(5,minmax(0,1fr))}
+}
+body[data-app="bodega"] .ctrlTb.acumTb tbody th{background:transparent;position:static}

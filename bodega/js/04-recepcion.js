@@ -77,17 +77,65 @@ function pintarAcumulado(){
   const nAb = deHoyT.filter(l => !l.cerrado).length;
   const ps = paquetes(p => abiertos.has(p.recLote) || p.esps.some(x => abiertos.has(x)));
   if(!ps.length || abiertos.size < 1){ box.innerHTML = aviso; enlazarViejos(); return; }
-  const fila = (nombre, l) => {
-    const c = est => l.filter(p => p.estado === est).length;
-    return `<b>${esc(nombre)}</b><span>${l.length}</span><span>${c("BODEGA")}</span><span>${c("RUTA")}</span><span>${c("ENTREGADO")}</span><span>${c("ESPERADO")}</span>`;
-  };
-  // Por proveedor (Daniel, Javier…); debajo de cada uno, cuántos de cada empresa.
+  // v3.01: tabla como el Control, con TODOS los estados del listado, así la fila siempre suma el Total (antes faltaban
+  // columnas: puestos en 0, devueltos al proveedor, faltantes). Cada número se toca para ver las guías.
   const porProv = conteoProv(ps).map(([pv]) => [pv || "Sin proveedor", ps.filter(p => provDe(p) === pv)]);
+  const filas = porProv.length > 1 ? [...porProv, ["Total", ps]] : porProv;
+  const cols = COLS_ACUM.filter(([k, , , fija]) => fija || ps.some(p => claseAcum(p) === k));
+  ACUM_VISTA = {ps, porProv};
+  const celda = (pv, l, k, t) => { const n = k === "tot" ? l.length : l.filter(p => claseAcum(p) === k).length;
+    return `<td class="n" data-l="${esc(t)}">${n ? `<button type="button" class="ctrlN${k === "tot" ? " acTot" : ""}" data-pv="${esc(pv)}" data-k="${k}">${n}</button>` : `<span class="cero">0</span>`}</td>`; };
+  const suma = l => { const x = cols.filter(([k]) => k !== "tot").map(([k, t]) => [l.filter(p => claseAcum(p) === k).length, t.toLowerCase()]).filter(([n]) => n);
+    return `${l.length} = ${x.map(([n, t]) => `${n} ${t}`).join(" + ") || "0"}`; };
   box.innerHTML = aviso + `<h3 style="margin:0 0 6px">Acumulado de hoy · ${abiertos.size} cargue(s)${nAb !== abiertos.size ? ` (${nAb} abierto(s))` : ""}</h3>
-    <div class="acum"><span></span><span class="h">Total</span><span class="h">En bodega</span><span class="h">En ruta</span><span class="h">Entregados</span><span class="h">Por recibir</span>
-    ${porProv.map(([pv, l]) => fila(pv, l)).join("")}${porProv.length > 1 ? fila("Total", ps) : ""}</div>
-    <p class="hint" style="margin:4px 0 0">${esc(txtEmp(ps))}</p>`;
+    <div class="ctrlScroll"><table class="ctrlTb acumTb"><thead><tr><th>Proveedor</th>${cols.map(([, t, a]) => `<th title="${esc(a)}">${esc(t)}</th>`).join("")}</tr></thead>
+    <tbody>${filas.map(([pv, l]) => `<tr class="${pv === "Total" && porProv.length > 1 ? "tot" : ""}"><th scope="row">${esc(pv)}</th>${cols.map(([k, t]) => celda(pv, l, k, CORTO_ACUM[k] || t)).join("")}</tr>`).join("")}</tbody></table></div>
+    <p class="hint acumSuma" style="margin:4px 0 0">${esc(suma(ps))} · ${esc(txtEmp(ps))}</p>
+    <p class="hint" style="margin:2px 0 0">Todas las guías de los listados de hoy, según dónde están ahora. Toca un número para ver cuáles.</p>`;
+  box.querySelectorAll("button.ctrlN").forEach(b => b.onclick = () => verAcumulado(b.dataset.pv, b.dataset.k));
   enlazarViejos();
+}
+// Columnas del Acumulado de hoy: [clave, título, ayuda, siempre visible]. Cada paquete cae en una sola (suman el Total).
+const COLS_ACUM = [
+  ["tot", "Total", "Guías en los listados de hoy (cada una una vez).", true],
+  ["bod", "En bodega", "Están en la bodega (nuevas o devueltas).", true],
+  ["ruta", "En ruta", "Las tiene un repartidor.", true],
+  ["ent", "Entregados", "Ya figuran entregadas (también las que el proveedor volvió a listar y ya se habían entregado).", true],
+  ["pr", "Por recibir", "Vienen en el listado y no han llegado.", true],
+  ["ret", "Devueltos al proveedor", "Se devolvieron al proveedor con acta (AD o AF fuera de zona).", false],
+  ["aj", "Puestos en 0", "Se pusieron en 0 con «Poner en 0 la bodega».", false],
+  ["fal", "Faltantes", "Quedaron como faltantes al liquidar.", false],
+  ["otro", "Otros", "Otro estado.", false]];
+const CORTO_ACUM = {ret: "Al proveedor", aj: "En 0"};   // etiqueta corta en el celular (cada número lleva su etiqueta encima)
+let ACUM_VISTA = null;
+function claseAcum(p){
+  switch(p.estado){
+    case "BODEGA": return "bod"; case "RUTA": return "ruta"; case "ENTREGADO": return "ent"; case "ESPERADO": return "pr";
+    case "RETORNADO": return "ret"; case "FALTANTE": return typeof ajusteDe === "function" && ajusteDe(p) ? "aj" : "fal";
+    default: return "otro";
+  }
+}
+function detalleAcum(p){
+  const l = LOTES.get(p.recLote || p.espLote), ult = t => p.evs.filter(e => e.tipo === t).pop();
+  const k = claseAcum(p);
+  if(k === "ent"){ const e = ult("ENTREGADO"), cargueHoy = [...p.esps].map(x => LOTES.get(x)).filter(x => x && esDeHoy(x)).sort((a, b) => a.at.localeCompare(b.at))[0];
+    const antes = e && cargueHoy && e.at < cargueHoy.at;
+    return `Entregada ${e ? esc(fechaHora(e.at)) : ""}${e && e.d && e.d.rid ? " por " + esc(repNombre(e.d.rid)) : ""}${antes ? ` · <b>ya estaba entregada antes del listado de hoy</b>` : ""}`; }
+  if(k === "ret") return `Devuelta al proveedor ${esc(fechaHora(p.retAt))}${p.retActa ? " · acta " + esc(p.retActa) : ""}`;
+  if(k === "aj"){ const e = ajusteDe(p); return `Puesta en 0 ${esc(fechaHora(e.at))} · ajuste ${esc(e.d.aj)}${e.d.motivo ? " · " + esc(e.d.motivo) : ""}`; }
+  if(k === "fal"){ const e = ult("FALTANTE"); return `Faltante ${e ? esc(fechaHora(e.at)) : ""}${e && e.d && e.d.rid ? " · " + esc(repNombre(e.d.rid)) : ""}`; }
+  if(k === "ruta") return `La tiene ${esc(repNombre(p.rid))} desde ${esc(fechaHora(p.asignado))}`;
+  if(k === "pr") return `En el listado${l && l.nombre ? " · cargue " + esc(l.nombre) : ""} · no ha llegado`;
+  return `${p.recibido ? "Recibida " + esc(fechaHora(p.recibido)) : ""}${l && l.nombre ? " · cargue " + esc(l.nombre) : ""}`;
+}
+function verAcumulado(pv, k){
+  if(!ACUM_VISTA) return;
+  const l = pv === "Total" ? ACUM_VISTA.ps : ((ACUM_VISTA.porProv.find(([x]) => x === pv) || [])[1] || []);
+  const ps = (k === "tot" ? l : l.filter(p => claseAcum(p) === k)).slice().sort((a, b) => claseAcum(a).localeCompare(claseAcum(b)) || a.guia.localeCompare(b.guia));
+  const [, titulo, ayuda] = COLS_ACUM.find(c => c[0] === k);
+  mostrarListado(`${titulo} · ${pv} (${ps.length})`,
+    `<p class="hint">${esc(ayuda)} Del Acumulado de hoy. Toca una para ver su recorrido.</p>${(() => { const n = ps.filter(p => /ya estaba entregada/.test(detalleAcum(p))).length;
+      return n ? `<p class="alerta">${n} de ${ps.length} ya estaban entregadas antes del listado de hoy (el proveedor las volvió a listar).</p>` : ""; })()}<ul class="lista">${ps.map(p => liPaq(p, detalleAcum(p))).join("")}</ul>`);
 }
 // Cierra (no borra) los cargues abiertos de días anteriores; cada uno se puede reabrir desde «Cerrados».
 function enlazarViejos(){
@@ -142,10 +190,10 @@ function pintarControlProv(){
   if(!d.filas.length){ box.innerHTML = `<p class="hint">No hay paquetes en bodega ni por recibir.</p>`; return; }
   const celda = (f, k) => { const n = f.c[k].length; return `<td class="n" data-l="${esc(COLS_CTRL.find(c => c[0] === k)[1])}">${n ? `<button type="button" class="ctrlN${["ant", "sz", "fz"].includes(k) ? " alerta" : ""}" data-pv="${esc(f.pv)}" data-k="${k}">${n}</button>` : `<span class="cero">0</span>`}</td>`; };
   const fila = (f, cls) => `<tr class="${cls || ""}"><th scope="row">${esc(f === d.tot ? "Total" : f.pv || "Sin proveedor")}</th>${COLS_CTRL.map(([k]) => celda(f, k)).join("")}</tr>`;
-  box.innerHTML = `<div class="ctrlScroll"><table class="ctrlTb"><thead><tr><th>Proveedor</th>${COLS_CTRL.map(([, t, , a]) => `<th title="${esc(a)}">${esc(t)}</th>`).join("")}</tr></thead>
+  box.innerHTML = `<div class="ctrlScroll"><table class="ctrlTb"><thead><tr><th>Proveedor</th>${COLS_CTRL.map(([k, t, , a]) => `<th title="${esc(a)}">${esc(t)}${["sz", "fz", "ant", "dev"].includes(k) ? `<small class="ctrlDe">de «En bodega»</small>` : ""}</th>`).join("")}</tr></thead>
     <tbody>${d.filas.map(f => fila(f)).join("")}${d.filas.length > 1 ? fila(d.tot, "tot") : ""}</tbody></table></div>
     <div class="row ctrlAcc"><button type="button" class="small" id="ctrlExcel">Excel del control</button></div>
-    <p class="hint">Todo lo que está hoy en la bodega, de cualquier día. Toca un número para ver los paquetes.</p>`;
+    <p class="hint">«En bodega» es todo lo que está hoy en la bodega, de cualquier día. Sin zona, Fuera de zona, Días anteriores y Devueltos <b>son parte de «En bodega»</b> (no se suman); Por recibir es aparte. Toca un número para ver los paquetes.</p>`;
   box.querySelectorAll("button.ctrlN").forEach(b => b.onclick = () => verControl(b.dataset.pv, b.dataset.k));
   $("ctrlExcel").onclick = () => excelControl(d);
 }

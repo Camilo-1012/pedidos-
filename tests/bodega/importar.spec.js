@@ -231,8 +231,11 @@ test("v2.44: cargue por PROVEEDOR (Daniel, Javier): cada archivo en su lote, acu
   await page.click("#imOk");
   expect(await page.evaluate(() => [...LOTES.values()].map(l => [l.prov, statsLote(l.lid).esp]).sort())).toEqual([["Daniel", 100], ["Javier", 8]]);
   // Acumulado general: una fila por proveedor y el total; debajo, por empresa.
-  expect(await page.locator("#recAcum .acum span, #recAcum .acum b").allTextContents()).toEqual(["", "Total", "En bodega", "En ruta", "Entregados", "Por recibir",
-    "Daniel", "100", "100", "0", "0", "0", "Javier", "8", "8", "0", "0", "0", "Total", "108", "108", "0", "0", "0"]);
+  // v3.01: tabla (como el Control); cada fila suma el Total.
+  expect(await page.locator("#recAcum table.acumTb thead th").allTextContents()).toEqual(["Proveedor", "Total", "En bodega", "En ruta", "Entregados", "Por recibir"]);
+  expect(await page.locator("#recAcum table.acumTb tbody tr").evaluateAll(trs => trs.map(tr => [...tr.children].map(c => c.textContent.trim())))).toEqual([
+    ["Daniel", "100", "100", "0", "0", "0"], ["Javier", "8", "8", "0", "0", "0"], ["Total", "108", "108", "0", "0", "0"]]);
+  await expect(page.locator("#recAcum .acumSuma")).toContainText("108 = 108 en bodega");
   await expect(page.locator("#recAcum")).toContainText("67 Xcargo · 41 iMile");
   // Despachar: de quién es lo que lleva cada repartidor.
   await page.click('nav.tabs button[data-v="vDespachar"]');

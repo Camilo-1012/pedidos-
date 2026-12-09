@@ -32,7 +32,7 @@ test("segundo listado con guías del primero: carga completo, no duplica, no mue
   expect(await page.evaluate(g => g.map(x => paq(x).estado + "|" + repNombre(paq(x).rid)), [G(1), G(2), G(3)])).toEqual(["RUTA|Leydi", "RUTA|Leydi", "BODEGA|—"]);
   // Acumulado de hoy: 2 cargues (uno cerrado), 8 paquetes distintos.
   await expect(page.locator("#recAcum h3")).toContainText("2 cargue(s) (1 abierto(s))");
-  await expect(page.locator("#recAcum .acum")).toContainText("8");
+  await expect(page.locator("#recAcum .acumTb")).toContainText("8");
   await page.locator("#recAcum").screenshot({ path: test.info().outputPath("acumulado.png") });
   // Anular el cargue de la tarde: se puede (las de la mañana que están en ruta no lo bloquean) y la mañana queda igual.
   await page.evaluate(() => { anularCargue(); });
