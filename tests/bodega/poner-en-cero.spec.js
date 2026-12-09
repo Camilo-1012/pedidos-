@@ -43,7 +43,17 @@ test("poner en 0: solo lo de la bodega, filtros, CERO, consulta, deshacer y reci
   await page.fill("#pd_c", "cero");
   await page.click("#pdYes");
   await expect(page.locator("#ltTitle")).toContainText("Ajuste AJ-");
-  await expect(page.locator("#ltBody li.paq")).toHaveCount(2);
+  // v2.99: acta imprimible del ajuste.
+  await expect(page.locator("#dlgLista")).toHaveClass(/conPlanilla/);
+  await expect(page.locator("#planilla h1")).toHaveText("Acta de ajuste · bodega en 0");
+  await expect(page.locator("#planilla .plTb tbody tr")).toHaveCount(2);
+  await expect(page.locator("#planilla .plInfo")).toContainText("Mal cargue");
+  await expect(page.locator("#planilla .plTb tbody tr").first()).toContainText("AJ00000001XcargoDaniel");   // el cargue «Daniel» = proveedor: una sola vez
+  await expect(page.locator("#planilla .plTb tbody tr").first()).toContainText("Nuevo");
+  await expect(page.locator("#planilla .plTb tbody tr").first()).toContainText("En 0");
+  await expect(page.locator("#planilla .plFirmas")).toContainText("Revisó / autorizó");
+  const [dlAj] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  expect(dlAj.suggestedFilename()).toMatch(/^acta-ajuste-AJ-\d{6}-\d{4}-[A-Z]+\.xlsx$/);
   const aj = (await page.locator("#ltTitle").textContent()).replace("Ajuste ", "");
   await page.keyboard.press("Escape");
 
@@ -75,6 +85,7 @@ test("poner en 0: solo lo de la bodega, filtros, CERO, consulta, deshacer y reci
   await expect(page.locator("#ltBody li[data-ajn]")).toHaveCount(1);
   await page.locator("#ltBody li[data-ajn]").click();
   await expect(page.locator("#ltBody")).toContainText("1 ya se volvieron a recibir o cambiaron");
+  await expect(page.locator("#planilla .plTb tbody tr", { hasText: "AJ00000002" })).toContainText("En bodega");
   await page.click("#ajDeshacer");
   await page.click("#pdYes");
   await expect(page.locator("#ltTitle")).toHaveText("Ajustes de bodega");

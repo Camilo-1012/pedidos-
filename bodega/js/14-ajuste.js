@@ -70,7 +70,7 @@ function abrirAjuste(){
     if(!gs.length) return;
     const motivo = $("ajMot").value;
     const v = await pedir({title: "Poner en 0", danger: true, yes: "Poner en 0",
-      msg: `${gs.length} paquete(s) dejan de figurar en la bodega (motivo: ${motivo}). Queda registrado con tu nombre y se puede deshacer en «Ajustes anteriores».\nEscribe CERO para confirmar.`,
+      msg: `${gs.length} paquete(s) dejan de figurar en la bodega (motivo: ${motivo}). Queda registrado con tu nombre, sale un acta para imprimir y se puede deshacer en «Ajustes anteriores».\nEscribe CERO para confirmar.`,
       fields: [{id: "c", label: "Confirmación", type: "text", max: 10}],
       check: x => x.c.trim().toUpperCase() === "CERO" ? "" : "Escribe CERO."});
     if(!v) return;
@@ -96,6 +96,7 @@ function ajustesHechos(){
   return [...m.values()].sort((a, b) => b.at.localeCompare(a.at));
 }
 function verAjustes(){
+  $("dlgLista").classList.remove("conPlanilla");
   const l = ajustesHechos();
   mostrarListado("Ajustes de bodega", l.length
     ? `<p class="hint">Cada «Poner en 0» con su número. Toca uno para ver sus paquetes o deshacerlo.</p><ul class="lista">${l.map(o => `<li class="paq" data-ajn="${esc(o.aj)}"><div><b>${esc(o.aj)}</b> <span class="chip">${esc(o.motivo)}</span></div><div class="hint">${o.filas.length} paquete(s) · ${esc(fechaHora(o.at))} · ${esc(o.por)}</div></li>`).join("")}</ul>`
@@ -103,15 +104,77 @@ function verAjustes(){
     [["Cerrar", () => $("dlgLista").close(), "primary"]]);
   $("ltBody").querySelectorAll("li[data-ajn]").forEach(li => li.onclick = () => verAjuste(li.dataset.ajn));
 }
+/* v2.99: acta del ajuste «Poner en 0», imprimible como las actas de devolución: para llevar el control en papel de lo
+   que se sacó de la bodega (cuántos, de qué proveedor/cargue, empresa, zona) y firmarlo. Se vuelve a abrir desde
+   «Ajustes anteriores». Las guías que después se volvieron a recibir siguen en el acta con su estado actual. */
+function datosAj(aj){
+  const o = ajustesHechos().find(x => x.aj === aj); if(!o) return null;
+  const filas = o.filas.map(({p, e}) => {
+    const i = p.evs.indexOf(e), antes = p.evs.slice(0, i).reverse().find(x => ["RECIBIDO", "DEVUELTO", "ASIGNADO"].includes(x.tipo));
+    const l = LOTES.get(p.recLote || p.espLote), z = zonaDir(p) || zonaDe(p);
+    return {p, e, guia: p.guia, emp: p.emp || "", prov: provDe(p), cargue: (l && l.nombre) || "", zona: z ? z.nombre : "",
+      era: antes && antes.tipo === "DEVUELTO" ? "Devuelto" : "Nuevo", desde: antes ? antes.at : p.recibido, sigue: ajusteDe(p) === e,
+      ahora: ajusteDe(p) === e ? "En 0" : (ESTADOS[p.estado] || p.estado)};
+  }).sort((a, b) => a.prov.localeCompare(b.prov) || a.cargue.localeCompare(b.cargue) || a.guia.localeCompare(b.guia));
+  const cuenta = k => { const m = new Map(); filas.forEach(f => m.set(f[k] || "—", (m.get(f[k] || "—") || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
+  return {aj, motivo: o.motivo, por: o.por, fecha: fechaHora(o.at), filas, n: filas.length, sigue: filas.filter(f => f.sigue).length,
+    emp: conteoEmp(filas.map(f => f.p)), porProv: cuenta("prov"), porEra: cuenta("era"), gen: fechaHora(new Date().toISOString()), quien: USER.name};
+}
+const provCargue = f => f.cargue && f.prov && (f.cargue === f.prov || f.cargue.startsWith(f.prov + " ")) ? f.cargue : [f.prov, f.cargue].filter(Boolean).join(" · ");
+function htmlAj(d){
+  const conZona = d.filas.some(f => f.zona);
+  const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
+  return `<div class="pl" id="planilla">
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Acta de ajuste · bodega en 0</h1></div>
+      <div class="plNum"><span>N.º</span><b>${esc(d.aj)}</b><span>${esc(d.fecha)}</span></div></header>
+    <section class="plInfo">
+      <div><span>Motivo</span><b>${esc(d.motivo || "—")}</b></div>
+      <div><span>Registró</span><b>${esc(d.por)}</b></div>
+      <div><span>Fecha y hora</span><b>${esc(d.fecha)}</b></div>
+      <div><span>Paquetes puestos en 0</span><b>${d.n}</b></div>
+    </section>
+    <section class="plRes">${caja(d.n, "paquetes en 0", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}</section>
+    <p class="liqNota">Por proveedor: ${d.porProv.map(([k, n]) => `${esc(k)} ${n}`).join(" · ")} &nbsp;·&nbsp; ${d.porEra.map(([k, n]) => `${esc(k)}s ${n}`).join(" · ")}${d.sigue !== d.n ? ` &nbsp;·&nbsp; <b>${d.n - d.sigue} ya se volvieron a recibir o cambiaron</b>` : ""}</p>
+    <table class="plTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Proveedor · cargue</th>${conZona ? "<th>Zona</th>" : ""}<th>Estaba</th><th>Ahora</th><th class="c">✓</th></tr></thead>
+      <tbody>${d.filas.map((f, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(f.guia)}</td><td>${esc(f.emp)}</td><td>${esc(provCargue(f))}</td>${conZona ? `<td>${esc(f.zona)}</td>` : ""}<td>${esc(f.era)}${f.desde ? `<br><small>${esc(fechaHora(f.desde))}</small>` : ""}</td><td>${esc(f.ahora)}</td><td class="c"><span class="plChk"></span></td></tr>`).join("") || `<tr><td colspan="${conZona ? 8 : 7}" class="plVacio">Sin paquetes.</td></tr>`}</tbody></table>
+    <section class="plFirmas">
+      <div><span>Registró (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
+      <div><span>Revisó / autorizó</span><div class="plLinea"></div><small>Nombre: ______________________</small><small>Firma</small></div>
+    </section>
+    <p class="plPie">Paquetes que figuraban en la bodega y se pusieron en 0 (dejan de contar en bodega, zonas, planillas y pagos). No se borra nada: el ajuste se puede deshacer en ☰ → Poner en 0 → Ajustes anteriores. Documento de control interno · generado ${esc(d.gen)} por ${esc(d.quien)}</p>
+  </div>`;
+}
+const textoAj = d => `Acta de ajuste (bodega en 0) ${d.aj}\nMotivo: ${d.motivo} · ${d.fecha} · registró ${d.por}\nPaquetes en 0: ${d.n}` +
+  (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + "\nPor proveedor: " + d.porProv.map(([k, n]) => `${k} ${n}`).join(" · ") + "\n" +
+  d.filas.map((f, i) => `${i + 1}. ${f.guia}${f.emp ? " · " + f.emp : ""}${f.prov ? " · " + f.prov : ""}${f.sigue ? "" : " · ahora " + f.ahora}`).join("\n");
+function excelAj(d){
+  descargarXlsx([{nombre: "Ajuste " + d.aj, anchos: [6, 22, 12, 18, 22, 16, 12, 18, 14], filas: [
+    [{v: "Acta de ajuste · bodega en 0 " + d.aj, b: true}], ["Motivo", d.motivo], ["Registró", d.por], ["Fecha", d.fecha], ["Paquetes en 0", d.n], [],
+    ["#", "Guía", "Empresa", "Proveedor", "Cargue", "Zona", "Estaba", "Desde", "Ahora"].map(v => ({v, b: true})),
+    ...d.filas.map((f, i) => [i + 1, f.guia, f.emp, f.prov, f.cargue, f.zona, f.era, f.desde ? fechaHora(f.desde) : "", f.ahora]),
+    [], [{v: "Total", b: true}, {v: d.n, b: true}], ...d.emp.map(([e, n]) => [e || "Sin empresa", n]), [], [{v: "Por proveedor", b: true}], ...d.porProv]}],
+    `acta-ajuste-${nombreArchivo(d.aj, "ajuste")}.xlsx`);
+}
+async function compartirAj(d){
+  const texto = textoAj(d);
+  try{
+    if(navigator.share){ await navigator.share({title: "Acta de ajuste " + d.aj, text: texto}); return; }
+    window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+  }catch(e){ if(e && e.name === "AbortError") return; toast("No se pudo compartir: " + (e.message || e)); }
+}
 function verAjuste(aj){
-  const o = ajustesHechos().find(x => x.aj === aj);
-  if(!o){ verAjustes(); return; }
-  const sigue = o.filas.filter(({p, e}) => ajusteDe(p) === e);
-  mostrarListado("Ajuste " + aj,
-    `<p class="hint">Motivo: <b>${esc(o.motivo)}</b> · ${esc(fechaHora(o.at))} · ${esc(o.por)}. ${o.filas.length} paquete(s) puestos en 0${sigue.length !== o.filas.length ? `; ${o.filas.length - sigue.length} ya se volvieron a recibir o cambiaron` : ""}.</p>
-     <ul class="lista">${o.filas.map(({p}) => liPaq(p, ajusteDe(p) ? "Puesto en 0" : "Ahora: " + esc(ESTADOS[p.estado] || p.estado))).join("")}</ul>`,
-    [["Ajustes anteriores", () => verAjustes()], ["Deshacer ajuste", () => deshacerAjuste(aj), "danger"], ["Cerrar", () => $("dlgLista").close(), "primary"]]);
-  const b = [...$("ltActs").children][1]; b.id = "ajDeshacer"; b.disabled = !sigue.length;
+  const d = datosAj(aj);
+  if(!d){ verAjustes(); return; }
+  mostrarListado("Ajuste " + aj, htmlAj(d),
+    [["Imprimir / PDF", () => window.print(), "primary"],
+     ["Compartir (WhatsApp)", () => compartirAj(d)],
+     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(textoAj(d)); toast("Acta copiada."); }catch(e){ toast("No se pudo copiar."); } }],
+     ["Excel", () => excelAj(d)],
+     ["Ajustes anteriores", () => { $("dlgLista").classList.remove("conPlanilla"); verAjustes(); }],
+     ["Deshacer ajuste", () => deshacerAjuste(aj), "danger"]]);
+  const b = [...$("ltActs").children].pop(); b.id = "ajDeshacer"; b.disabled = !d.sigue;
+  $("dlgLista").classList.add("conPlanilla");
+  $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
 }
 async function deshacerAjuste(aj){
   const o = ajustesHechos().find(x => x.aj === aj); if(!o) return;
@@ -121,5 +184,6 @@ async function deshacerAjuste(aj){
   sigue.forEach(({p, e}) => registrar("ANULAR", p.guia, {ref: e.id, motivo: "Ajuste deshecho"}));
   pintarTodo();
   toast(`Ajuste ${aj} deshecho: ${sigue.length} paquete(s) de vuelta en la bodega.`);
+  $("dlgLista").classList.remove("conPlanilla");
   verAjustes();
 }
