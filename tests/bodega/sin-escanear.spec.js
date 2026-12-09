@@ -30,7 +30,16 @@ test("sin escanear: cabecera, lista, Control y zonas; escanear en Recibir lo con
   await expect(lis).toHaveCount(3);
   await expect(lis.nth(0)).toContainText("sin escanear");
   await expect(lis.nth(2)).toHaveAttribute("data-guia", "SE00000003");
+  // v3.03: por defecto, por zona: resumen (zona, en bodega, sin escanear) y grupos por zona.
+  await expect(page.locator("#boOrdZona")).toHaveAttribute("aria-pressed", "true");
+  const filasZ = page.locator("#ltBody table.boZonas tbody tr");
+  await expect(filasZ).toHaveCount(3);   // Berlin, Sin zona, Total
+  expect(await filasZ.evaluateAll(trs => trs.map(tr => tr.innerText.replace(/\s+/g, " ").trim()))).toEqual(["Berlin 1 1", "Sin zona 2 1", "Total 3 2"]);
+  await expect(page.locator("#ltBody li.boGrupo").first()).toContainText("Berlin · 1 · 1 sin escanear");
+  // Por llegada (como antes): sin escanear primero; se recuerda.
+  await page.click("#boOrdLleg");
   await expect(page.locator("#ltBody li.sepDia").first()).toContainText("Sin escanear (solo en el listado) · 2");
+  expect(await page.evaluate(() => prefs.bodOrden)).toBe("llegada");
   await page.keyboard.press("Escape");
   // Control: columna «Sin escanear» y aviso.
   const ctrl = page.locator("#recControl");

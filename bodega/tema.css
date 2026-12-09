@@ -428,3 +428,15 @@ body[data-app="bodega"] #hDevNd{color:var(--warn)}
 }
 body[data-app="bodega"] .pgDemas{font-size:var(--fs-sm);color:var(--warn);border-left:3px solid var(--warn);padding:2px var(--sp-2);margin:4px 0}
 body[data-app="bodega"] .pgDemasTot{font-size:var(--fs-sm)}
+/* v3.03: «En bodega · nuevos» por zona: resumen por zona y orden elegible. */
+body[data-app="bodega"] .boOrden{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);margin:var(--sp-2) 0}
+body[data-app="bodega"] .boOrden button{border:1px solid var(--line-2);border-radius:999px;padding:4px 14px;background:transparent;color:inherit;font:600 var(--fs-sm)/1.4 var(--body);cursor:pointer}
+body[data-app="bodega"] .boOrden button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 22%,transparent);border-color:var(--accent)}
+body[data-app="bodega"] table.boZonas{margin:var(--sp-2) 0 var(--sp-3);width:100%;border-collapse:collapse;font-size:var(--fs-sm);font-variant-numeric:tabular-nums}
+body[data-app="bodega"] .boZonas th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);text-align:left;padding:4px 6px;border-bottom:1px solid var(--line-2)}
+body[data-app="bodega"] .boZonas td{padding:7px 6px;border-bottom:1px solid var(--line)}
+body[data-app="bodega"] .boZonas .n{text-align:right}
+body[data-app="bodega"] .boZonas tr.plTot td{font-weight:800;border-bottom:0;border-top:2px solid var(--line-2)}
+body[data-app="bodega"] .boZonas button.boIr{all:unset;cursor:pointer;font-weight:700;border-left:4px solid var(--zc);padding-left:8px}
+body[data-app="bodega"] .boSe{color:var(--warn);font-weight:700}
+body[data-app="bodega"] .lista li.boGrupo{display:block;border:0;border-left:4px solid var(--zc);border-radius:0;background:transparent;text-align:left;padding:6px 10px;margin:var(--sp-3) 0 4px;font-size:var(--fs-md);scroll-margin-top:12px}

@@ -1,7 +1,7 @@
 /* Arranque de la pantalla Bodega: versión, navegación entre secciones, menú, repartidores, actualizaciones y carga de datos.
    Es la misma app que Ruta de Entregas: al publicar, el mismo número aquí, en js/09-arranque.js (APP_VERSION) y en sw.js (CACHE). */
 "use strict";
-const APP_VERSION = "3.02";
+const APP_VERSION = "3.03";
 
 /* ---- Secciones ---- */
 const VISTAS = ["vRecibir", "vDespachar", "vDevolver", "vConsultar"];
@@ -39,21 +39,49 @@ $("stAntesBox").onclick = () => {
 };
 // v2.97: tocar «en bodega (nuevos)» muestra cuáles son, como «devueltos»: los que llevan más días primero, con su
 // cargue, cuándo llegaron y quién los recibió. Tocar uno abre su recorrido en Consultar.
-$("stBodegaBox").onclick = () => {
-  // v3.02: primero los que solo vinieron en el listado (sin escanear), después los escaneados; en cada grupo, los más viejos arriba.
-  const ps = paquetes(enBodegaNuevo).sort((a, b) => (a.fisico ? 1 : 0) - (b.fisico ? 1 : 0) || String(a.recibido || "").localeCompare(String(b.recibido || "")));
+// v3.03: se puede ordenar «Por zona» (por defecto: resumen con cuántos hay en cada zona y cuántos sin escanear, y la
+// lista agrupada por zona) o «Por llegada» (como antes: sin escanear primero y los más viejos arriba). Se recuerda por
+// celular en prefs.bodOrden (no se sincroniza).
+function listaEnBodega(){
+  const modo = prefs.bodOrden === "llegada" ? "llegada" : "zona";
+  const porLlegada = (a, b) => (a.fisico ? 1 : 0) - (b.fisico ? 1 : 0) || String(a.recibido || "").localeCompare(String(b.recibido || ""));
+  const ps = paquetes(enBodegaNuevo).sort(porLlegada);
   const nSe = ps.filter(sinEscanear).length;
   const dias = p => p.recibido ? Math.floor((new Date(hoy() + "T00:00:00") - new Date(diaDe(p.recibido) + "T00:00:00")) / 864e5) : 0;
   const viejos = ps.filter(p => dias(p) > 0).length;
+  const fila = p => { const d = dias(p), l = LOTES.get(p.recLote || p.espLote), rec = p.evs.find(e => e.tipo === "RECIBIDO"), se = sinEscanear(p);
+    return liPaq(p, `${se ? "En el listado desde " + esc(fechaHora(p.recibido)) + " · <b>sin escanear</b>" : p.recibido ? "Recibido " + esc(fechaHora(p.recibido)) + (rec && rec.por ? " por " + esc(rec.por) : "") : "En bodega"}${l && l.nombre ? " · cargue " + esc(l.nombre) : ""}${d > 0 ? ` · <b>${d} día(s) en bodega</b>` : ""}`); };
+  let cuerpo = "";
+  if(modo === "zona"){
+    // Grupos en el orden de las zonas (como en Despachar) y «Sin zona» al final; en cada zona, sin escanear primero.
+    const orden = zonasActivas().map(z => z.zid), grupos = new Map();
+    ps.forEach(p => { const z = zonaDe(p), k = z ? z.zid : ""; (grupos.get(k) || grupos.set(k, []).get(k)).push(p); });
+    const claves = [...grupos.keys()].sort((a, b) => (a === "") - (b === "") || (orden.indexOf(a) < 0 ? 999 : orden.indexOf(a)) - (orden.indexOf(b) < 0 ? 999 : orden.indexOf(b)) || String((ZONAS.get(a) || {}).nombre || "").localeCompare(String((ZONAS.get(b) || {}).nombre || ""), "es"));
+    const zTxt = k => k ? (ZONAS.get(k) || {}).nombre || "Zona borrada" : "Sin zona";
+    const zCol = k => k ? (ZONAS.get(k) || {}).color || "#455a64" : "#8a949c";
+    cuerpo = `<table class="boZonas"><thead><tr><th>Zona</th><th class="n">En bodega</th><th class="n">Sin escanear</th></tr></thead><tbody>${claves.map(k => { const l = grupos.get(k), s = l.filter(sinEscanear).length;
+        return `<tr><td><button type="button" class="boIr" data-ir="${esc(k)}" style="--zc:${esc(zCol(k))}">${esc(zTxt(k))}</button></td><td class="n">${l.length}</td><td class="n${s ? " boSe" : ""}">${s || "—"}</td></tr>`; }).join("")}
+        <tr class="plTot"><td>Total</td><td class="n">${ps.length}</td><td class="n${nSe ? " boSe" : ""}">${nSe || "—"}</td></tr></tbody></table>
+      <ul class="lista">${claves.map(k => { const l = grupos.get(k), s = l.filter(sinEscanear).length;
+        return `<li class="vacio sepDia boGrupo" id="bz-${esc(k || "sin")}" style="--zc:${esc(zCol(k))}"><b>${esc(zTxt(k))}</b> · ${l.length}${s ? ` · <span class="boSe">${s} sin escanear</span>` : ""}</li>` +
+          l.slice().sort((a, b) => porLlegada(a, b) || (a.cl ?? 0) - (b.cl ?? 0) || (a.kr ?? 0) - (b.kr ?? 0)).map(fila).join(""); }).join("")}</ul>`;
+  } else {
+    cuerpo = `<ul class="lista">${ps.map((p, i) => {
+      const sep = nSe && (i === 0 || i === nSe) ? `<li class="vacio sepDia"><b>${i === 0 ? "Sin escanear (solo en el listado)" : "Escaneados en la bodega"}</b> · ${i === 0 ? nSe : ps.length - nSe}</li>` : "";
+      return sep + fila(p); }).join("")}</ul>`;
+  }
   mostrarListado(`En bodega · nuevos (${ps.length})`, ps.length
-    ? `<p class="hint">Llegaron a la bodega y esperan salir a ruta. Al despacharlos salen de esta lista. ${esc(txtEmp(ps))}${viejos ? ` · <b>${viejos} de días anteriores</b> (arriba)` : ""}. Toca uno para ver su recorrido.</p>
-       ${nSe ? `<p class="avisoSinEsc"><b>${nSe} sin escanear:</b> vinieron en el listado importado y nadie los ha escaneado en la bodega. Si están en la estantería, escanéalos en Recibir para confirmarlos; si no están, no llegaron o salieron sin escanear (búscalos en Xcargo/iMile).</p>` : ""}
-       <ul class="lista">${ps.map((p, i) => { const d = dias(p), l = LOTES.get(p.recLote || p.espLote);
-         const rec = p.evs.find(e => e.tipo === "RECIBIDO"), se = sinEscanear(p);
-         const sep = nSe && (i === 0 || i === nSe) ? `<li class="vacio sepDia"><b>${i === 0 ? "Sin escanear (solo en el listado)" : "Escaneados en la bodega"}</b> · ${i === 0 ? nSe : ps.length - nSe}</li>` : "";
-         return sep + liPaq(p, `${se ? "En el listado desde " + esc(fechaHora(p.recibido)) + " · <b>sin escanear</b>" : p.recibido ? "Recibido " + esc(fechaHora(p.recibido)) + (rec && rec.por ? " por " + esc(rec.por) : "") : "En bodega"}${l && l.nombre ? " · cargue " + esc(l.nombre) : ""}${d > 0 ? ` · <b>${d} día(s) en bodega</b>` : ""}`); }).join("")}</ul>`
+    ? `<p class="hint">Llegaron a la bodega y esperan salir a ruta. Al despacharlos salen de esta lista. ${esc(txtEmp(ps))}${viejos ? ` · <b>${viejos} de días anteriores</b>${modo === "llegada" ? " (arriba)" : ""}` : ""}. Toca uno para ver su recorrido.</p>
+       ${nSe ? `<p class="avisoSinEsc"><b>${nSe} sin escanear:</b> vinieron en el listado importado y nadie los ha escaneado en la bodega. Si están en la estantería, escanéalos en Recibir para confirmarlos; si no están, no llegaron o salieron sin escanear.</p>` : ""}
+       <div class="segm boOrden" role="group" aria-label="Ordenar"><span class="hint">Ordenar:</span><button type="button" id="boOrdZona" aria-pressed="${modo === "zona"}">Por zona</button><button type="button" id="boOrdLleg" aria-pressed="${modo === "llegada"}">Por llegada</button></div>
+       ${cuerpo}`
     : `<p class="hint">No hay paquetes nuevos en bodega.</p>`);
-};
+  if(!ps.length) return;
+  $("boOrdZona").onclick = () => { prefs.bodOrden = "zona"; savePrefs(); listaEnBodega(); };
+  $("boOrdLleg").onclick = () => { prefs.bodOrden = "llegada"; savePrefs(); listaEnBodega(); };
+  $("ltBody").querySelectorAll("button.boIr").forEach(b => b.onclick = () => { const g = $("bz-" + (b.dataset.ir || "sin")); if(g) g.scrollIntoView({behavior: "smooth", block: "start"}); });
+}
+$("stBodegaBox").onclick = listaEnBodega;
 // v2.61: tocar «devueltos» muestra cuáles volvieron de la ruta (motivo, de quién, cuándo) y esperan volver a cargarse.
 $("stDevBox").onclick = () => {
   const ps = paquetes(esDevuelto).sort((a, b) => String(b.devAt).localeCompare(String(a.devAt)));
