@@ -316,3 +316,12 @@ button.bad{color:var(--bad);border-color:currentColor}
 .liqCuadre{width:auto;min-width:min(420px,calc(100% - 36px))}
 .liqCuadre tr.liqPaga td{font-weight:800}
 .liqRevisar td:last-child{color:#8a4b00}
+/* v3.00: historial de puestos en 0 */
+.haFiltros{align-items:end}
+.haDesh td{text-decoration:line-through;color:#888}
+.haDesh td:last-child,.haDesh td:first-child{text-decoration:none}
+@media print{ .haFiltros{display:none!important} }
+.tbScroll{margin:0 18px} .tbScroll .plTb{width:100%;margin:0}
+@media screen{ .tbScroll{overflow-x:auto;-webkit-overflow-scrolling:touch} .tbScroll .plTb{min-width:640px} }
+.haFiltros label.chk{flex-direction:row;align-items:center;gap:8px;align-self:end;min-height:44px}
+.haFiltros label.chk input{width:22px;height:22px;flex:none}

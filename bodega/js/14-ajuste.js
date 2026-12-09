@@ -101,7 +101,7 @@ function verAjustes(){
   mostrarListado("Ajustes de bodega", l.length
     ? `<p class="hint">Cada «Poner en 0» con su número. Toca uno para ver sus paquetes o deshacerlo.</p><ul class="lista">${l.map(o => `<li class="paq" data-ajn="${esc(o.aj)}"><div><b>${esc(o.aj)}</b> <span class="chip">${esc(o.motivo)}</span></div><div class="hint">${o.filas.length} paquete(s) · ${esc(fechaHora(o.at))} · ${esc(o.por)}</div></li>`).join("")}</ul>`
     : `<p class="hint">Todavía no hay ajustes (o los que hay ya se deshicieron).</p>`,
-    [["Cerrar", () => $("dlgLista").close(), "primary"]]);
+    [["Historial para imprimir", () => historialAjustes(), "primary"], ["Cerrar", () => $("dlgLista").close()]]);
   $("ltBody").querySelectorAll("li[data-ajn]").forEach(li => li.onclick = () => verAjuste(li.dataset.ajn));
 }
 /* v2.99: acta del ajuste «Poner en 0», imprimible como las actas de devolución: para llevar el control en papel de lo
@@ -186,4 +186,119 @@ async function deshacerAjuste(aj){
   toast(`Ajuste ${aj} deshecho: ${sigue.length} paquete(s) de vuelta en la bodega.`);
   $("dlgLista").classList.remove("conPlanilla");
   verAjustes();
+}
+
+/* v3.00: historial de todo lo puesto en 0 (consolidado e imprimible). Rango de fechas; todos los ajustes del rango con
+   sus guías, también los deshechos (marcados) para la auditoría. Sale de lo que tiene el celular; para lo que el
+   celular ya purgó (más de ~30 días) se puede «Traer de la nube» (solo los movimientos FALTANTE/ANULAR del rango). */
+const HA_NUBE = new Map();   // id → evento FALTANTE de ajuste traído de la nube (mientras la app esté abierta)
+let HA_ANUL_NUBE = new Set();
+function filasHistAj(desde, hasta){
+  const evs = new Map();
+  for(const e of EV.values()) if(e.tipo === "FALTANTE" && e.d && e.d.aj) evs.set(e.id, e);
+  for(const [id, e] of HA_NUBE) if(!evs.has(id)) evs.set(id, e);
+  const filas = [];
+  for(const e of evs.values()){
+    const dia = diaDe(e.at); if(dia < desde || dia > hasta) continue;
+    const p = paq(e.guia), deshecho = anuladoEv(e.id) || HA_ANUL_NUBE.has(e.id);
+    filas.push({guia: e.guia, aj: e.d.aj, motivo: e.d.motivo || "", at: e.at, por: e.por || "", deshecho,
+      emp: (p && p.emp) || empresaPorGuia(e.guia) || "", prov: p ? provDe(p) : "",
+      ahora: deshecho ? "Deshecho" : p ? (ajusteDe(p) === e || (p.estado === "FALTANTE") ? "En 0" : (ESTADOS[p.estado] || p.estado)) : "En 0"});
+  }
+  return filas.sort((a, b) => a.at.localeCompare(b.at) || a.guia.localeCompare(b.guia));
+}
+function datosHistAj(desde, hasta, conDeshechos){
+  const todas = filasHistAj(desde, hasta), filas = conDeshechos ? todas : todas.filter(f => !f.deshecho);
+  const aj = new Map();
+  for(const f of todas){ const o = aj.get(f.aj) || {aj: f.aj, at: f.at, motivo: f.motivo, por: f.por, n: 0, en0: 0, desh: 0}; o.n++; if(f.deshecho) o.desh++; else if(f.ahora === "En 0") o.en0++; if(f.at < o.at) o.at = f.at; aj.set(f.aj, o); }
+  const ajustes = [...aj.values()].filter(o => conDeshechos || o.n > o.desh).sort((a, b) => a.at.localeCompare(b.at));
+  const vig = todas.filter(f => !f.deshecho);
+  const cuenta = (l, k) => { const m = new Map(); l.forEach(f => m.set(f[k] || "—", (m.get(f[k] || "—") || 0) + 1)); return [...m].sort((a, b) => b[1] - a[1]); };
+  return {desde, hasta, conDeshechos, filas, ajustes, total: vig.length, en0: vig.filter(f => f.ahora === "En 0").length, desh: todas.length - vig.length,
+    porEmp: cuenta(vig, "emp"), porProv: cuenta(vig, "prov"), porMot: cuenta(vig, "motivo"), gen: fechaHora(new Date().toISOString()), quien: USER.name, nube: HA_NUBE.size > 0};
+}
+const periodoTxt = d => d.desde === d.hasta ? fechaLarga(d.desde) : `${fechaLarga(d.desde)} – ${fechaLarga(d.hasta)}`;
+const fechaLarga = d => { const [y, m, dd] = d.split("-").map(Number); return `${dd} ${MESES[m - 1]} ${y}`; };
+function htmlHistAj(d){
+  const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
+  return `<div class="pl" id="planilla">
+    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Historial de puestos en 0</h1></div>
+      <div class="plNum"><span>Periodo</span><b>${esc(periodoTxt(d))}</b><span>${esc(d.gen)}</span></div></header>
+    <section class="plInfo">
+      <div><span>Desde</span><b>${esc(fechaLarga(d.desde))}</b></div>
+      <div><span>Hasta</span><b>${esc(fechaLarga(d.hasta))}</b></div>
+      <div><span>Ajustes</span><b>${d.ajustes.length}</b></div>
+      <div><span>Generó</span><b>${esc(d.quien)}</b></div>
+    </section>
+    <section class="plRes">${caja(d.total, "paquetes puestos en 0", "tot")}${caja(d.en0, "siguen en 0")}${d.total - d.en0 ? caja(d.total - d.en0, "se volvieron a recibir") : ""}${d.desh ? caja(d.desh, "deshechos (no cuentan)") : ""}</section>
+    <p class="liqNota">Por empresa: ${d.porEmp.map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "—"} &nbsp;·&nbsp; Por proveedor: ${d.porProv.map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "—"} &nbsp;·&nbsp; Por motivo: ${d.porMot.map(([k, n]) => `${esc(k)} ${n}`).join(" · ") || "—"}</p>
+    <h2 class="liqTit">Ajustes (${d.ajustes.length})</h2>
+    <div class="tbScroll"><table class="plTb haAj"><thead><tr><th>N.º ajuste</th><th>Fecha</th><th>Motivo</th><th>Registró</th><th class="n">Paquetes</th><th class="n">Siguen en 0</th>${d.conDeshechos && d.desh ? '<th class="n">Deshechos</th>' : ""}</tr></thead>
+      <tbody>${d.ajustes.map(o => `<tr><td class="g">${esc(o.aj)}</td><td>${esc(fechaHora(o.at))}</td><td>${esc(o.motivo)}</td><td>${esc(o.por)}</td><td class="n">${o.n - (d.conDeshechos ? 0 : o.desh)}</td><td class="n">${o.en0}</td>${d.conDeshechos && d.desh ? `<td class="n">${o.desh}</td>` : ""}</tr>`).join("") || `<tr><td colspan="6" class="plVacio">No hay ajustes en este periodo.</td></tr>`}</tbody></table></div>
+    <h2 class="liqTit">Guías (${d.filas.length})</h2>
+    <div class="tbScroll"><table class="plTb haGuias"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th><th>Proveedor</th><th>Ajuste</th><th>Fecha</th><th>Ahora</th><th class="c">✓</th></tr></thead>
+      <tbody>${d.filas.map((f, i) => `<tr${f.deshecho ? ' class="haDesh"' : ""}><td class="c">${i + 1}</td><td class="g">${esc(f.guia)}</td><td>${esc(f.emp)}</td><td>${esc(f.prov)}</td><td>${esc(f.aj)}</td><td>${esc(fechaHora(f.at))}</td><td>${esc(f.ahora)}</td><td class="c"><span class="plChk"></span></td></tr>`).join("") || `<tr><td colspan="8" class="plVacio">Sin guías.</td></tr>`}</tbody></table></div>
+    <section class="plFirmas">
+      <div><span>Elaboró (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.quien)}</small><small>Firma</small></div>
+      <div><span>Revisó / autorizó</span><div class="plLinea"></div><small>Nombre: ______________________</small><small>Firma</small></div>
+    </section>
+    <p class="plPie">Paquetes que figuraban en la bodega y se pusieron en 0 con «Poner en 0 la bodega».${d.conDeshechos && d.desh ? " Los deshechos se muestran tachados y no cuentan en los totales." : ""}${d.nube ? " Incluye datos traídos de la nube." : ""} Documento de control interno · generado ${esc(d.gen)} por ${esc(d.quien)}</p>
+  </div>`;
+}
+const textoHistAj = d => `Historial de puestos en 0 · ${periodoTxt(d)}\nAjustes: ${d.ajustes.length} · Paquetes en 0: ${d.total} (siguen en 0: ${d.en0})${d.desh ? ` · Deshechos: ${d.desh}` : ""}\n` +
+  "Por empresa: " + d.porEmp.map(([k, n]) => `${k} ${n}`).join(" · ") + "\nPor proveedor: " + d.porProv.map(([k, n]) => `${k} ${n}`).join(" · ") + "\n" +
+  d.ajustes.map(o => `${o.aj} · ${fechaHora(o.at)} · ${o.motivo} · ${o.por} · ${o.n} paquete(s)`).join("\n");
+function excelHistAj(d){
+  descargarXlsx([
+    {nombre: "Resumen", anchos: [26, 18, 18, 16, 12, 12, 12], filas: [
+      [{v: `Historial de puestos en 0 · ${periodoTxt(d)}`, b: true}], ["Generó", d.quien + " · " + d.gen], [],
+      ["Paquetes puestos en 0", d.total], ["Siguen en 0", d.en0], ["Deshechos (no cuentan)", d.desh], [],
+      ["N.º ajuste", "Fecha", "Motivo", "Registró", "Paquetes", "Siguen en 0", "Deshechos"].map(v => ({v, b: true})),
+      ...d.ajustes.map(o => [o.aj, fechaHora(o.at), o.motivo, o.por, o.n, o.en0, o.desh]), [],
+      [{v: "Por empresa", b: true}], ...d.porEmp, [], [{v: "Por proveedor", b: true}], ...d.porProv, [], [{v: "Por motivo", b: true}], ...d.porMot]},
+    {nombre: "Guías", anchos: [6, 22, 12, 18, 22, 18, 18, 14, 18], filas: [
+      ["#", "Guía", "Empresa", "Proveedor", "Ajuste", "Fecha", "Motivo", "Registró", "Ahora"].map(v => ({v, b: true})),
+      ...d.filas.map((f, i) => [i + 1, f.guia, f.emp, f.prov, f.aj, fechaHora(f.at), f.motivo, f.por, f.ahora])]}],
+    `historial-puestos-en-0-${d.desde}-a-${d.hasta}.xlsx`);
+}
+async function traerAjustesNube(desde){
+  if(!syncOn()){ toast("Conecta la nube primero (☰ → Equipo)."); return false; }
+  const ini = new Date(desde + "T00:00:00").toISOString(), fin = new Date(Date.now() + 864e5).toISOString();
+  let seq = 0, n = 0;
+  for(;;){
+    const rows = await sb(`bodega_eventos?select=${COLS_HIST}&tipo=in.(FALTANTE,ANULAR)&at=gte.${encodeURIComponent(ini)}&at=lt.${encodeURIComponent(fin)}&seq=gt.${seq}&order=seq.asc&limit=${LOTE_BAJAR}`) || [];
+    for(const e of rows){
+      if(typeof e.d === "string") try{ e.d = JSON.parse(e.d); }catch(_){ e.d = {}; }
+      if(e.tipo === "FALTANTE" && e.d && e.d.aj){ HA_NUBE.set(e.id, e); n++; }
+      else if(e.tipo === "ANULAR" && e.d && e.d.ref) HA_ANUL_NUBE.add(e.d.ref);
+    }
+    if(rows.length) seq = rows[rows.length - 1].seq;
+    if(rows.length < LOTE_BAJAR) break;
+  }
+  toast(`${n} guía(s) puestas en 0 traídas de la nube.`);
+  return true;
+}
+function historialAjustes(f){
+  const primero = [...EV.values()].filter(e => e.tipo === "FALTANTE" && e.d && e.d.aj).map(e => diaDe(e.at)).sort()[0];
+  f = f || {desde: primero || hoy(), hasta: hoy(), desh: true};
+  const d = datosHistAj(f.desde, f.hasta, f.desh);
+  const viejo = (Date.now() - new Date(f.desde + "T00:00:00").getTime()) / 864e5 > 28;
+  mostrarListado("Historial de puestos en 0",
+    `<div class="haFiltros hdFiltros">
+       <label>Desde<input type="date" id="haDesde" value="${esc(f.desde)}" max="${esc(hoy())}"></label>
+       <label>Hasta<input type="date" id="haHasta" value="${esc(f.hasta)}" max="${esc(hoy())}"></label>
+       <label class="chk"><input type="checkbox" id="haDesh" ${f.desh ? "checked" : ""}> Incluir los deshechos</label>
+       ${syncOn() ? `<button type="button" class="small" id="haNube">Traer de la nube</button>` : ""}
+     </div>
+     ${viejo && !HA_NUBE.size ? `<p class="alerta haFiltros">El celular guarda unos 30 días: para fechas más viejas toca «Traer de la nube».</p>` : ""}
+     ${htmlHistAj(d)}`,
+    [["Imprimir / PDF", () => window.print(), "primary"], ["Excel", () => excelHistAj(d)],
+     ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(textoHistAj(d)); toast("Historial copiado."); }catch(e){ toast("No se pudo copiar."); } }],
+     ["Ajustes anteriores", () => verAjustes()]]);
+  $("dlgLista").classList.add("conPlanilla");
+  $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
+  const leer = () => { const a = $("haDesde").value || f.desde, b = $("haHasta").value || f.hasta; return {desde: a <= b ? a : b, hasta: a <= b ? b : a, desh: $("haDesh").checked}; };
+  ["haDesde", "haHasta", "haDesh"].forEach(id => $(id).onchange = () => historialAjustes(leer()));
+  if($("haNube")) $("haNube").onclick = async () => { const x = leer(); $("haNube").disabled = true; $("haNube").textContent = "Trayendo…";
+    try{ await traerAjustesNube(x.desde); }catch(e){ toast("No se pudo traer de la nube: " + (e.message || e)); } historialAjustes(x); };
 }

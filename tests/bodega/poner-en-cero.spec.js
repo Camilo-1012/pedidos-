@@ -92,5 +92,25 @@ test("poner en 0: solo lo de la bodega, filtros, CERO, consulta, deshacer y reci
   await page.keyboard.press("Escape");
   expect(await page.evaluate(() => ["AJ00000001", "AJ00000002"].map(g => paq(g).estado))).toEqual(["BODEGA", "BODEGA"]);
   await expect(page.locator("#stBodega")).toHaveText("3");
+
+  // v3.00: historial consolidado de todo lo puesto en 0 (imprimible), con los deshechos marcados.
+  await page.click("#btnMenu"); await page.click("#btnAjuste");
+  await page.locator("#ltActs button", { hasText: "Ajustes anteriores" }).click();
+  await page.locator("#ltActs button", { hasText: "Historial para imprimir" }).click();
+  await expect(page.locator("#ltTitle")).toHaveText("Historial de puestos en 0");
+  await expect(page.locator("#dlgLista")).toHaveClass(/conPlanilla/);
+  await expect(page.locator("#planilla h1")).toHaveText("Historial de puestos en 0");
+  await expect(page.locator("#planilla .haAj tbody tr")).toHaveCount(1);
+  await expect(page.locator("#planilla .haAj tbody tr")).toContainText(aj);
+  await expect(page.locator("#planilla .haGuias tbody tr")).toHaveCount(2);
+  await expect(page.locator("#planilla .haGuias tr.haDesh")).toHaveCount(1);
+  await expect(page.locator("#planilla .haGuias tr.haDesh")).toContainText("AJ00000001");
+  await expect(page.locator("#planilla .haGuias tr", { hasText: "AJ00000002" })).toContainText("En bodega");
+  await expect(page.locator("#planilla .plRes")).toContainText("1paquetes puestos en 0");
+  await expect(page.locator("#planilla .plRes")).toContainText("1deshechos (no cuentan)");
+  await page.uncheck("#haDesh");
+  await expect(page.locator("#planilla .haGuias tbody tr")).toHaveCount(1);
+  const [dlH] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  expect(dlH.suggestedFilename()).toMatch(/^historial-puestos-en-0-\d{4}-\d{2}-\d{2}-a-\d{4}-\d{2}-\d{2}\.xlsx$/);
   expect(errs).toEqual([]);
 });
