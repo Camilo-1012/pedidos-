@@ -62,7 +62,8 @@ test("control por proveedor: conteos, aviso, lista, Excel; en Despachar «Quedan
   expect(dl.suggestedFilename()).toMatch(/^control-bodega-\d{4}-\d{2}-\d{2}\.xlsx$/);
   // Se recuerda abierto o recogido.
   await ctrl.locator("summary").click();
-  expect(await page.evaluate(() => prefs.ctrlAbierto)).toBe(false);
+  // El evento «toggle» de <details> llega después del clic (tarea aparte): esperar a que se guarde.
+  await expect.poll(() => page.evaluate(() => prefs.ctrlAbierto)).toBe(false);
   // Sin alertas no sale la franja: despachar los de Daniel con problemas no aplica; quitamos alertas despachando todo.
   await page.evaluate(() => { const rid = [...REPS.values()][0].rid; registrar("ASIGNADO", "CP00000001", {rid}); pintarTodo(); });
   await page.click('nav.tabs button[data-v="vDespachar"]');
