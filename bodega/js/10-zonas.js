@@ -140,13 +140,16 @@ function pintarZonasDespacho(rid){
   const box = $("desZonas"); if(!box) return;
   const zs = zonasActivas(); if(!zs.length){ box.innerHTML = ""; return; }
   const {m, sin, e} = conteoZonas(p => p.estado === "BODEGA");
+  // v3.02: de esos, cuántos solo vinieron en el listado (sin escanear): el total sirve para planear; esto, para revisar.
+  const se = conteoZonas(sinEscanear), nSe = [...se.m.values()].reduce((a, n) => a + n, 0) + se.sin;
+  const seTxt = n => n ? `<small class="zse">${n} sin escanear</small>` : "";
   const mias = new Set(zonasDeRep(rid).map(z => z.zid));
   const suyas = zs.filter(z => mias.has(z.zid)), otras = zs.filter(z => !mias.has(z.zid));
   const otrosRep = z => repsDeZona(z.zid).filter(r => r.rid !== rid).map(r => r.nombre).join(", ");
-  const celda = z => `<button type="button" class="zcell${mias.has(z.zid) ? " suya" : ""}" style="--zc:${esc(z.color)}" data-zid="${esc(z.zid)}"><b>${m.get(z.zid) || 0}</b><span>${esc(z.nombre)}${otrosRep(z) ? " · " + esc(otrosRep(z)) : ""}</span><small class="zemp">${desgloseEmp(e.get(z.zid))}</small></button>`;
+  const celda = z => `<button type="button" class="zcell${mias.has(z.zid) ? " suya" : ""}" style="--zc:${esc(z.color)}" data-zid="${esc(z.zid)}"><b>${m.get(z.zid) || 0}</b><span>${esc(z.nombre)}${otrosRep(z) ? " · " + esc(otrosRep(z)) : ""}</span><small class="zemp">${desgloseEmp(e.get(z.zid))}</small>${seTxt(se.m.get(z.zid))}</button>`;
   const total = [...m.values()].reduce((a, n) => a + n, 0) + sin;
   const abierto = typeof prefs.desZonasAbierto === "boolean" ? prefs.desZonasAbierto : !matchMedia("(max-width: 599px)").matches;
-  box.innerHTML = `<details class="plegable"${abierto ? " open" : ""}><summary><h3>En bodega por zona</h3><span class="hint">${total} paquete(s)</span></summary><div class="zgrid">${suyas.map(celda).join("")}${otras.map(celda).join("")}<button type="button" class="zcell sin" data-zid=""><b>${sin}</b><span>Sin zona</span><small class="zemp">${desgloseEmp(e.get(""))}</small></button></div></details>`;
+  box.innerHTML = `<details class="plegable"${abierto ? " open" : ""}><summary><h3>En bodega por zona</h3><span class="hint">${total} paquete(s)${nSe ? ` · <b class="zseTot">${nSe} sin escanear</b>` : ""}</span></summary><div class="zgrid">${suyas.map(celda).join("")}${otras.map(celda).join("")}<button type="button" class="zcell sin" data-zid=""><b>${sin}</b><span>Sin zona</span><small class="zemp">${desgloseEmp(e.get(""))}</small>${seTxt(se.sin)}</button></div></details>`;
   box.querySelector("details").ontoggle = ev => { prefs.desZonasAbierto = ev.target.open; savePrefs(); };
   box.querySelectorAll("button").forEach(b => b.onclick = () => listaZona(b.dataset.zid, p => p.estado === "BODEGA"));
 }
@@ -154,7 +157,7 @@ function listaZona(zid, filtro){
   const z = zid ? ZONAS.get(zid) : null;
   const items = paquetes(p => filtro(p) && ((zonaDe(p) || {}).zid || "") === zid).sort((a, b) => (a.cl ?? 0) - (b.cl ?? 0) || (a.kr ?? 0) - (b.kr ?? 0) || a.guia.localeCompare(b.guia));
   mostrarListado((z ? z.nombre : "Sin zona") + ` (${items.length})`, (z ? `<p class="hint">${esc(rangoTxt(z))}${z.rid ? " · " + esc(repNombre(z.rid)) : ""}</p>` : `<p class="hint">Toca un paquete para ver su recorrido, ponerle ubicación o quitarlo si se cargó por error.</p>`) +
-    (items.length ? conteoEmp(items).map(([emp, n]) => `<h3 class="grpEmp em-${esc((emp || "x").toLowerCase())}">${esc(emp || "Sin empresa")} · ${n}</h3><ul class="lista">${items.filter(p => (p.emp || "") === emp).map(p => liPaq(p, ubicTxt(p))).join("")}</ul>`).join("") : "<ul class='lista'><li class='vacio'>Ninguno.</li></ul>"));
+    (items.length ? conteoEmp(items).map(([emp, n]) => `<h3 class="grpEmp em-${esc((emp || "x").toLowerCase())}">${esc(emp || "Sin empresa")} · ${n}</h3><ul class="lista">${items.filter(p => (p.emp || "") === emp).map(p => liPaq(p, ubicTxt(p) + (sinEscanear(p) ? " · <b>sin escanear</b>" : ""))).join("")}</ul>`).join("") : "<ul class='lista'><li class='vacio'>Ninguno.</li></ul>"));
 }
 const ubicTxt = p => p.zonaAuto ? "Sin datos · zona del repartidor al despachar" : p.zidManual ? "Zona elegida a mano" : p.cl != null || p.kr != null ? `Calle ${txtVia(p.cl) || "?"} · Carrera ${txtViaKr(p.kr) || "?"}` : "Sin ubicación";
 

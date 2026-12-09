@@ -157,7 +157,8 @@ function enlazarViejos(){
 const diasEnBodega = p => p.recibido ? Math.max(0, Math.floor((new Date(hoy() + "T00:00:00") - new Date(diaDe(p.recibido) + "T00:00:00")) / 864e5)) : 0;
 const sinZonaB = p => p.estado === "BODEGA" && !zonaDe(p) && p.cl == null && p.kr == null && !p.zidManual;
 const COLS_CTRL = [
-  ["bod", "En bodega", p => p.estado === "BODEGA", "Todo lo que está físicamente en la bodega (nuevos y devueltos)."],
+  ["bod", "En bodega", p => p.estado === "BODEGA", "Todo lo que está en la bodega (nuevos y devueltos), escaneado o solo por el listado importado."],
+  ["se", "Sin escanear", p => sinEscanear(p), "Vinieron en el listado importado y nadie los ha escaneado en la bodega: puede que no hayan llegado o que hayan salido sin escanear. Escanéalos en Recibir para confirmarlos."],
   ["sz", "Sin zona", p => sinZonaB(p), "Sin calle ni carrera: toman la zona del repartidor al despacharlos."],
   ["fz", "Fuera de zona", p => fueraDeZona(p), "Dirección fuera de todas las zonas y sin despachar: se devuelven con acta AF (Devolver)."],
   ["ant", "Días anteriores", p => enBodegaNuevo(p) && diasEnBodega(p) > 0, "Llegaron otro día y todavía no salen a ruta."],
@@ -177,7 +178,7 @@ function datosControl(){
 }
 // «Daniel: 3 de días anteriores, 2 sin zona · Javier: 1 fuera de zona» (lo que hay que mirar).
 function textoAvisoControl(d, conBodega){
-  return d.filas.map(f => { const x = [conBodega && f.c.bod.length ? f.c.bod.length + " en bodega" : "", f.c.ant.length ? f.c.ant.length + " de días anteriores" : "", f.c.sz.length ? f.c.sz.length + " sin zona" : "", f.c.fz.length ? f.c.fz.length + " fuera de zona" : ""].filter(Boolean);
+  return d.filas.map(f => { const x = [conBodega && f.c.bod.length ? f.c.bod.length + " en bodega" : "", f.c.ant.length ? f.c.ant.length + " de días anteriores" : "", f.c.sz.length ? f.c.sz.length + " sin zona" : "", f.c.fz.length ? f.c.fz.length + " fuera de zona" : "", f.c.se.length ? f.c.se.length + " sin escanear" : ""].filter(Boolean);
     return x.length ? `${f.pv || "Sin proveedor"}: ${x.join(", ")}` : ""; }).filter(Boolean).join(" · ");
 }
 function pintarControlProv(){
@@ -188,12 +189,12 @@ function pintarControlProv(){
   $("ctrlAviso").hidden = !aviso;
   $("ctrlAviso").innerHTML = aviso ? `<b>⚠ Revisar en bodega</b> <span>${esc(aviso)}</span>` : "";
   if(!d.filas.length){ box.innerHTML = `<p class="hint">No hay paquetes en bodega ni por recibir.</p>`; return; }
-  const celda = (f, k) => { const n = f.c[k].length; return `<td class="n" data-l="${esc(COLS_CTRL.find(c => c[0] === k)[1])}">${n ? `<button type="button" class="ctrlN${["ant", "sz", "fz"].includes(k) ? " alerta" : ""}" data-pv="${esc(f.pv)}" data-k="${k}">${n}</button>` : `<span class="cero">0</span>`}</td>`; };
+  const celda = (f, k) => { const n = f.c[k].length; return `<td class="n" data-l="${esc(COLS_CTRL.find(c => c[0] === k)[1])}">${n ? `<button type="button" class="ctrlN${["ant", "sz", "fz", "se"].includes(k) ? " alerta" : ""}" data-pv="${esc(f.pv)}" data-k="${k}">${n}</button>` : `<span class="cero">0</span>`}</td>`; };
   const fila = (f, cls) => `<tr class="${cls || ""}"><th scope="row">${esc(f === d.tot ? "Total" : f.pv || "Sin proveedor")}</th>${COLS_CTRL.map(([k]) => celda(f, k)).join("")}</tr>`;
-  box.innerHTML = `<div class="ctrlScroll"><table class="ctrlTb"><thead><tr><th>Proveedor</th>${COLS_CTRL.map(([k, t, , a]) => `<th title="${esc(a)}">${esc(t)}${["sz", "fz", "ant", "dev"].includes(k) ? `<small class="ctrlDe">de «En bodega»</small>` : ""}</th>`).join("")}</tr></thead>
+  box.innerHTML = `<div class="ctrlScroll"><table class="ctrlTb"><thead><tr><th>Proveedor</th>${COLS_CTRL.map(([k, t, , a]) => `<th title="${esc(a)}">${esc(t)}${["se", "sz", "fz", "ant", "dev"].includes(k) ? `<small class="ctrlDe">de «En bodega»</small>` : ""}</th>`).join("")}</tr></thead>
     <tbody>${d.filas.map(f => fila(f)).join("")}${d.filas.length > 1 ? fila(d.tot, "tot") : ""}</tbody></table></div>
     <div class="row ctrlAcc"><button type="button" class="small" id="ctrlExcel">Excel del control</button></div>
-    <p class="hint">«En bodega» es todo lo que está hoy en la bodega, de cualquier día. Sin zona, Fuera de zona, Días anteriores y Devueltos <b>son parte de «En bodega»</b> (no se suman); Por recibir es aparte. Toca un número para ver los paquetes.</p>`;
+    <p class="hint">«En bodega» es todo lo que está hoy en la bodega, de cualquier día. Sin escanear, Sin zona, Fuera de zona, Días anteriores y Devueltos <b>son parte de «En bodega»</b> (no se suman); Por recibir es aparte. Toca un número para ver los paquetes.</p>`;
   box.querySelectorAll("button.ctrlN").forEach(b => b.onclick = () => verControl(b.dataset.pv, b.dataset.k));
   $("ctrlExcel").onclick = () => excelControl(d);
 }
@@ -208,14 +209,14 @@ function verControl(pv, k){
 }
 function excelControl(d){
   const fecha = hoy();
-  descargarXlsx([{nombre: "Control", anchos: [22, 12, 12, 14, 16, 12, 14], filas: [
+  descargarXlsx([{nombre: "Control", anchos: [22, 12, 13, 12, 14, 16, 12, 14], filas: [
     [{v: "Control de bodega por proveedor · " + fechaHora(new Date().toISOString()), b: true}], [],
     ["Proveedor", ...COLS_CTRL.map(c => c[1])],
     ...d.filas.map(f => [f.pv || "Sin proveedor", ...COLS_CTRL.map(([k]) => f.c[k].length)]),
     [{v: "Total", b: true}, ...COLS_CTRL.map(([k]) => ({v: d.tot.c[k].length, b: true}))]]},
-   {nombre: "Paquetes", anchos: [22, 18, 16, 14, 12, 12, 22, 18, 10], filas: [
-    ["Guía", "Proveedor", "Estado", "Empresa", "Calle", "Carrera", "Cargue", "Recibido", "Días"],
-    ...[...d.tot.c.bod, ...d.tot.c.pr].map(p => [p.guia, provDe(p) || "Sin proveedor", ESTADOS[p.estado] || p.estado, p.emp || "", p.cl != null ? txtVia(p.cl) : "", p.kr != null ? txtViaKr(p.kr) : "",
+   {nombre: "Paquetes", anchos: [22, 18, 16, 18, 14, 12, 12, 22, 18, 10], filas: [
+    ["Guía", "Proveedor", "Estado", "Escaneado", "Empresa", "Calle", "Carrera", "Cargue", "Recibido", "Días"],
+    ...[...d.tot.c.bod, ...d.tot.c.pr].map(p => [p.guia, provDe(p) || "Sin proveedor", ESTADOS[p.estado] || p.estado, p.estado === "BODEGA" ? (sinEscanear(p) ? "No (solo listado)" : "Sí") : "", p.emp || "", p.cl != null ? txtVia(p.cl) : "", p.kr != null ? txtViaKr(p.kr) : "",
       (LOTES.get(p.recLote || p.espLote) || {}).nombre || "", p.recibido ? fechaHora(p.recibido) : "", p.estado === "BODEGA" ? diasEnBodega(p) : ""])]}],
    `control-bodega-${fecha}.xlsx`);
 }
@@ -306,11 +307,23 @@ $("recNuevo").onclick = async () => {
 async function recibirGuia(g){
   const l = loteActual(); if(!l || l.cerrado) return {tipo:"mal", txt:"No hay un lote abierto."};
   const p = paq(g), s = statsLote(l.lid);
+  // v3.02: importada y nunca escaneada: leerla aquí confirma que está físicamente en la bodega.
+  if(p && sinEscanear(p)){
+    const e = registrar("RECIBIDO", g, {lid: p.recLote || l.lid, emp: p.emp || l.emp, confirma: true});
+    return {tipo:"ok", txt:"Confirmada en bodega (estaba solo en el listado)" + (p.recLote && p.recLote !== l.lid ? " · es de otro lote" : ""), evs:[e.id]};
+  }
   if(p && p.estado === "BODEGA") return {tipo:"rep", txt:"Ya estaba en bodega" + (p.recLote && p.recLote !== l.lid ? " (de otro lote)" : "")};
   if(p && p.estado === "RUTA"){
     if(!await preguntarEnEscaner(`${g} figura en ruta con ${repNombre(p.rid)}. ¿Recibirla en bodega como devuelta?`, "Recibir como devuelta")) return {tipo:"mal", txt:"Omitida: sigue en ruta con " + repNombre(p.rid)};
     const e = registrar("DEVUELTO", g, {rid: p.rid, motivo: "Recibida en bodega"});
     return {tipo:"ok", txt:"Devuelta por " + repNombre(e.d.rid), evs:[e.id]};
+  }
+  if(entregadaEnLiq(p)){
+    // v3.02: se cerró como entregada al liquidar y está en la bodega: es una devolución que no se descargó.
+    const x = datosNoDescargada(p);
+    if(!await preguntarEnEscaner(preguntaNoDescargada(g, x), "Registrar devolución")) return {tipo:"mal", txt:"Omitida: figura entregada por " + x.nombre};
+    const y = registrarNoDescargada(p);
+    return {tipo:"ok", txt:`Devuelta por ${y.nombre} · no se había descargado${txtPagada(y)}`, evs:[y.e.id], cls:"aviso"};
   }
   if(p && (p.estado === "ENTREGADO" || p.estado === "FALTANTE")){
     if(!await preguntarEnEscaner(`${g} figura como ${ESTADOS[p.estado].toLowerCase()}. ¿Volver a ingresarla a la bodega?`, "Ingresar")) return {tipo:"mal", txt:"Omitida: figura como " + ESTADOS[p.estado].toLowerCase()};

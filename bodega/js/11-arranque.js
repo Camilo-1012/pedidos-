@@ -1,7 +1,7 @@
 /* Arranque de la pantalla Bodega: versión, navegación entre secciones, menú, repartidores, actualizaciones y carga de datos.
    Es la misma app que Ruta de Entregas: al publicar, el mismo número aquí, en js/09-arranque.js (APP_VERSION) y en sw.js (CACHE). */
 "use strict";
-const APP_VERSION = "3.01";
+const APP_VERSION = "3.02";
 
 /* ---- Secciones ---- */
 const VISTAS = ["vRecibir", "vDespachar", "vDevolver", "vConsultar"];
@@ -20,10 +20,13 @@ function pintarVista(){
   ({vRecibir: pintarRecibir, vDespachar: pintarDespachar, vDevolver: pintarDevolver, vConsultar: pintarConsultar})[prefs.vista]();
 }
 function pintarCabecera(){
-  let b = 0, v = 0, r = 0, a = 0, e = 0; const d = hoy();
-  for(const p of PAQ.values()){ if(p.estado === "BODEGA"){ if(p.esDev) v++; else b++; } else if(p.estado === "RUTA"){ if(diaDe(p.asignado) === d) r++; else a++; } else if(p.estado === "ENTREGADO" && diaDe(p.cerrado) === d) e++; }
+  let b = 0, v = 0, r = 0, a = 0, e = 0, se = 0; const d = hoy();
+  for(const p of PAQ.values()){ if(p.estado === "BODEGA"){ if(p.esDev) v++; else { b++; if(!p.fisico) se++; } } else if(p.estado === "RUTA"){ if(diaDe(p.asignado) === d) r++; else a++; } else if(p.estado === "ENTREGADO" && diaDe(p.cerrado) === d) e++; }
   $("stBodega").textContent = b; $("stDev").textContent = v; $("stDevBox").classList.toggle("warn", v > 0); $("stRuta").textContent = r; $("stAntes").textContent = a; $("stEntHoy").textContent = e;
   $("stAntesBox").classList.toggle("warn", a > 0);
+  // v3.02: cuántos de «en bodega» solo vinieron en el listado importado (nadie los escaneó).
+  $("stSinEsc").hidden = !se; $("stSinEsc").textContent = se ? se + " sin escanear" : "";
+  $("stBodegaBox").classList.toggle("warn", se > 0);
 }
 // v2.60: tocar «de días anteriores» muestra quién tiene pendientes de otros días.
 $("stAntesBox").onclick = () => {
@@ -37,14 +40,18 @@ $("stAntesBox").onclick = () => {
 // v2.97: tocar «en bodega (nuevos)» muestra cuáles son, como «devueltos»: los que llevan más días primero, con su
 // cargue, cuándo llegaron y quién los recibió. Tocar uno abre su recorrido en Consultar.
 $("stBodegaBox").onclick = () => {
-  const ps = paquetes(enBodegaNuevo).sort((a, b) => String(a.recibido || "").localeCompare(String(b.recibido || "")));
+  // v3.02: primero los que solo vinieron en el listado (sin escanear), después los escaneados; en cada grupo, los más viejos arriba.
+  const ps = paquetes(enBodegaNuevo).sort((a, b) => (a.fisico ? 1 : 0) - (b.fisico ? 1 : 0) || String(a.recibido || "").localeCompare(String(b.recibido || "")));
+  const nSe = ps.filter(sinEscanear).length;
   const dias = p => p.recibido ? Math.floor((new Date(hoy() + "T00:00:00") - new Date(diaDe(p.recibido) + "T00:00:00")) / 864e5) : 0;
   const viejos = ps.filter(p => dias(p) > 0).length;
   mostrarListado(`En bodega · nuevos (${ps.length})`, ps.length
     ? `<p class="hint">Llegaron a la bodega y esperan salir a ruta. Al despacharlos salen de esta lista. ${esc(txtEmp(ps))}${viejos ? ` · <b>${viejos} de días anteriores</b> (arriba)` : ""}. Toca uno para ver su recorrido.</p>
-       <ul class="lista">${ps.map(p => { const d = dias(p), l = LOTES.get(p.recLote || p.espLote);
-         const rec = p.evs.find(e => e.tipo === "RECIBIDO");
-         return liPaq(p, `${p.recibido ? "Recibido " + esc(fechaHora(p.recibido)) + (rec && rec.por ? " por " + esc(rec.por) : "") : "En bodega"}${l && l.nombre ? " · cargue " + esc(l.nombre) : ""}${d > 0 ? ` · <b>${d} día(s) en bodega</b>` : ""}`); }).join("")}</ul>`
+       ${nSe ? `<p class="avisoSinEsc"><b>${nSe} sin escanear:</b> vinieron en el listado importado y nadie los ha escaneado en la bodega. Si están en la estantería, escanéalos en Recibir para confirmarlos; si no están, no llegaron o salieron sin escanear (búscalos en Xcargo/iMile).</p>` : ""}
+       <ul class="lista">${ps.map((p, i) => { const d = dias(p), l = LOTES.get(p.recLote || p.espLote);
+         const rec = p.evs.find(e => e.tipo === "RECIBIDO"), se = sinEscanear(p);
+         const sep = nSe && (i === 0 || i === nSe) ? `<li class="vacio sepDia"><b>${i === 0 ? "Sin escanear (solo en el listado)" : "Escaneados en la bodega"}</b> · ${i === 0 ? nSe : ps.length - nSe}</li>` : "";
+         return sep + liPaq(p, `${se ? "En el listado desde " + esc(fechaHora(p.recibido)) + " · <b>sin escanear</b>" : p.recibido ? "Recibido " + esc(fechaHora(p.recibido)) + (rec && rec.por ? " por " + esc(rec.por) : "") : "En bodega"}${l && l.nombre ? " · cargue " + esc(l.nombre) : ""}${d > 0 ? ` · <b>${d} día(s) en bodega</b>` : ""}`); }).join("")}</ul>`
     : `<p class="hint">No hay paquetes nuevos en bodega.</p>`);
 };
 // v2.61: tocar «devueltos» muestra cuáles volvieron de la ruta (motivo, de quién, cuándo) y esperan volver a cargarse.

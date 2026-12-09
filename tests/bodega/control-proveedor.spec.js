@@ -40,10 +40,10 @@ test("control por proveedor: conteos, aviso, lista, Excel; en Despachar «Quedan
   // Daniel: 4 en bodega (1 en zona, 1 sin zona, 1 fuera, 1 de ayer), Javier: 1 en bodega + 1 por recibir.
   const nums = n => fila(n).locator("td").evaluateAll(ts => ts.map(t => (t.querySelector("button, .cero") || t).textContent.trim()));
   await expect(fila(0).locator("th")).toHaveText("Daniel");
-  expect(await nums(0)).toEqual(["4", "1", "1", "1", "0", "0"]);   // en bodega, sin zona, fuera, días anteriores, devueltos, por recibir
+  expect(await nums(0)).toEqual(["4", "0", "1", "1", "1", "0", "0"]);   // en bodega, sin escanear (v3.02), sin zona, fuera, días anteriores, devueltos, por recibir
   await expect(fila(1).locator("th")).toHaveText("Javier");
-  expect(await nums(1)).toEqual(["1", "0", "0", "0", "0", "1"]);
-  expect(await nums(2)).toEqual(["5", "1", "1", "1", "0", "1"]);
+  expect(await nums(1)).toEqual(["1", "0", "0", "0", "0", "0", "1"]);
+  expect(await nums(2)).toEqual(["5", "0", "1", "1", "1", "0", "1"]);
   await expect(page.locator("#ctrlAviso")).toBeVisible();
   await expect(page.locator("#ctrlAviso")).toContainText("Daniel: 1 de días anteriores, 1 sin zona, 1 fuera de zona");
   await page.locator("#vRecibir").screenshot({ path: test.info().outputPath("control-celular.png"), clip: undefined });

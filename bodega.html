@@ -48,7 +48,7 @@
     <div class="upd" id="upd" hidden role="status"><span id="updTxt">Hay una versión nueva de la app.</span><button type="button" class="primary small" id="updBtn">Actualizar</button></div>
     <span class="net" id="net" hidden>Sin internet: la app sigue funcionando y sube las lecturas cuando vuelva la señal.</span>
     <div class="stats">
-      <button type="button" class="stat statBtn" id="stBodegaBox" title="Paquetes que llegaron y están en la bodega esperando salir. Toca para ver cuáles"><b id="stBodega">0</b><span>en bodega (nuevos)</span></button>
+      <button type="button" class="stat statBtn" id="stBodegaBox" title="Paquetes que llegaron y están en la bodega esperando salir. Toca para ver cuáles"><b id="stBodega">0</b><span>en bodega (nuevos)</span><small id="stSinEsc" class="stSub" hidden></small></button>
       <button type="button" class="stat statBtn" id="stDevBox" title="Paquetes que volvieron sin entregar. Toca para ver cuáles"><b id="stDev">0</b><span>devueltos en bodega</span></button>
       <div class="stat" title="Paquetes que salieron hoy con los repartidores y aún no se liquidan"><b id="stRuta">0</b><span>en ruta hoy</span></div>
       <button type="button" class="stat statBtn" id="stAntesBox" title="Paquetes de otros días que siguen en la calle sin liquidar. Toca para ver quién los tiene"><b id="stAntes">0</b><span>de días anteriores</span></button>
@@ -168,6 +168,11 @@
       <ul class="lista" id="devLista"></ul>
       <h3 id="hDevHoy">Devueltos hoy · <span id="devHoyN">0</span></h3>
       <ul class="lista" id="devHoy"></ul>
+      <div id="devNdBox" hidden>
+        <h3 id="hDevNd">Devoluciones no descargadas · <span id="devNdN">0</span></h3>
+        <p class="hint">Se cerraron como entregadas en la liquidación y después aparecieron en la bodega: las devolvió y no se escanearon en Devolver. Ya quedaron como devueltas a su nombre.</p>
+        <ul class="lista" id="devNd"></ul>
+      </div>
       </div>
     </div>
   </section>

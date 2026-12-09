@@ -372,7 +372,12 @@ function importarAhora(){
   const porLote = [...lotesEmp].map(([pv, l]) => `${pv}: «${l.nombre}»`).join(" · ");
   toast(`Importadas ${nuevas} guía(s)` + (porLote ? ` (${porLote})` : "") + (recibidas ? ` · ${recibidas} en bodega` : "") + (zonas ? ` · ${zonas} con zona` : "") + (otras ? ` · ${otras} ya estaban en otro lote` : "") + ".");
   // v2.72: las que ya estaban en otro cargue no se pierden en un aviso que se va: se muestran con su estado.
+  // v3.02: guías del listado que figuran entregadas (cerradas al liquidar): si el paquete está en la bodega, es una
+  // devolución que no se descargó. No se corrigen solas al importar (nadie las ha visto): se corrigen al escanearlas.
+  const ndL = [...vistos].map(paq).filter(entregadaEnLiq);
+  const htmlNd = ndL.length ? `<div class="avisoNd"><p style="margin:0"><b>${ndL.length} guía(s) del listado figuran entregadas</b> (se cerraron como «Entregado» en una liquidación). Si están en la bodega, son devoluciones que no se descargaron: escanéalas en Recibir (o al despacharlas) y quedan como devueltas a nombre de quien las tenía.</p><ul class="lista">${ndL.slice(0, 200).map(p => `<li data-guia="${esc(p.guia)}"><b>${esc(p.guia)}</b> <span class="hint">· entregada por ${esc(repNombre(p.ultRid || p.rid))} ${esc(fechaHora(p.cerrado))}</span></li>`).join("")}</ul></div>` : "";
   if(otras){ const m = new Map(); otrasL.map(paq).filter(Boolean).forEach(p => { const a = m.get(p.espLote); a ? a.push(p) : m.set(p.espLote, [p]); });
-    mostrarListado(`${otras} guía(s) también venían en otro cargue`, `<p style="margin:0">El archivo traía <b>${vistos.size}</b> guías y <b>las ${vistos.size} quedaron en este cargue</b>. Estas <b>${otras}</b> también venían en el listado de otro cargue: cuentan en los dos, pero en bodega y en el acumulado del día son un solo paquete (no cambian de estado ni de repartidor). Revisa si alguna sigue en ruta de otro día.</p>${htmlYaEstaban(m)}`, [["Entendido", () => $("dlgLista").close()]]); }
+    mostrarListado(`${otras} guía(s) también venían en otro cargue`, `<p style="margin:0">El archivo traía <b>${vistos.size}</b> guías y <b>las ${vistos.size} quedaron en este cargue</b>. Estas <b>${otras}</b> también venían en el listado de otro cargue: cuentan en los dos, pero en bodega y en el acumulado del día son un solo paquete (no cambian de estado ni de repartidor). Revisa si alguna sigue en ruta de otro día.</p>${htmlYaEstaban(m)}${htmlNd}`, [["Entendido", () => $("dlgLista").close()]]); }
+  else if(ndL.length) mostrarListado(`${ndL.length} guía(s) del listado figuran entregadas`, htmlNd, [["Entendido", () => $("dlgLista").close()]]);
 }
 $("recManifiesto").onclick = abrirImportar;

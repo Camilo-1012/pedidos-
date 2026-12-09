@@ -30,9 +30,11 @@ test("devolución después de liquidar e historial de devoluciones para reclamos
   await page.selectOption("#devMotivo", "Rechazado por el cliente");
   await page.click("#devScan");
   const q = A.leer(page, "HD00000002");
-  await expect(page.locator("#scAsk")).toContainText("HD00000002 figura como entregado. ¿Registrarla como devuelta a la bodega?");
+  // v3.02: es una devolución no descargada (se cerró como entregada al liquidar): lo dice y la marca (d.nd).
+  await expect(page.locator("#scAsk")).toContainText("HD00000002 figura entregada por Jairo");
+  await expect(page.locator("#scAsk")).toContainText("es una devolución que no se descargó. ¿Registrarla como devuelta por Jairo?");
   await page.click("#scAskYes");
-  expect((await q).txt).toBe("Devuelta · Rechazado por el cliente");
+  expect((await q).txt).toBe("Devuelta · Rechazado por el cliente · no se había descargado (era de Jairo)");
   await page.click("#scClose");
   expect(await page.evaluate(() => [paq("HD00000002").estado, paq("HD00000002").esDev, repNombre(paq("HD00000002").ultRid)])).toEqual(["BODEGA", true, "Jairo"]);
   expect(await entJairo()).toBe(1);

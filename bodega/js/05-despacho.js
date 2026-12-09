@@ -265,8 +265,14 @@ async function asignarGuia(g){
     evs.push(registrar("ASIGNADO", g, {rid: r.rid, reasigna: true, de: p.rid, ...zonaRuta(paq(g), r.rid, ds), ...ds}).id);
     return {tipo:"ok", txt:`Pasada de ${repNombre(p.rid)} a ${r.nombre}`, evs};
   }
-  let recibida = false;
-  if(p && p.estado === "ESPERADO"){
+  let recibida = false, nd = null;
+  if(entregadaEnLiq(p)){
+    // v3.02: cerrada como entregada al liquidar y otra vez se va a cargar: es una devolución que no se descargó.
+    // Se registra como devuelta por quien la tenía y sigue el despacho normal.
+    const x = datosNoDescargada(p);
+    if(!await preguntarEnEscaner(preguntaNoDescargada(g, x) + ` Después sale con ${r.nombre}.`, "Registrar y entregar")) return {tipo:"mal", txt:"Omitida: figura entregada por " + x.nombre};
+    nd = registrarNoDescargada(p); evs.push(nd.e.id);
+  } else if(p && p.estado === "ESPERADO"){
     // Está en el listado importado: despacharla cuenta también como recibida (en su lote), sin preguntar ni escanear dos veces.
     evs.push(registrar("RECIBIDO", g, {lid: p.espLote, emp: p.emp || (LOTES.get(p.espLote) || {}).emp || "", al_despachar: true}).id);
     recibida = true;
@@ -287,7 +293,7 @@ async function asignarGuia(g){
   // Paquete de una zona que no es de este repartidor: solo se avisa (puede ser un apoyo), no se bloquea.
   const mias = zonasDeRep(r.rid), otraZona = z && mias.length && !mias.some(m => m.zid === z.zid);
   const deQuien = otraZona ? repsDeZona(z.zid).map(x => x.nombre).join(", ") : "";
-  return {tipo:"ok", txt:(recibida ? "Recibida y para " : "Para ") + r.nombre + (VINC.has(r.rid) ? " · ya le sale en su app" : "") + (z ? " · " + z.nombre + dirOtra + (u ? " (sin datos: su zona)" : "") : zonasActivas().length ? " · Sin zona" : "") + (otraZona ? " · ⚠ no es de sus zonas" + (deQuien ? " (es de " + deQuien + ")" : "") : "") + (q.nov.length ? " · tiene novedad: " + q.nov[q.nov.length - 1].nota : ""), evs, cls: q.nov.length || otraZona || dirOtra ? "aviso" : ""};
+  return {tipo:"ok", txt:(nd ? `Devolución no descargada de ${nd.nombre}${txtPagada(nd)} · ` : "") + (recibida ? "Recibida y para " : "Para ") + r.nombre + (VINC.has(r.rid) ? " · ya le sale en su app" : "") + (z ? " · " + z.nombre + dirOtra + (u ? " (sin datos: su zona)" : "") : zonasActivas().length ? " · Sin zona" : "") + (otraZona ? " · ⚠ no es de sus zonas" + (deQuien ? " (es de " + deQuien + ")" : "") : "") + (q.nov.length ? " · tiene novedad: " + q.nov[q.nov.length - 1].nota : ""), evs, cls: nd || q.nov.length || otraZona || dirOtra ? "aviso" : ""};
 }
 /* ---- Corregir una asignación equivocada (v2.37) ----
    Desde Despachar → «Lleva» (tocar el paquete) o desde Consultar. Nada se borra: queda en el histórico que se asignó

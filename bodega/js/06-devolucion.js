@@ -24,9 +24,44 @@ function pintarDevolver(){
   const devs = devueltosHoy(r.rid);
   $("devHoyN").textContent = devs.length;
   pintarLista($("devHoy"), devs.map(({p, e}) => liPaq(p, `Devuelto ${horaDe(e.at)} · ${esc((e.d || {}).motivo || "sin motivo")}` + (e.por ? ` · recibió ${esc(e.por)}` : "") + (p.estado !== "BODEGA" ? ` · ahora: ${esc(ESTADOS[p.estado] || p.estado)}` + (p.estado === "RUTA" ? " con " + esc(repNombre(p.rid)) : "") : ""))), 40, "Hoy no ha devuelto paquetes.");
+  // v3.02: devoluciones que no se descargaron (cerradas como entregadas y aparecieron después en la bodega).
+  const nds = noDescargadasDe(r.rid).filter(e => paq(e.guia));
+  $("devNdBox").hidden = !nds.length; $("devNdN").textContent = nds.length;
+  pintarLista($("devNd"), nds.map(e => { const p = paq(e.guia), ent = (POR_GUIA.get(e.guia) || []).filter(x => x.tipo === "ENTREGADO" && x.at < e.at && !anuladoEv(x.id)).sort(ordenEv).pop();
+    return liPaq(p, (ent ? "Liquidada como entregada " + esc(fechaHora(ent.at)) + " · " : "") + "apareció " + esc(fechaHora(e.at)) + (e.por ? " · registró " + esc(e.por) : "") +
+      (p.estado !== "BODEGA" ? " · ahora: " + esc(ESTADOS[p.estado] || p.estado) + (p.estado === "RUTA" ? " con " + esc(repNombre(p.rid)) : "") : "")); }), 40, "");
   const kd = $("devKpis").children[2];   // «devueltos hoy»
   if(kd){ kd.classList.add("link"); kd.setAttribute("role", "button"); kd.tabIndex = 0; kd.title = "Ver cuáles";
     kd.onclick = kd.onkeydown = ev => { if(ev.type === "keydown" && ev.key !== "Enter" && ev.key !== " ") return; $("hDevHoy").scrollIntoView({behavior: "smooth", block: "start"}); }; }
+}
+/* v3.02: devolución no descargada. Una guía cerrada como «Entregado» al liquidar (no reportada por el repartidor en su
+   app) que vuelve a aparecer en la bodega no se entregó: el repartidor la devolvió y no se escaneó en Devolver. Al
+   escanearla (Recibir, Despachar o Devolver) se registra como DEVUELTO a nombre de quien la tenía, con d.nd = true:
+   deja de contarle como entregada en Pagos y queda en su liquidación como devuelta. Tipo de evento existente (sin
+   cambios en Supabase). Si su quincena ya se marcó pagada, solo se avisa: lo pagado no se toca. */
+const ND_MOTIVO = "Devolución no descargada";
+const entregadaEnLiq = p => !!p && p.estado === "ENTREGADO" && !p.porRep;
+function quincenaPagada(rid, q){
+  const ps = pagosDe(rid, q);
+  return ps.some(x => x.n > 0 && !ps.some(y => y.anula === x.id));
+}
+// Datos de la entrega que se va a corregir (antes de registrar): quién, cuándo y si su quincena ya se pagó.
+function datosNoDescargada(p){
+  const rid = p.ultRid || p.rid, q = quincenaDe(salidaP(p));
+  return {rid, nombre: repNombre(rid), cuando: p.cerrado, q, pagada: !!rid && quincenaPagada(rid, q)};
+}
+function registrarNoDescargada(p, motivo){
+  const x = datosNoDescargada(p);
+  const e = registrar("DEVUELTO", p.guia, {rid: x.rid, motivo: motivo || ND_MOTIVO, nd: true});
+  return {...x, e};
+}
+const txtPagada = x => x.pagada ? ` · ⚠ la quincena ${nombreQuincena(x.q)} ya se le pagó: descuéntale ${pesos(tarifaActual())}` : "";
+const preguntaNoDescargada = (g, x) => `${g} figura entregada por ${x.nombre}${x.cuando ? " (" + fechaHora(x.cuando) + ")" : ""}. Si está aquí, no se entregó: es una devolución que no se descargó. ¿Registrarla como devuelta por ${x.nombre}?`;
+// Devoluciones no descargadas registradas para un repartidor (las del celular, sin las anuladas), la más reciente primero.
+function noDescargadasDe(rid){
+  const out = [];
+  for(const e of EV.values()) if(e.tipo === "DEVUELTO" && e.d && e.d.nd && e.d.rid === rid && !anuladoEv(e.id)) out.push(e);
+  return out.sort((a, b) => b.at.localeCompare(a.at));
 }
 // Devoluciones del día de un repartidor: [{p, e}] con el último DEVUELTO de hoy de cada paquete (sin los anulados).
 function devueltosHoy(rid, dia){
@@ -49,6 +84,14 @@ async function devolverGuia(g){
     if(!await preguntarEnEscaner(`${g} figura con ${repNombre(p.rid)}, no con ${r.nombre}. ¿Registrar la devolución a nombre de ${repNombre(p.rid)}?`, "Registrar")) return {tipo:"mal", txt:"Omitida: figura con " + repNombre(p.rid)};
     const e = registrar("DEVUELTO", g, {rid: p.rid, motivo});
     return {tipo:"ok", txt:`Devuelta (era de ${repNombre(p.rid)}) · ${motivo}`, evs:[e.id], cls:"aviso"};
+  }
+  if(entregadaEnLiq(p)){
+    // v3.02: cerrada como entregada al liquidar y está aquí: devolución no descargada (con el motivo elegido).
+    const x = datosNoDescargada(p);
+    if(!await preguntarEnEscaner(preguntaNoDescargada(g, x), "Registrar devolución")) return {tipo:"mal", txt:"Omitida: figura entregada por " + x.nombre};
+    // Aquí sí se elige el motivo (filtros del historial); la marca «no descargada» va aparte (d.nd).
+    const y = registrarNoDescargada(p, motivo);
+    return {tipo:"ok", txt:`Devuelta · ${motivo} · no se había descargado (era de ${y.nombre})${txtPagada(y)}`, evs:[y.e.id], cls:"aviso"};
   }
   if(p.estado === "ENTREGADO" || p.estado === "FALTANTE"){
     if(!await preguntarEnEscaner(`${g} figura como ${ESTADOS[p.estado].toLowerCase()}. ¿Registrarla como devuelta a la bodega?`, "Registrar devuelta")) return {tipo:"mal", txt:"Omitida: figura como " + ESTADOS[p.estado].toLowerCase()};

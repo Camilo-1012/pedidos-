@@ -23,7 +23,7 @@ function excelDia(dia){
   const fecha = `${DIAS_SEM_B[new Date(dia + "T12:00:00").getDay()]} ${dmyB(dia)}`;
   const gen = `Generado: ${fechaHora(new Date().toISOString())} por ${USER.name}`;
   // Recibidos hoy por proveedor y por empresa (una vez por guía).
-  const recHoy = paquetes(p => p.evs.some(e => e.tipo === "RECIBIDO" && diaDe(e.at) === dia));
+  const recHoy = paquetes(p => p.evs.some(e => e.tipo === "RECIBIDO" && diaDe(e.at) === dia && !(e.d || {}).confirma));
   const cuenta = (lista, f) => { const m = new Map(); lista.forEach(p => { const k = f(p) || "Sin dato"; m.set(k, (m.get(k) || 0) + 1); }); return [...m].map(([k, n]) => `${k} ${n}`).join(" · "); };
   const C = xlC;
   const resumen = xlHojaPro("Resumen", "Reporte diario de bodega", [
