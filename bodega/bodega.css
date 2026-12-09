@@ -227,6 +227,7 @@ header.top .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 .plBox b{display:block;font:800 22px/1 var(--display)}
 .plBox span{font-size:12px;color:#444}
 .plBox.tot{border-color:var(--pl-ink)}
+.plBox.demas{border-color:#b3261e}.plBox.demas b{color:#b3261e}
 /* v2.78: «Todas las del día» en una sola planilla: casillas por salida y columna «Salida» */
 .plPorSal{padding-top:0}
 .plBox.sal{border-color:var(--pl-acc)}

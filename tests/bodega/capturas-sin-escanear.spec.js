@@ -56,3 +56,25 @@ for(const [nombre, vp, oscuro] of [["celular", { width: 412, height: 915 }, fals
     await page.screenshot({ path: `${DIR}/${PREF}-${nombre}-4-devolver.png`, fullPage: true });
   });
 }
+test("capturas pagos (pagado de más)", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-09T15:00:00-05:00"));
+  await page.setViewportSize({ width: 412, height: 915 });
+  await base(page);
+  await A.entrar(page);
+  for(const n of ["Angie Orozco", "Leydi Moral"]) await A.agregarRep(page, n);
+  await page.evaluate(() => {
+    const a = repsActivos().find(r => r.nombre === "Angie Orozco").rid, l = repsActivos().find(r => r.nombre === "Leydi Moral").rid;
+    const t = k => new Date(Date.now() - 20 * 864e5 + k * 1000).toISOString(), evs = [];
+    for(let i = 0; i < 40; i++){ const g = String(2640000000000000 + i * 31); evs.push({id: "r" + i, at: t(i * 3), tipo: "RECIBIDO", guia: g, d: {emp: "Xcargo"}, por: "Luis", dev: "x"}, {id: "a" + i, at: t(i * 3 + 1), tipo: "ASIGNADO", guia: g, d: {rid: a}, por: "Luis", dev: "x"}, {id: "e" + i, at: t(i * 3 + 2), tipo: "ENTREGADO", guia: g, d: {rid: a}, por: "Luis", dev: "x"}); }
+    evs.push({id: "p", at: t(500), tipo: "PAGO", guia: null, d: {rid: a, q: quincenaDe(t(0)), n: 40, valor: 64000, tarifa: 1600}, por: "Camilo", dev: "x"});
+    aplicarRemotos(evs);
+    for(let i = 0; i < 3; i++){ const g = String(2640000000000000 + i * 31); if(typeof registrarNoDescargada === "function") registrarNoDescargada(paq(g)); registrar("ASIGNADO", g, {rid: l}); registrar("ENTREGADO", g, {rid: l}); }
+    for(let i = 0; i < 10; i++){ const g = String(2641000000000000 + i * 31); registrar("RECIBIDO", g, {emp: "Xcargo"}); registrar("ASIGNADO", g, {rid: a}); registrar("ENTREGADO", g, {rid: a}); }
+  });
+  await A.menu(page, "btnPagos");
+  const qAnt = await page.evaluate(() => quincenaDe(new Date(Date.now() - 20 * 864e5).toISOString()));
+  await page.selectOption("#pgQ", qAnt);
+  await page.locator("#dlgLista").screenshot({ path: `${DIR}/${PREF}-pagos-1-quincena-pagada.png` });
+  await page.selectOption("#pgQ", await page.evaluate(() => quincenaDe(new Date().toISOString())));
+  await page.locator("#dlgLista").screenshot({ path: `${DIR}/${PREF}-pagos-2-quincena-actual.png` });
+});

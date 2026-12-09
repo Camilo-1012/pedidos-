@@ -103,7 +103,9 @@ function aplicarCatalogo(e){
     const r = REPS.get(d.rid);
     if(!r || r.at <= e.at) REPS.set(d.rid, {rid: d.rid, nombre: d.nombre, activo: d.activo !== false, at: e.at});
   } else if(e.tipo === "PAGO"){
-    PAGOS.push({id: e.id, at: e.at, por: e.por, rid: d.rid, q: d.q, n: +d.n || 0, valor: +d.valor || 0, tarifa: +d.tarifa || 0, anula: d.anula || ""});
+    PAGOS.push({id: e.id, at: e.at, por: e.por, rid: d.rid, q: d.q, n: +d.n || 0, valor: +d.valor || 0, tarifa: +d.tarifa || 0, anula: d.anula || "",
+      // v3.02: descuento de pagadas de más (descN/descV en el pago) y el ajuste que lo compensa en la quincena pagada de más (ajuste, de).
+      descN: +d.descN || 0, descV: +d.descV || 0, ajuste: !!d.ajuste, de: d.de || "", en: d.en || ""});
   } else if(e.tipo === "TARIFA"){
     if(TARIFA.at <= e.at){ TARIFA.v = +d.valor; TARIFA.at = e.at; }
   } else if(e.tipo === "REP_ZONAS"){

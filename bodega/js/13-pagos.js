@@ -92,6 +92,49 @@ function resumenQuincena(rid, q){
   return {q, ent, n: ent.length, valor: ent.length * tarifa, pagN, pagV, pendN, pendV: pendN * tarifa, dev: cuadre.dev,
     llev: det.length, llevDet: det, llevNo: xn ? (xn.no || []) : loc.no, fal: cuadre.fal, cuadre, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
 }
+/* v3.02: PAGADO DE MÁS. Si en una quincena ya pagada hoy le cuentan menos entregados de los que se le pagaron (sobre todo
+   devoluciones no descargadas: se cerraron como «Entregado», se le pagaron y después volvieron a la bodega y salieron
+   con otro), la diferencia se le pagó de más. También pasa al mover entregados de quincena (cambio de cortes en v2.91,
+   día de salida en v2.92): ahí la otra quincena queda pendiente por lo mismo y se compensan. Solo se calcula en
+   quincenas con datos completos (en el celular o traídas de la nube). Al «Marcar pagado» se descuenta del pago: queda
+   un PAGO {descN, descV} en la quincena que se paga y, por cada quincena pagada de más, un PAGO de ajuste {n<0, valor<0,
+   ajuste, de: id del pago, en: quincena}; «Deshacer último pago» deshace los dos. Sin cambios en Supabase. */
+const qConocida = q => qLocal(q) || NUBE_Q.has(q);
+const demasDe = s => Math.max(0, s.pagN - s.n);
+const tarifaPagada = s => s.pagN > 0 ? Math.round(s.pagV / s.pagN) : tarifaActual();
+// Guías que se le pagaron en la quincena q y hoy ya no le cuentan como entregadas (volvieron a la bodega).
+function pagadasQueVolvieron(rid, q){
+  const pg = pagosDe(rid, q).filter(p => p.n > 0 && !p.anula && !pagosDe(rid, q).some(x => x.anula === p.id));
+  if(!pg.length) return [];
+  const ultPago = pg.map(p => p.at).sort().pop(), cuentan = new Set(resumenQuincena(rid, q).ent.map(p => p.guia)), out = [];
+  for(const p of PAQ.values()){
+    if(cuentan.has(p.guia)) continue;
+    const i = p.evs.findIndex((e, k) => e.tipo === "ENTREGADO" && (e.d || {}).rid === rid && e.at <= ultPago && quincenaDe(salidaDe(p.evs, k)) === q);
+    if(i < 0) continue;
+    const despues = p.evs.slice(i + 1).find(e => e.tipo === "DEVUELTO" || e.tipo === "ASIGNADO" || e.tipo === "RECIBIDO");
+    out.push({p, entregada: p.evs[i].at, volvio: despues ? despues.at : "", ahora: ESTADOS[p.estado] + (p.estado === "RUTA" ? " con " + repNombre(p.rid) : p.estado === "ENTREGADO" ? " por " + repNombre(p.ultRid) : "")});
+  }
+  return out.sort((a, b) => a.entregada.localeCompare(b.entregada));
+}
+// Saldo de pagos del repartidor en todas las quincenas conocidas: pendiente, pagado de más y neto.
+function saldoPagos(rid){
+  const qs = new Set([...PAGOS.filter(p => p.rid === rid).map(p => p.q), ...entregadosDe(rid).map(p => quincenaDe(salidaP(p)))]);
+  const filas = [];
+  qs.forEach(q => { if(!qConocida(q)) return; const s = resumenQuincena(rid, q); filas.push({q, s, pend: s.pendN, demas: demasDe(s), t: tarifaPagada(s)}); });
+  filas.sort((a, b) => a.q.localeCompare(b.q));
+  const demasN = filas.reduce((a, f) => a + f.demas, 0), demasV = filas.reduce((a, f) => a + f.demas * f.t, 0);
+  return {filas, demasN, demasV};
+}
+// Descuento que se aplica al pagar la quincena q: pagadas de más de OTRAS quincenas, hasta lo que se paga ahora.
+function descuentoAl(rid, q, pendN){
+  let quedan = pendN; const out = [];
+  for(const f of saldoPagos(rid).filas){
+    if(f.q === q || !f.demas || !quedan) continue;
+    const k = Math.min(f.demas, quedan); out.push({q: f.q, k, t: f.t, v: k * f.t}); quedan -= k;
+  }
+  return {lista: out, n: out.reduce((a, x) => a + x.k, 0), v: out.reduce((a, x) => a + x.v, 0)};
+}
+const txtPagoAj = p => p.ajuste ? `Descuento de ${-p.n} pagada(s) de más (se descontó en ${p.en ? nombreQuincena(p.en) : "otro pago"})` : p.descN ? `Pago con descuento de ${p.descN} pagada(s) de más (−${pesos(p.descV)})` : "";
 // Acumulado pendiente de todas las quincenas con datos en este celular.
 function pendienteTotal(rid){
   const qs = new Set(entregadosDe(rid).map(p => quincenaDe(salidaP(p))));
@@ -104,8 +147,9 @@ function abrirPagos(){
   $("dlgLista").classList.remove("conPlanilla");
   const qs = quincenasRecientes(6); if(!qs.includes(qSel)) qSel = qs[0];
   const reps = [...REPS.values()].filter(r => r.activo || entregadosDe(r.rid, qSel).length || pagosDe(r.rid, qSel).length).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  const filas = reps.map(r => ({r, s: resumenQuincena(r.rid, qSel), t: pendienteTotal(r.rid)}));
-  const tot = filas.reduce((a, f) => ({n: a.n + f.s.n, valor: a.valor + f.s.valor, pend: a.pend + f.s.pendV, pag: a.pag + f.s.pagV}), {n: 0, valor: 0, pend: 0, pag: 0});
+  const filas = reps.map(r => ({r, s: resumenQuincena(r.rid, qSel), t: pendienteTotal(r.rid), sal: saldoPagos(r.rid)}));
+  // v3.02: «por pagar» ya con el descuento de lo pagado de más en otras quincenas.
+  const tot = filas.reduce((a, f) => ({n: a.n + f.s.n, valor: a.valor + f.s.valor, pend: a.pend + Math.max(0, f.s.pendV - (f.s.pendN ? descuentoAl(f.r.rid, qSel, f.s.pendN).v : 0)), pag: a.pag + f.s.pagV}), {n: 0, valor: 0, pend: 0, pag: 0});
   mostrarListado("Pagos a repartidores", `
     <label>Quincena<select id="pgQ">${qs.map(q => `<option value="${q}"${q === qSel ? " selected" : ""}>${nombreQuincena(q)} · se paga el ${textoFecha(fechaPago(q))}${q === quincenaAPagar() ? " (la que toca)" : ""}</option>`).join("")}</select></label>
     ${(() => { const fp = fechaPago(qSel), hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
@@ -121,17 +165,21 @@ function abrirPagos(){
     <p class="hint" style="margin:0">Solo se pagan los entregados. Devoluciones, faltantes y lo que sigue en ruta no se cuentan. «Liquidación» = hoja para revisar, imprimir y compartir el pago de cada uno.</p>
     ${qLocal(qSel) ? "" : NUBE_Q.has(qSel) ? `<p class="hint" id="pgNubeOk" style="margin:0">☁ Datos de esta quincena traídos de la nube.</p>`
       : `<div class="alerta" id="pgNubeAviso" style="margin:0">Esta quincena es de hace más de un mes: el celular ya no guarda todos sus paquetes y los conteos pueden salir incompletos. ${syncOn() ? `<button type="button" class="small primary" id="pgNube">Traer de la nube</button>` : "Conecta la nube (☰ → Equipo) para verla completa."}</div>`}
-    <div class="pgLista">${filas.map(({r, s, t}) => `
+    ${(() => { const dm = filas.filter(f => f.sal.demasN); return dm.length ? `<div class="alerta pgDemasTot" style="margin:0">⚠ <b>Pagado de más:</b> ${dm.map(f => `${esc(f.r.nombre)} ${f.sal.demasN} = ${pesos(f.sal.demasV)}`).join(" · ")}. Se descuenta solo al marcar su próximo pago.</div>` : ""; })()}
+    <div class="pgLista">${filas.map(({r, s, t, sal}) => `
       <div class="pgCard" data-rid="${esc(r.rid)}">
         <div class="pgHead"><b>${esc(r.nombre)}</b><span class="pgValor">${pesos(s.valor)}</span></div>
         <div class="pgCuenta"><span><b>${s.llev}</b> llevados</span><span class="ok"><b>${s.n}</b> entregados</span><span><b>${s.dev}</b> devueltos</span>${s.fal ? `<span><b>${s.fal}</b> faltantes</span>` : ""}</div>
         <div class="hint">${s.n} entregado(s) × ${pesos(tarifaActual())}${s.dev ? ` · ${s.dev} devuelto(s), no se pagan` : ""}${s.enRuta ? ` · ${s.enRuta} en ruta ahora` : ""}</div>
-        <div class="hint">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : s.n ? " · ✓ al día" : ""}</div>
+        <div class="hint">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : demasDe(s) ? "" : s.n ? " · ✓ al día" : ""}</div>
         ${["fal", "ruta", "otraSalida", "otro", "bodega"].some(k => s.cuadre[k]) ? `<div class="hint pgCuadre">${esc(textoCuadre(s.cuadre))}</div>` : ""}
         ${s.llevNo.length ? `<div class="hint">${s.llevNo.length} guía(s) escaneadas a su nombre por error (pasaron a otro el mismo día) no cuentan como llevadas.</div>` : ""}
         ${t.n > s.pendN ? `<div class="hint">Acumulado pendiente (todas las quincenas): <b>${t.n} = ${pesos(t.valor)}</b></div>` : ""}
+        ${demasDe(s) ? `<div class="pgDemas">⚠ <b>Pagado de más en esta quincena: ${demasDe(s)} = ${pesos(demasDe(s) * tarifaPagada(s))}</b>. Se le pagaron y hoy ya no le cuentan como entregadas (volvieron a la bodega: devoluciones no descargadas).</div>` : ""}
+        ${(() => { const d = s.pendN ? descuentoAl(r.rid, qSel, s.pendN) : null; return d && d.n ? `<div class="pgDemas">Al marcar pagado se descuentan <b>${d.n} = ${pesos(d.v)}</b> pagadas de más en ${d.lista.map(x => nombreQuincena(x.q)).join(", ")}: a pagar <b>${pesos(Math.max(0, s.pendV - d.v))}</b>.</div>` : sal.demasN && !demasDe(s) ? `<div class="pgDemas">Tiene <b>${sal.demasN} = ${pesos(sal.demasV)}</b> pagados de más en otra quincena: se descuentan en su próximo pago.</div>` : ""; })()}
         <div class="row">
-          ${s.pendN ? `<button type="button" class="small primary" data-a="pagar">Marcar pagado ${pesos(s.pendV)}</button>` : ""}
+          ${s.pendN ? `<button type="button" class="small primary" data-a="pagar">Marcar pagado ${pesos(Math.max(0, s.pendV - descuentoAl(r.rid, qSel, s.pendN).v))}</button>` : ""}
+          ${demasDe(s) ? `<button type="button" class="small" data-a="demas">Ver pagadas de más</button>` : ""}
           ${s.pagN ? `<button type="button" class="small" data-a="deshacer">Deshacer último pago</button>` : ""}
           ${s.n || s.llev || s.pagN ? `<button type="button" class="small" data-a="liq">Liquidación</button>` : ""}
           ${s.n ? `<button type="button" class="small" data-a="ver">Ver guías</button>` : ""}
@@ -146,15 +194,28 @@ function abrirPagos(){
 function accionPago(a, rid){
   const r = REPS.get(rid), s = resumenQuincena(rid, qSel);
   if(a === "pagar"){
-    if(!confirm(`¿Registrar el pago a ${r.nombre}?\n${s.pendN} entregado(s) × ${pesos(tarifaActual())} = ${pesos(s.pendV)}\nQuincena ${nombreQuincena(qSel)}.`)) return;
-    registrar("PAGO", null, {rid, q: qSel, n: s.pendN, valor: s.pendV, tarifa: tarifaActual()});
-    toast(`Pago registrado: ${r.nombre} · ${pesos(s.pendV)}.`);
+    // v3.02: si se le pagó de más en otra quincena, se descuenta de este pago (no se le paga dos veces la misma guía).
+    const d = descuentoAl(rid, qSel, s.pendN), total = Math.max(0, s.pendV - d.v);
+    if(!confirm(`¿Registrar el pago a ${r.nombre}?\n${s.pendN} entregado(s) × ${pesos(tarifaActual())} = ${pesos(s.pendV)}\nQuincena ${nombreQuincena(qSel)}.` +
+      (d.n ? `\nDescuento: ${d.n} pagada(s) de más en ${d.lista.map(x => nombreQuincena(x.q)).join(", ")} = −${pesos(d.v)}\nA pagar: ${pesos(total)}` : ""))) return;
+    const pago = registrar("PAGO", null, {rid, q: qSel, n: s.pendN, valor: total, tarifa: tarifaActual(), ...(d.n ? {descN: d.n, descV: d.v} : {})});
+    d.lista.forEach(x => registrar("PAGO", null, {rid, q: x.q, n: -x.k, valor: -x.v, tarifa: x.t, ajuste: true, de: pago.id, en: qSel}));
+    toast(`Pago registrado: ${r.nombre} · ${pesos(total)}${d.n ? ` (con descuento de ${pesos(d.v)})` : ""}.`);
   } else if(a === "deshacer"){
     const ult = s.pagos.filter(p => p.n > 0 && !s.pagos.some(x => x.anula === p.id)).pop();
     if(!ult){ toast("No hay pagos para deshacer."); return; }
-    if(!confirm(`¿Deshacer el pago de ${pesos(ult.valor)} a ${r.nombre}? Queda registrado que se deshizo.`)) return;
+    if(!confirm(`¿Deshacer el pago de ${pesos(ult.valor)} a ${r.nombre}?${ult.descN ? ` También se deshace el descuento de ${ult.descN} pagada(s) de más.` : ""} Queda registrado que se deshizo.`)) return;
     registrar("PAGO", null, {rid, q: qSel, n: -ult.n, valor: -ult.valor, tarifa: ult.tarifa, anula: ult.id});
+    // v3.02: el descuento que hizo ese pago en otras quincenas también se deshace.
+    PAGOS.filter(x => x.de === ult.id && x.ajuste && !PAGOS.some(y => y.anula === x.id)).forEach(x => registrar("PAGO", null, {rid, q: x.q, n: -x.n, valor: -x.valor, tarifa: x.tarifa, anula: x.id}));
     toast("Pago deshecho.");
+  } else if(a === "demas"){
+    const l = pagadasQueVolvieron(rid, qSel), dm = demasDe(s);
+    mostrarListado(`${r.nombre} · pagadas de más (${dm})`, `<p class="hint" style="margin:0">En ${esc(nombreQuincena(qSel))} se le pagaron ${s.pagN} y hoy le cuentan ${s.n} entregadas: <b>${dm} = ${pesos(dm * tarifaPagada(s))}</b> de más. Se descuentan al marcar su próximo pago.</p>
+      ${l.length ? `<ol class="pgGuias">${l.map(x => `<li data-guia="${esc(x.p.guia)}"><b>${esc(x.p.guia)}</b> <span class="hint">liquidada como entregada ${esc(fechaHora(x.entregada))}${x.volvio ? " · volvió " + esc(fechaHora(x.volvio)) : ""} · ahora: ${esc(x.ahora)}</span></li>`).join("")}</ol>` : ""}
+      ${dm > l.length ? `<p class="hint">${dm - l.length} de la diferencia no son guías que volvieron: entregas que ahora cuentan en otra quincena (cambio de cortes o día de salida); allá figuran como pendientes y se compensan.</p>` : ""}`,
+      [["Volver", abrirPagos]]);
+    return;
   } else if(a === "liq"){
     abrirLiq(rid, qSel); return;
   } else if(a === "ver"){
@@ -340,7 +401,8 @@ function datosLiq(rid, q){
   return {r, q, s, tarifa, num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
     dias: [...dias.values()].sort((a, b) => a[0].localeCompare(b[0])), emp: conteoEmp(s.ent),
     llevDias: (() => { const m = new Map(); s.llevDet.forEach(x => { const k = diaDe(x.at); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => a[0].localeCompare(b[0])); })(), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
-    gen: fechaHora(new Date().toISOString()), por: USER.name};
+    gen: fechaHora(new Date().toISOString()), por: USER.name,
+    demas: demasDe(s), demasV: demasDe(s) * tarifaPagada(s), volvieron: demasDe(s) ? pagadasQueVolvieron(rid, q) : []};
 }
 const diaTxt = d => { const [y, m, dd] = d.split("-").map(Number); return `${["dom","lun","mar","mié","jue","vie","sáb"][new Date(y, m - 1, dd).getDay()]} ${dd} ${MESES[m - 1]}`; };
 function htmlLiq(d){
@@ -355,7 +417,8 @@ function htmlLiq(d){
       <div><span>Tarifa por entregado</span><b>${pesos(d.tarifa)}</b></div>
     </section>
     <section class="plRes liqRes">${caja(d.s.llev, "llevados")}${caja(d.s.n, "entregados (se pagan)", "tot")}${caja(d.s.dev, "devueltos")}${d.s.fal ? caja(d.s.fal, "faltantes") : ""}${d.efect != null ? caja(d.efect + " %", "efectividad") : ""}</section>
-    <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}</section>
+    <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}${d.demas ? caja(pesos(d.demasV), "pagado de más", "demas") : ""}</section>
+    ${d.demas ? `<p class="alerta">⚠ Pagado de más: ${d.demas} guía(s) = ${pesos(d.demasV)}. Se le pagaron y hoy ya no le cuentan como entregadas (volvieron a la bodega). Se descuentan en su próximo pago.${d.volvieron.length ? " Guías: " + d.volvieron.map(x => esc(x.p.guia)).join(", ") + "." : ""}</p>` : ""}
     ${d.emp.length ? `<p class="liqNota">Entregados por empresa: ${d.emp.map(([e, n]) => `${esc(e || "Sin empresa")} ${n}`).join(" · ")}</p>` : ""}
     ${htmlCuadre(d)}
     <h2 class="liqTit">Por día de salida</h2>
@@ -364,7 +427,7 @@ function htmlLiq(d){
         <tr class="plTot"><td>Total</td><td class="n">${d.s.llev}</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
     <p class="liqNota">Cada entregado cuenta el día que salió con el repartidor, aunque la liquidación se haya cerrado después.</p>
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
-      <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+      <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}${txtPagoAj(p) ? `<br><small>${esc(txtPagoAj(p))}</small>` : ""}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
     <h2 class="liqTit">Guías llevadas (${d.s.llev})</h2>
     <p class="liqNota">Como en las planillas: cada día que salió con el repartidor (si volvió y salió otra vez, cuenta otra vez ese día). Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
     <table class="plTb liqLlev"><thead><tr><th class="c">#</th><th>Guía</th><th>Salió</th><th>Cómo terminó</th></tr></thead>
@@ -402,17 +465,18 @@ const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincen
   `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
   textoCuadre(d.s.cuadre) + "\n" +
   `Valor: ${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
+  (d.demas ? `⚠ Pagado de más: ${d.demas} = ${pesos(d.demasV)} (volvieron a la bodega; se descuentan en el próximo pago)\n` : "") +
   (d.dias.length ? "Por día de salida (llevados/entregados): " + d.dias.map(([dia, l, n]) => `${diaTxt(dia)} ${l}/${n}`).join(" · ") : "");
 function excelLiq(d){
   descargarXlsx([{nombre: "Liquidación", anchos: [6, 22, 12, 18, 20], filas: [
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.tarifa], [],
     ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
-    ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], [],
+    ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], ...(d.demas ? [["Pagado de más (se descuenta)", d.demasV], ...d.volvieron.map(x => ["  " + x.p.guia, "volvió " + (x.volvio ? fechaHora(x.volvio) : "") + " · ahora: " + x.ahora])] : []), [],
     [{v: "Cuadre de lo llevado", b: true}, {v: "Guías", b: true}], ...CAT_ORDEN.filter(k => d.s.cuadre[k] || k === "ent" || k === "dev").map(k => [CAT_TXT[k], d.s.cuadre[k]]),
     [{v: "Llevados (suma)", b: true}, {v: d.s.cuadre.llev, b: true}], ...(d.s.cuadre.sinSalida ? [["Entregadas sin despacho registrado", d.s.cuadre.sinSalida]] : []), [{v: "Se pagan", b: true}, {v: d.s.n, b: true}], [],
     ...(d.s.llevDet.some(REVISAR) ? [[{v: "Para revisar (no se le pagan)", b: true}], ["Guía", "Salió", "Qué pasó"].map(v => ({v, b: true})), ...d.s.llevDet.filter(REVISAR).map(x => [x.guia, fechaHora(x.at), x.fin]), []] : []),
     ["Día de salida", "Llevados", "Entregados", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, l, n]) => [diaTxt(dia), l, n, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.llev, b: true}, {v: d.s.n, b: true}, {v: d.s.valor, b: true}], [],
-    ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at), p.n, p.valor, p.por || ""]), []] : []),
+    ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at) + (txtPagoAj(p) ? " · " + txtPagoAj(p) : ""), p.n, p.valor, p.por || ""]), []] : []),
     ["#", "Guía", "Empresa", "Salió", "Entregada (cierre)", "Cómo"].map(v => ({v, b: true})),
     ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(salioDe(p)), fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
     [], ["Generado", d.gen + " por " + d.por]]},
@@ -446,6 +510,7 @@ function imagenLiq(d){
   caja(P, y, w2, d.s.n, "entregados (se pagan)", "#fff4cc"); caja(P + w2 + 16, y, w2, d.s.llev, "llevados", "#eef2f3"); y += 128;
   caja(P, y, w2, pesos(d.s.valor), "valor quincena", "#fff4cc"); caja(P + w2 + 16, y, w2, pesos(d.s.pendV), d.s.pendV ? "por pagar" : "por pagar (al día)", "#eef2f3"); y += 146;
   const cc = d.s.cuadre, otros = ["fal", "ruta", "otraSalida", "otro", "bodega"].filter(k => cc[k]).map(k => `${CAT_TXT[k].replace(" (sin liquidar)", "")} ${cc[k]}`);
+  if(d.demas) otros.push(`⚠ Pagado de más ${d.demas} = ${pesos(d.demasV)} (se descuenta)`);
   txt(`Devueltas ${cc.dev}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 30;
   if(otros.length){ txt(otros.join(" · "), P, y, F(600, 19), "#8a4b00"); y += 30; }
   y += 16;

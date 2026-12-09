@@ -426,3 +426,5 @@ body[data-app="bodega"] #hDevNd{color:var(--warn)}
 @media (max-width:640px){
   body[data-app="bodega"] .ctrlTb:not(.acumTb) tr{grid-template-columns:repeat(4,minmax(0,1fr))}
 }
+body[data-app="bodega"] .pgDemas{font-size:var(--fs-sm);color:var(--warn);border-left:3px solid var(--warn);padding:2px var(--sp-2);margin:4px 0}
+body[data-app="bodega"] .pgDemasTot{font-size:var(--fs-sm)}
