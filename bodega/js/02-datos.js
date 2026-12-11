@@ -52,7 +52,7 @@ function calcPaq(guia){
   const evs = (POR_GUIA.get(guia) || []).slice().sort(ordenEv);
   const anulados = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
   const p = {guia, emp:"", estado:"", espLote:"", esps:[], recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
-    devs:0, motivo:"", nov:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, fisico:false, nd:false, devAt:"", sal:0, zsal:"", retAt:"", retProv:"", retActa:"", evs:[]};
+    devs:0, motivo:"", nov:[], pars:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, fisico:false, nd:false, devAt:"", sal:0, zsal:"", retAt:"", retProv:"", retActa:"", evs:[]};
   for(const e of evs){
     if(e.tipo === "ANULAR" || anulados.has(e.id)) continue;
     p.evs.push(e); p.ult = e.at;
@@ -83,7 +83,7 @@ function calcPaq(guia){
       // v2.63: la bodega le entrega el devuelto a su proveedor (acta de devolución): sale de la bodega.
       case "RETORNO": p.estado = "RETORNADO"; p.esDev = false; p.rid = ""; p.retAt = e.at; p.retProv = d.prov || ""; p.retActa = d.acta || ""; break;
       case "FALTANTE": p.conflicto = ""; p.estado = "FALTANTE"; p.cerrado = e.at; p.ultRid = d.rid || p.rid; p.rid = ""; break;
-      case "NOVEDAD": p.nov.push({at: e.at, nota: d.nota, por: e.por}); break;
+      case "NOVEDAD": p.nov.push({at: e.at, nota: d.nota, por: e.por}); if(d.par) p.pars.push(d.par); break;   // v3.04: otro número de su etiqueta
       // Ubicación para la zona: solo número de calle y de carrera (sin placa, Ley 1581) o una zona elegida a mano.
       case "UBICACION":
         if(d.zid){ p.zidManual = d.zid; p.cl = p.kr = null; }
@@ -241,6 +241,25 @@ const enBodegaNuevo = p => p.estado === "BODEGA" && !p.esDev;
 // v3.02: «en bodega» solo porque vino en el listado importado (nadie lo ha escaneado en la bodega). Puede no haber
 // llegado o haber salido sin escanear: es lo que hay que revisar. Se vuelve «escaneado» al leerlo en Recibir.
 const sinEscanear = p => p.estado === "BODEGA" && !p.esDev && !p.fisico;
+/* v3.04: el código que se escanea en la etiqueta a veces no es igual al número del listado (prefijo, sufijo u otro
+   formato). Antes, la guía escaneada se creaba como paquete nuevo y la del listado quedaba «en bodega» para siempre:
+   el mismo paquete contaba dos veces y la bodega salía descuadrada. Se buscan en el listado (por recibir o sin escanear)
+   guías que contengan a la leída o al revés, o que terminen en los mismos 8 números. Solo se usa si hay UNA. */
+const digitosFin = (g, n) => String(g).replace(/\D/g, "").slice(-n);
+function parecidasDelListado(g){
+  if(!g || g.length < 10) return [];
+  const fin = digitosFin(g, 8);
+  return paquetes(p => p.guia !== g && p.guia.length >= 10 && (p.estado === "ESPERADO" || sinEscanear(p))
+    && (p.guia.includes(g) || g.includes(p.guia) || (fin.length === 8 && digitosFin(p.guia, 8) === fin)));
+}
+function preguntaParecida(g, c){
+  const l = LOTES.get(c.espLote) || LOTES.get(c.recLote), de = l ? ` (listado ${l.nombre}${l.prov && !l.nombre.startsWith(l.prov) ? " · " + l.prov : ""})` : "";
+  return `${g} no está en ningún listado, pero se parece a ${c.guia}${de}. ¿Es el mismo paquete? Se registra como ${c.guia} y no se crea otro.`;
+}
+// Guía del listado a la que ya se emparejó ese número de etiqueta (para que la 2.ª lectura no cree otro paquete).
+function aliasDe(g){ for(const p of PAQ.values()) if(p.pars.length && p.pars.includes(g)) return p.guia; return ""; }
+// Registra que la etiqueta traía otro número (queda en el recorrido de la guía del listado).
+const notaParecida = (g, c) => registrar("NOVEDAD", c.guia, {nota: "Etiqueta leída como " + g, par: g});
 function delRepartidor(rid, dia){
   dia = dia || hoy();
   const r = {enRuta:[], asignadosDia:[], devueltosDia:[], entregadosDia:[], faltantesDia:[]};

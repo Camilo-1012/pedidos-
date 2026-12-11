@@ -60,6 +60,8 @@ function agregarBodega(sb){
     if (path === "/rest/v1/bodega_eventos"){
       if (metodo === "POST"){
         const filas = JSON.parse(req.postData()), r = miRid(uid);
+        // v3.04: como Supabase con la tabla grande: un lote con muchas filas pasa del tiempo límite (statement timeout).
+        if (B.maxFilas && filas.length > B.maxFilas){ B.cortados = (B.cortados || 0) + 1; return json(route, 500, { code: "57014", message: "canceling statement due to statement timeout" }); }
         // Como en Supabase real: el upsert (on_conflict) también pide permiso de lectura; el repartidor no lo tiene.
         if (p.get("on_conflict") && !miembro(uid)) return json(route, 403, { code: "42501", message: "new row violates row-level security policy for table \"bodega_eventos\"" });
         // Sin on_conflict, un id repetido es error de llave duplicada.

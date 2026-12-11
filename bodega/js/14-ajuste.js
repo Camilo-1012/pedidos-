@@ -25,7 +25,7 @@ function filtroAjuste(f){
     && (!f.emp || (p.emp || "") === f.emp) && (!f.lid || (p.recLote || p.espLote) === f.lid);
 }
 $("btnAjuste").hidden = !USER.admin;
-$("btnAjuste").onclick = () => abrirAjuste();
+$("btnAjuste").onclick = async () => { if(await asegurarNube("poner en 0 la bodega")){ pintarTodo(); abrirAjuste(); } };
 function abrirAjuste(){
   if(!USER.admin){ toast("Solo el administrador puede poner la bodega en 0."); return; }
   const enBod = paquetes(p => p.estado === "BODEGA");

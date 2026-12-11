@@ -440,3 +440,15 @@ body[data-app="bodega"] .boZonas tr.plTot td{font-weight:800;border-bottom:0;bor
 body[data-app="bodega"] .boZonas button.boIr{all:unset;cursor:pointer;font-weight:700;border-left:4px solid var(--zc);padding-left:8px}
 body[data-app="bodega"] .boSe{color:var(--warn);font-weight:700}
 body[data-app="bodega"] .lista li.boGrupo{display:block;border:0;border-left:4px solid var(--zc);border-radius:0;background:transparent;text-align:left;padding:6px 10px;margin:var(--sp-3) 0 4px;font-size:var(--fs-md);scroll-margin-top:12px}
+/* v3.04: cierre del día (contar la bodega y cuadrar). */
+body[data-app="bodega"] .cdBox{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);border:1px solid var(--line-2);border-left:4px solid var(--line-2);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);margin:var(--sp-2) 0}
+body[data-app="bodega"] .cdBox > div{display:flex;flex-direction:column;gap:2px;min-width:0}
+body[data-app="bodega"] .cdBox > div > span{font-size:var(--fs-sm);color:var(--muted)}
+body[data-app="bodega"] .cdBox.ok{border-left-color:var(--ok)}
+body[data-app="bodega"] .cdBox.ok > div > span{color:var(--ok)}
+body[data-app="bodega"] .cdBox.warn{border-left-color:var(--warn)}
+body[data-app="bodega"] .cdBox.warn > div > span{color:var(--warn)}
+body[data-app="bodega"] .cdBox button{flex:none}
+body[data-app="bodega"] h3.cdG{font-size:var(--fs-md);margin:var(--sp-3) 0 2px}
+body[data-app="bodega"] .cdOk{color:var(--ok);font-weight:700}
+body[data-app="bodega"] .cdAcc{position:sticky;bottom:0;background:var(--surface);padding:var(--sp-2) 0;z-index:1}

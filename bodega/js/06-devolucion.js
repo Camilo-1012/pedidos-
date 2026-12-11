@@ -110,9 +110,14 @@ $("devScan").onclick = () => repActual() && abrirEscaner(cfgDevolver());
 $("devEscribir").onclick = () => repActual() && escribirGuia(cfgDevolver());
 
 /* ---- Cerrar liquidación ---- */
-$("devCerrar").onclick = () => {
-  const r = repActual(); if(!r) return;
-  const x = delRepartidor(r.rid); if(!x.enRuta.length) return;
+$("devCerrar").onclick = async () => {
+  const r0 = repActual(); if(!r0) return;
+  // v3.04: no liquidar con el equipo atrasado frente a la nube (la misma liquidación se cerraría dos veces).
+  if(!await asegurarNube("cerrar la liquidación de " + r0.nombre)) return;
+  pintarTodo();
+  const r = repActual(); if(!r || r.rid !== r0.rid) return;
+  const x = delRepartidor(r.rid);
+  if(!x.enRuta.length){ toast(r.nombre + " ya no tiene paquetes por liquidar (puede que otro equipo ya cerró su liquidación)."); return; }
   mostrarListado("Liquidar a " + r.nombre,
     (VINC.has(r.rid)
       ? `<p class="hint">${esc(r.nombre)} usa la app: sus entregas ya llegaron solas. Estos paquetes no los reportó como entregados ni los devolvió: por defecto <b>siguen con él</b>. Cambia los que entregó sin marcar o los que no aparecen (faltante).</p>`

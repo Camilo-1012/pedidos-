@@ -101,12 +101,19 @@ async function procesarLectura(texto){
   if(!SC.cfg) return null;
   const g = normGuia(texto);
   if(!g){ const r = {tipo:"mal", txt:"No parece una guía (6+ letras o números, con 4+ números)."}; pitar("mal"); anotar({guia: String(texto).slice(0, 30), ...r}); return r; }
-  const r = await SC.cfg.alLeer(g) || {tipo:"mal", txt:"Sin respuesta"};
+  const r = await leerConAlias(SC.cfg, g) || {tipo:"mal", txt:"Sin respuesta"};
   pitar(r.tipo);
   if(r.tipo === "ok") SC.n++;
   anotar({guia: g, ...r});
   setTimeout(enfocarLector, 0);
   return r;
+}
+// v3.04: si el número de la etiqueta ya se emparejó con una guía del listado, se trabaja con la del listado.
+async function leerConAlias(cfg, g){
+  const al = !paq(g) && aliasDe(g);
+  if(!al) return cfg.alLeer(g);
+  const r = await cfg.alLeer(al);
+  return r && {...r, txt: `Es ${al} (su etiqueta trae otro número) · ` + r.txt};
 }
 window.__leer = procesarLectura;   // lo usan las pruebas automáticas (simulan la lectura de la cámara)
 function anotar(x){
@@ -204,6 +211,6 @@ async function escribirGuia(cfg){
   const v = await pedir({title: cfg.titulo, msg: cfg.objetivo ? cfg.objetivo() : "", fields:[{id:"g", label:"Número de guía", type:"text", max:40}], yes:"Guardar",
     check: v => normGuia(v.g) ? "" : "Revisa la guía: 6+ letras o números, con al menos 4 números."});
   if(!v) return;
-  const r = await cfg.alLeer(normGuia(v.g));
+  const r = await leerConAlias(cfg, normGuia(v.g));
   if(r){ pitar(r.tipo); toast(normGuia(v.g) + ": " + r.txt); }
 }

@@ -265,6 +265,14 @@ async function asignarGuia(g){
     evs.push(registrar("ASIGNADO", g, {rid: r.rid, reasigna: true, de: p.rid, ...zonaRuta(paq(g), r.rid, ds), ...ds}).id);
     return {tipo:"ok", txt:`Pasada de ${repNombre(p.rid)} a ${r.nombre}`, evs};
   }
+  if(!p){
+    // v3.04: la etiqueta trae otro número que el del listado: se despacha la del listado (no se crea otro paquete).
+    const cs = parecidasDelListado(g);
+    if(cs.length === 1 && await preguntarEnEscaner(preguntaParecida(g, cs[0]) + ` Sale con ${r.nombre}.`, "Sí, es " + cs[0].guia)){
+      const nov = notaParecida(g, cs[0]), r2 = await asignarGuia(cs[0].guia);
+      return {...r2, txt: "Es " + cs[0].guia + " del listado · " + r2.txt, evs: [nov.id, ...(r2.evs || [])]};
+    }
+  }
   let recibida = false, nd = null;
   if(entregadaEnLiq(p)){
     // v3.02: cerrada como entregada al liquidar y otra vez se va a cargar: es una devolución que no se descargó.

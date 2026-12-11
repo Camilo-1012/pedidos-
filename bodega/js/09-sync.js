@@ -6,7 +6,7 @@
 const SB_URL = "https://aptyzcodlubefqrscmvc.supabase.co";
 const SB_KEY = "sb_publishable_dNrUbYZmql3Qei4-peiJNQ_4waYeXkx";
 const SYNC_KEY = "bodega.sync.v1";
-const SYNC_EVERY = 15000, LOTE_SUBIR = 500, LOTE_BAJAR = 1000, SOLAPE_SEQ = 500, DIAS_INICIALES = 30;
+const SYNC_EVERY = 15000, LOTE_SUBIR = 200, LOTE_BAJAR = 1000, SOLAPE_SEQ = 500, DIAS_INICIALES = 30;
 // sync = {email, uid, nombre, rol, access, refresh, exp, seq, last, err, catalogo}
 let sync = store.get(SYNC_KEY) || null;
 const saveSync = () => store.set(SYNC_KEY, sync);
@@ -50,9 +50,15 @@ function syncNow(manual){
   syncing = doSync(manual).finally(() => { syncing = null; saveSync(); pintarSync(); });
   return syncing;
 }
+// v3.04: el servidor cancela una consulta que pasa de ~8 s («statement timeout», 57014). Un lote grande (un celular que
+// juntó cientos de lecturas sin señal) se parte en mitades hasta que pase, en vez de fallar siempre igual.
+const esLentitud = e => e && (e.code === "57014" || e.status === 504 || e.status === 503 || /statement timeout|canceling statement/i.test(e.message || ""));
 async function subir(lista){
   try{ await sb("bodega_eventos?on_conflict=id", {method:"POST", headers:{Prefer:"resolution=ignore-duplicates,return=minimal"}, body:JSON.stringify(lista.map(filaNube))}); await marcarSubidos(lista.map(e => e.id)); return; }
-  catch(e){ if(e.status !== 403 && e.status !== 400 && e.code !== "42501" && e.code !== "23514") throw e; }
+  catch(e){
+    if(esLentitud(e) && lista.length > 10){ const m = Math.ceil(lista.length / 2); await subir(lista.slice(0, m)); await subir(lista.slice(m)); return; }
+    if(e.status !== 403 && e.status !== 400 && e.code !== "42501" && e.code !== "23514") throw e;
+  }
   // Algún evento no lo acepta el servidor (permiso o dato inválido): se suben uno por uno y se apartan los rechazados.
   for(const ev of lista){
     try{ await sb("bodega_eventos?on_conflict=id", {method:"POST", headers:{Prefer:"resolution=ignore-duplicates,return=minimal"}, body:JSON.stringify([filaNube(ev)])}); await marcarSubidos([ev.id]); }
@@ -100,6 +106,26 @@ async function doSync(manual){
     if(manual) toast(sync.err);
   }
 }
+/* v3.04: antes de cerrar algo que otro equipo pudo haber cerrado (una liquidación, el cierre del día, poner en 0), el
+   equipo debe estar al día con la nube. Caso real (11 dic): un celular no subió la liquidación del 10 dic (389
+   entregas); en la mañana se volvió a cerrar desde el PC y quedó hecha dos veces. Se intenta sincronizar primero; si no
+   se puede, se explica por qué y solo se sigue si la persona lo confirma. Sin nube conectada no aplica. */
+const NUBE_FRESCA_MIN = 3;
+function estadoNube(){
+  if(!syncOn()) return {ok: true};
+  const pend = pendientesSubir().length, min = sync.last ? (Date.now() - sync.last) / 60000 : null;
+  const por = !navigator.onLine ? "no hay internet" : sync.err ? "la nube dio error (" + sync.err.replace(/^No se pudo sincronizar \(|\)\. Se reintenta solo\.$/g, "") + ")"
+    : min == null ? "este equipo todavía no ha sincronizado nunca" : pend ? `tiene ${pend} lectura(s) sin subir`
+    : min >= NUBE_FRESCA_MIN ? `la última sincronización fue hace ${Math.round(min)} min` : "";
+  return {ok: !por, por, pend};
+}
+async function asegurarNube(que){
+  if(!syncOn()) return true;
+  if(navigator.onLine){ pintarSync("Sincronizando…"); await syncNow(false).catch(() => {}); }
+  const x = estadoNube(); if(x.ok) return true;
+  return confirmar("Este equipo no está al día", `Antes de ${que}, sincroniza: ${x.por}. Si otro equipo ya lo hizo, quedaría hecho dos veces y los conteos no cuadran. Revisa ☰ → Equipo.`, "Seguir de todas formas", true);
+}
+
 // Después de cada lectura se sube a los pocos segundos (agrupa varias seguidas).
 alCambiar(origen => { if(origen === "local" && syncOn()){ clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 3000); } pintarSync(); });
 setInterval(() => { if(document.visibilityState === "visible") syncNow(false); }, SYNC_EVERY);

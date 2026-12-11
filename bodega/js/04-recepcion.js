@@ -224,6 +224,7 @@ function pintarRecibir(){
   pintarSelectLotes();
   pintarControlProv();
   pintarAcumulado();
+  if(typeof pintarCierre === "function") pintarCierre();   // v3.04 (15-cierre.js)
   const l = loteActual();
   $("recInfo").hidden = !l;
   if(!l) return;
@@ -327,6 +328,14 @@ async function recibirGuia(g){
   }
   if(p && (p.estado === "ENTREGADO" || p.estado === "FALTANTE")){
     if(!await preguntarEnEscaner(`${g} figura como ${ESTADOS[p.estado].toLowerCase()}. ¿Volver a ingresarla a la bodega?`, "Ingresar")) return {tipo:"mal", txt:"Omitida: figura como " + ESTADOS[p.estado].toLowerCase()};
+  }
+  if(!p){
+    // v3.04: número de la etiqueta distinto al del listado → se recibe la del listado.
+    const cs = parecidasDelListado(g);
+    if(cs.length === 1 && await preguntarEnEscaner(preguntaParecida(g, cs[0]), "Sí, es " + cs[0].guia)){
+      const nov = notaParecida(g, cs[0]), r2 = await recibirGuia(cs[0].guia);
+      return {...r2, txt: "Es " + cs[0].guia + " del listado · " + r2.txt, evs: [nov.id, ...(r2.evs || [])]};
+    }
   }
   if(!p && l.emp !== "Otra" && guiaRara(g) && !await preguntarEnEscaner(AVISO_RARA(g) + " ¿Guardarla así?", "Sí, es la guía")) return {tipo:"mal", txt:"Omitida: número raro, revisa la etiqueta"};
   const e = registrar("RECIBIDO", g, {lid: l.lid, emp: l.emp}), evs = [e.id];
