@@ -452,3 +452,6 @@ body[data-app="bodega"] .cdBox button{flex:none}
 body[data-app="bodega"] h3.cdG{font-size:var(--fs-md);margin:var(--sp-3) 0 2px}
 body[data-app="bodega"] .cdOk{color:var(--ok);font-weight:700}
 body[data-app="bodega"] .cdAcc{position:sticky;bottom:0;background:var(--surface);padding:var(--sp-2) 0;z-index:1}
+
+/* v3.05: «Salida actual» con tres botones: en el celular se acomodan en dos filas. */
+body[data-app="bodega"] .salAct .row{flex-wrap:wrap;justify-content:flex-end}

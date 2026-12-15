@@ -183,11 +183,12 @@ function pintarSalida(r){
   if(s && !l.some(o => o.n === s.n)) l.push(s);
   const zn = zid => { const z = ZONAS.get(zid); return z ? z.nombre : ""; };
   box.innerHTML = `<div class="salAct"><div><span class="hint">Salida actual</span><b>${s ? ordSal(s.n) + " salida" + (s.zid ? " · " + esc(zn(s.zid)) : "") : "Ninguna hoy"}</b></div>
-      <div class="row" style="gap:6px"><button type="button" class="small" id="desNuevaSal">Nueva salida</button>${zonaSalidaHuerfana(r) ? `<button type="button" class="small" id="desZonaSal">Cambiar a ${esc(zonaSalidaHuerfana(r).map(z => z.nombre).join(" o "))}</button>` : ""}${l.some(o => paqDeSalida(r.rid, o.n).some(p => p.estado === "RUTA" && p.rid === r.rid)) ? `<button type="button" class="small" id="desPasarSal">Pasar salida a otro…</button>` : ""}</div></div>
+      <div class="row" style="gap:6px"><button type="button" class="small" id="desNuevaSal">Nueva salida</button>${zonaSalidaHuerfana(r) ? `<button type="button" class="small" id="desZonaSal">Cambiar a ${esc(zonaSalidaHuerfana(r).map(z => z.nombre).join(" o "))}</button>` : ""}${l.some(o => paqDeSalida(r.rid, o.n).some(p => p.estado === "RUTA" && p.rid === r.rid)) ? `<button type="button" class="small" id="desPasarSal">Pasar salida a otro…</button><button type="button" class="small" id="desDeshacerSal">Deshacer salida…</button>` : ""}</div></div>
     ${l.length > 1 || (l.length && paqDeSalida(r.rid, l[0].n).length) ? `<div class="salLista">${l.map(o => `<span class="chip${s && o.n === s.n ? " zona" : ""}"${s && o.n === s.n && ZONAS.get(o.zid) ? ` style="--zc:${esc(ZONAS.get(o.zid).color)}"` : ""}>${ordSal(o.n)}${o.zid ? " · " + esc(zn(o.zid)) : ""} · ${paqDeSalida(r.rid, o.n).length}</span>`).join("")}</div>` : ""}
     <p class="hint" style="margin:0">${s && s.zid ? "Lo que escanees queda en <b>" + esc(zn(s.zid)) + "</b>, aunque la dirección sea de otra zona." : "Cada salida (1ª, 2ª, 3ª…) sale aparte en la planilla."}</p>`;
   $("desNuevaSal").onclick = () => nuevaSalida(r);
   if($("desPasarSal")) $("desPasarSal").onclick = () => pasarSalida(r);
+  if($("desDeshacerSal")) $("desDeshacerSal").onclick = () => deshacerSalida(r);
   if($("desZonaSal")) $("desZonaSal").onclick = () => zonaSalidaTrasCambio(r, "", false, true);
 }
 /* v2.75: cambiar la zona de la salida actual al cambiarle las zonas al repartidor. Si se le quita la zona de su
@@ -249,6 +250,76 @@ async function pasarSalida(r){
   if(!salidaActual(dest.rid) || salidaActual(dest.rid).n < n2) fijarSalida(dest.rid, n2, ds.zsal);
   pintarTodo();
   toast(`${o.ps.length} paquete(s) pasados a ${dest.nombre} (${ordSal(n2)} salida · ${zn(o.zid)}).`);
+}
+/* v3.05: deshacer una salida para volver a escanearla (el despachador cree que la escaneó mal). Los paquetes de esa
+   salida que siguen en ruta con el repartidor salen de su ruta: se anulan (ANULAR, motivo «Deshacer salida») sus
+   asignaciones de HOY a él, seguidas (también los cambios de zona). Quedan como estaban antes: en bodega, o con el
+   repartidor anterior si se los pasaron. Las asignaciones de días anteriores no se tocan (cuentan en llevados y pagos):
+   un paquete que salió con él otro día sigue con él. Lo que él ya reportó desde su app no se toca. La salida actual
+   se conserva, así lo que se vuelva a escanear queda en la misma salida y zona. Nada se borra: queda en el histórico. */
+function asigsDeHoyA(p, rid){
+  const evs = p.evs, chain = [];
+  let i = evs.length - 1;
+  for(; i >= 0; i--){
+    const e = evs[i], d = e.d || {};
+    if(e.tipo === "UBICACION" || e.tipo === "NOVEDAD") continue;
+    if(e.tipo === "ASIGNADO" && d.rid === rid && diaDe(e.at) === hoy()){ chain.push(e); continue; }
+    break;
+  }
+  const prev = i >= 0 ? evs[i] : null, pd = (prev && prev.d) || {};
+  const vuelve = !prev ? "bodega" : prev.tipo === "ASIGNADO" ? (pd.rid === rid ? "" : repNombre(pd.rid)) : "bodega";
+  return {chain, vuelve};   // vuelve: "bodega", el nombre de otro repartidor, o "" (salió con él otro día: se queda)
+}
+async function deshacerSalida(r){
+  const sals = salidasDe(r.rid).map(o => ({...o, ps: paqDeSalida(r.rid, o.n).filter(p => p.estado === "RUTA" && p.rid === r.rid)})).filter(o => o.ps.length);
+  if(!sals.length){ toast("No hay salidas de hoy con paquetes en ruta."); return; }
+  const zn = zid => (ZONAS.get(zid) || {}).nombre || "sin zona";
+  const s0 = salidaActual(r.rid);
+  let o = sals.length === 1 ? sals[0] : null;
+  if(!o){
+    const v = await pedir({title: "Deshacer salida de " + r.nombre, msg: "Elige la salida que vas a volver a escanear.",
+      fields: [{id: "sal", label: "Salida", type: "select", options: sals.map(x => [String(x.n), `${ordSal(x.n)} salida · ${zn(x.zid)} · ${x.ps.length} en ruta`]), value: String(s0 && sals.some(x => x.n === s0.n) ? s0.n : sals[sals.length - 1].n)}],
+      yes: "Continuar"});
+    if(!v) return;
+    o = sals.find(x => x.n === +v.sal);
+  }
+  if(!await asegurarNube("deshacer la salida de " + r.nombre)) return;
+  const filas = o.ps.map(p => ({p, ...asigsDeHoyA(p, r.rid)}))
+    .map(f => ({...f, motivoNo: f.p.noEstaba || f.p.porRep ? "ya lo reportó desde su app" : !f.vuelve || !f.chain.length ? "salió con él un día anterior: sigue con él" : ""}));
+  const si = filas.filter(f => !f.motivoNo), no = filas.filter(f => f.motivoNo);
+  if(!si.length){ toast(`Ningún paquete de la ${ordSal(o.n)} salida se puede deshacer (${no[0].motivoNo}).`); return; }
+  const otro = cargandoAhora().find(x => x.rid === r.rid);
+  const li = f => `<li class="paq"><label class="chk dsChk"><input type="checkbox" data-ds="${esc(f.p.guia)}" checked> <span><b>${esc(f.p.guia)}</b> ${f.p.emp ? `<span class="chip">${esc(f.p.emp)}</span>` : ""}<span class="hint"> · ${f.vuelve === "bodega" ? "vuelve a bodega" : "vuelve a " + esc(f.vuelve)}</span></span></label></li>`;
+  mostrarListado(`Deshacer ${ordSal(o.n)} salida de ${r.nombre}`,
+    `<p class="hint">${ordSal(o.n)} salida · <b>${esc(zn(o.zid))}</b>. Quedan marcados todos: los marcados salen de la ruta de <b>${esc(r.nombre)}</b>${VINC.has(r.rid) ? " (y de su app al sincronizar)" : ""}. Después escanéalos otra vez: quedan en la misma salida y zona. Queda en el histórico con tu nombre y la hora.</p>
+     ${otro ? `<p class="alerta">${esc(otro.por)} le está cargando a ${esc(r.nombre)} desde otro celular (${esc(haceTxt(otro.ult))}). Espera a que termine: lo que cargue después de deshacer no se quita.</p>` : ""}
+     <div class="row"><button type="button" class="small" id="dsTodos">Marcar todos</button><button type="button" class="small" id="dsNinguno">Desmarcar todos</button></div>
+     <ul class="lista" id="dsLista">${si.map(li).join("")}</ul>
+     ${no.length ? `<h3 style="margin:12px 0 6px">No se quitan (${no.length})</h3><ul class="lista" id="dsNo">${no.map(f => `<li class="paq"><b>${esc(f.p.guia)}</b><span class="hint"> · ${esc(f.motivoNo)}</span></li>`).join("")}</ul>` : ""}
+     <p class="hint" id="dsN" role="status"></p>`,
+    [["Cancelar", () => $("dlgLista").close()], ["Deshacer", () => confirmarDs(), "danger"]]);
+  const chks = () => [...$("ltBody").querySelectorAll("input[data-ds]")];
+  const btn = [...$("ltActs").children].pop(); btn.id = "dsOk";
+  const cuenta = () => { const n = chks().filter(c => c.checked).length; $("dsN").textContent = `${n} de ${si.length} marcado(s)`; btn.textContent = `Quitar ${n} de ${r.nombre}`; btn.disabled = !n; };
+  chks().forEach(c => c.onchange = cuenta);
+  $("dsTodos").onclick = () => { chks().forEach(c => c.checked = true); cuenta(); };
+  $("dsNinguno").onclick = () => { chks().forEach(c => c.checked = false); cuenta(); };
+  cuenta();
+  async function confirmarDs(){
+    const gs = chks().filter(c => c.checked).map(c => c.dataset.ds);
+    if(!gs.length) return;
+    if(!await confirmar("Deshacer salida", `${gs.length} paquete(s) de la ${ordSal(o.n)} salida · ${zn(o.zid)} salen de la ruta de ${r.nombre}. Después tienes que escanearlos otra vez.`, "Quitar " + gs.length, true)) return;
+    let n = 0;
+    for(const g of gs){
+      const p = paq(g); if(!p || p.estado !== "RUTA" || p.rid !== r.rid || p.noEstaba || p.porRep) continue;   // cambió mientras tanto
+      const x = asigsDeHoyA(p, r.rid); if(!x.vuelve || !x.chain.length) continue;
+      x.chain.forEach(e => registrar("ANULAR", g, {ref: e.id, motivo: "Deshacer salida"})); n++;
+    }
+    if(!salidaActual(r.rid) || salidaActual(r.rid).n !== o.n) fijarSalida(r.rid, o.n, o.zid || "");
+    if($("dlgLista").open) $("dlgLista").close();
+    pintarTodo();
+    toast(`${n} paquete(s) quitados a ${r.nombre}. Escanéalos otra vez: quedan en la ${ordSal(o.n)} salida · ${zn(o.zid)}.`);
+  }
 }
 function datosSalida(rid){ const s = salidaActual(rid); return s ? {sal: s.n, zsal: s.zid || ""} : {}; }
 function zonaRuta(p, rid, ds){ const z = ds && ds.zsal && ZONAS.get(ds.zsal); return {...zonaParaRuta(p, rid), ...(z ? {zona: z.nombre} : {})}; }
