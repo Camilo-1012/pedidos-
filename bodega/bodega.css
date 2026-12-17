@@ -212,52 +212,7 @@ header.top .stats{grid-template-columns:repeat(5,minmax(0,1fr))}
 .recVer button{border:0;border-radius:0;background:transparent}
 .recVer button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
 
-/* v2.46: planilla de salida con presentación de empresa */
-.pl{--pl-ink:#1f2a2a;--pl-acc:#f5c22d;background:#fff;color:#111;border-radius:10px;overflow:hidden;font-size:14px;line-height:1.35}
-.plHead{background:var(--pl-ink);color:#fff;display:flex;justify-content:space-between;gap:12px;padding:16px 18px;border-bottom:4px solid var(--pl-acc)}
-.plMarca{color:var(--pl-acc);font-weight:700;font-size:12px;letter-spacing:.08em}
-.pl h1{margin:2px 0 0;font:800 24px/1.1 var(--display);color:#fff;text-transform:none}
-.plNum{text-align:right;display:flex;flex-direction:column;font-size:12px;color:#cfd8d8}
-.plNum b{color:#fff;font-size:15px}
-.plInfo{display:grid;grid-template-columns:1fr 1fr;gap:10px 16px;padding:14px 18px}
-.plInfo span,.plFirmas span{display:block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:#6b7676}
-.plInfo b{font-size:15px}
-.plRes{display:flex;flex-wrap:wrap;gap:8px;padding:0 18px 14px}
-.plBox{flex:1 1 90px;background:#f4f6f6;border-left:5px solid #7b5cd6;border-radius:6px;padding:8px 10px}
-.plBox b{display:block;font:800 22px/1 var(--display)}
-.plBox span{font-size:12px;color:#444}
-.plBox.tot{border-color:var(--pl-ink)}
-.plBox.demas{border-color:#b3261e}.plBox.demas b{color:#b3261e}
-/* v2.78: «Todas las del día» en una sola planilla: casillas por salida y columna «Salida» */
-.plPorSal{padding-top:0}
-.plBox.sal{border-color:var(--pl-acc)}
-.plTb .plSalC{font-weight:700;white-space:nowrap}
-.plBox.em-xcargo{border-color:#e8a317}.plBox.em-xcargo b{color:#b77d00}
-.plBox.em-imile{border-color:#1fa5c4}.plBox.em-imile b{color:#0e7f99}
-.plBox.em-prochip{border-color:#2e9e5b}.plBox.em-prochip b{color:#1e7a45}
-.plTb{width:calc(100% - 36px);margin:0 18px;border-collapse:collapse;font-size:13px}
-.plTb th{background:var(--pl-ink);color:#fff;text-align:left;padding:7px 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
-.plTb td{padding:6px;border-bottom:1px solid #e3e7e7;vertical-align:top}
-.plTb tbody tr:nth-child(even):not(.plZona) td{background:#f8f9f9}
-.plTb .c{text-align:center;width:28px}
-.plTb .g{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
-.plZona td{background:#e9eeee!important;font-weight:700;color:var(--pl-ink)}
-/* v2.56: cuadro «Paquetes por zona» */
-.plZonas{padding:0 18px 14px}
-#devKpis .kpi.link{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
-.plZonas h2{margin:0 0 6px;font:700 13px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--pl-ink)}
-.plTbZ{width:100%;border-collapse:collapse;font-size:14px}
-.plTbZ th{background:var(--pl-ink);color:#fff;text-align:left;padding:6px 8px;font-size:12px;letter-spacing:.04em;text-transform:uppercase}
-.plTbZ td{padding:6px 8px;border-bottom:1px solid #e3e7e7}
-.plTbZ .c{text-align:center}
-.plTbZ tr.plTot td{background:#e9eeee;font-weight:800}
-.plChk{display:inline-block;width:14px;height:14px;border:1.5px solid #555;border-radius:3px}
-.plNov{color:#b45309;font-size:12px}
-.plVacio{text-align:center;color:#666;padding:18px!important}
-.plFirmas{display:grid;grid-template-columns:1fr 1fr;gap:24px;padding:36px 18px 8px}
-.plLinea{border-bottom:1.5px solid #333;height:36px;margin:4px 0}
-.plFirmas small{display:block;color:#444}
-.plPie{padding:12px 18px 16px;font-size:11px;color:#6b7676;border-top:1px solid #e3e7e7;margin-top:12px}
+/* v3.08: los estilos de la planilla (.pl, .plHead, .plTb…) pasaron a css/planilla.css (común con la Ruta). */
 @media print{
   @page{size:letter;margin:12mm}
   html,body{background:#fff!important}
@@ -310,8 +265,6 @@ button.bad{color:var(--bad);border-color:currentColor}
 .pgCuenta span.ok{border-color:#2e7d4f;background:color-mix(in srgb,#2e7d4f 12%,transparent)}
 .liqTit{margin:6px 18px 6px;font:800 15px/1.2 var(--display);color:var(--pl-ink);text-transform:none}
 .liqNota{margin:0 18px 10px;font-size:13px;color:#333}
-.plTb .n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-.plTb tr.plTot td{background:#e9eeee;font-weight:800}
 .liqRes .plBox b{font-size:20px}
 @media print{ .liqAviso{display:none!important} .liqGuias tr{break-inside:avoid} }
 .liqCuadre{width:auto;min-width:min(420px,calc(100% - 36px))}

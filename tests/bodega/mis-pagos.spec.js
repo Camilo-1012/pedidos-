@@ -86,14 +86,24 @@ test("la bodega publica la liquidación y la repartidora la ve en «Mis pagos» 
   await expect(mp.locator(".mpKpis")).toContainText("$ 4.800por pagar");
   await expect(mp.locator("#mpQ option")).toHaveText(["1–15 dic 2026 · se paga el jue 17 dic"]);
   await expect(mp.locator(".mpDias button[data-dia]")).toHaveCount(2);
+  await expect(mp.locator(".mpDias .mpR.tot")).toContainText("Total431$ 4.800");   // v3.08: llevó, entregó, devolvió
+  await expect(mp.locator('.mpDias button[data-dia="2026-12-03"]')).toContainText("jue 3 dic ›321$ 3.200");
   await mp.locator('.mpDias button[data-dia="2026-12-03"]').click();
-  await expect(mp.locator(".mpKpis")).toContainText("3llevadas");
-  await expect(mp.locator(".mpKpis")).toContainText("$ 3.200valor del día");
-  await expect(mp.locator(".mpGuias li")).toHaveCount(3);
-  await expect(mp.locator(".mpGuias li.no")).toContainText("Devuelta · No estaba");
-  await expect(mp.locator(".mpGuias li.ok").first()).toContainText("1ª salida");
+  // v3.08: el día es una planilla con el diseño de la de despacho.
+  const pl = mp.locator("#mpPlanilla");
+  await expect(pl.locator(".plHead")).toContainText("Planilla del día");
+  await expect(pl.locator(".plSal")).toHaveText("jue 3 dic");
+  await expect(pl.locator(".plRes")).toContainText("3llevó");
+  await expect(pl.locator(".plRes")).toContainText("2entregó (se pagan)");
+  await expect(pl.locator(".plRes")).toContainText("1devolvió");
+  await expect(pl.locator(".plRes")).toContainText("$ 3.200valor del día");
+  await expect(pl.locator(".plTbZ tbody tr")).toHaveCount(3);
+  await expect(pl.locator(".plTbZ tbody tr").first()).toContainText("1ª salida");
+  await expect(pl.locator(".mpPlTb tr.plZona")).toHaveCount(2);
+  await expect(pl.locator(".mpPlTb tr.mpOk")).toHaveCount(2);
+  await expect(pl.locator(".mpPlTb tr.mpNoDev")).toContainText("Devuelta · No estaba");
   await ru.page.click("#mpSig");
-  await expect(mp.locator("h3.mpT")).toContainText("sáb 5 dic");
+  await expect(pl.locator(".plSal")).toHaveText("sáb 5 dic");
   await ru.page.click("#mpVolver");
   await expect(mp.locator(".mpDias")).toBeVisible();
   await ru.page.locator("#dlgMisPagos .dlgHead button").click();

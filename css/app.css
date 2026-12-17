@@ -512,7 +512,7 @@ ol.route.tocando .numBtn{pointer-events:none}
 .mpT{margin:6px 0 0;font-size:16px}
 .mpT small{font-weight:400;color:var(--muted);font-size:12px}
 .mpTb{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
-.mpR{display:grid;grid-template-columns:minmax(0,1.4fr) repeat(2,minmax(0,.8fr)) minmax(0,1.2fr);gap:6px;padding:10px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:inherit;font:inherit;font-size:14px;text-align:left;min-height:44px;align-items:center;width:100%}
+.mpR{display:grid;grid-template-columns:minmax(0,1.35fr) repeat(3,minmax(0,.75fr)) minmax(0,1.25fr);gap:6px;padding:10px;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;color:inherit;font:inherit;font-size:14px;text-align:left;min-height:44px;align-items:center;width:100%}
 .mpR:first-child{border-top:none}
 .mpR span:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .mpR.mpH{background:var(--bg);font-weight:600;font-size:12px;color:var(--muted);min-height:0}
@@ -527,3 +527,18 @@ button.mpR span:first-child{font-weight:600;text-decoration:underline dotted;tex
 .mpGuias li b{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .mpGuias li.no > div:last-child b{color:var(--muted)}
 .mpPagos{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;font-size:14px}
+/* v3.08: «Mis pagos» → devueltas por día y planilla del día con el diseño de la planilla de despacho (css/planilla.css) */
+.mpR .mpDev{color:#c0392b;font-weight:700}
+.mpR.tot .mpDev{color:inherit}
+.mpPl{box-shadow:0 1px 4px rgba(0,0,0,.18)}
+.mpPl .plHead{padding:14px}
+.mpPl .plInfo,.mpPl .plZonas{padding-left:14px;padding-right:14px}
+.mpPl .plRes{padding:0 14px 12px}
+.mpPl .plBox{flex:1 1 30%;min-width:84px}
+.mpPl .plBox.mpBoxDev{border-color:#c0392b}.mpPl .plBox.mpBoxDev b{color:#b3261e}
+.mpPl .plTb{width:calc(100% - 28px);margin:0 14px}
+.mpPl .plTb .g small{display:block;font-weight:400;color:#6b7676;font-size:11px}
+.mpPl .plTb tr.mpNoDev td{color:#b3261e}
+.mpPl .plTb tr.mpNo td{color:#6b7676}
+.mpPl .plTb tr.mpOk td:last-child{font-weight:700}
+.mpPl .plPie{padding:12px 14px 14px}

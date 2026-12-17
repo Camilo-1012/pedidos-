@@ -406,8 +406,9 @@ async function traerQuincenaNube(q){
 // v2.92: por día de salida: [día, llevadas, entregadas] (las entregadas, en el día que salieron). v3.06: compartida con
 // la planilla de pago por día, para que la liquidación y cada día den siempre las mismas cifras.
 function diasDeQuincena(s){
-  const dias = new Map(), fila = k => dias.get(k) || (dias.set(k, [k, 0, 0]), dias.get(k));
-  s.llevDet.forEach(x => fila(diaDe(x.at))[1]++); s.ent.forEach(p => fila(diaDe(salioDe(p)))[2]++);
+  // v3.08: [día, llevadas, entregadas, devueltas] (devueltas = llevadas ese día que terminaron devueltas, del cuadre).
+  const dias = new Map(), fila = k => dias.get(k) || (dias.set(k, [k, 0, 0, 0]), dias.get(k));
+  s.llevDet.forEach(x => { const f = fila(diaDe(x.at)); f[1]++; if(x.cat === "dev") f[3]++; }); s.ent.forEach(p => fila(diaDe(salioDe(p)))[2]++);
   return [...dias.values()].sort((a, b) => a[0].localeCompare(b[0]));
 }
 function datosLiq(rid, q){
@@ -438,9 +439,9 @@ function htmlLiq(d){
     ${d.emp.length ? `<p class="liqNota">Entregados por empresa: ${d.emp.map(([e, n]) => `${esc(e || "Sin empresa")} ${n}`).join(" · ")}</p>` : ""}
     ${htmlCuadre(d)}
     <h2 class="liqTit">Por día de salida</h2>
-    <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Llevados</th><th class="n">Entregados</th><th class="n">Valor</th></tr></thead>
-      <tbody>${d.dias.map(([dia, l, n]) => `<tr><td><button type="button" class="liqDiaBtn" data-dia="${esc(dia)}">${esc(diaTxt(dia))}</button></td><td class="n">${l}</td><td class="n">${n}</td><td class="n">${pesos(n * d.tarifa)}</td></tr>`).join("") || `<tr><td colspan="4" class="plVacio">Sin movimientos en esta quincena.</td></tr>`}
-        <tr class="plTot"><td>Total</td><td class="n">${d.s.llev}</td><td class="n">${d.s.n}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
+    <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Llevados</th><th class="n">Entregados</th><th class="n">Devueltos</th><th class="n">Valor</th></tr></thead>
+      <tbody>${d.dias.map(([dia, l, n, dv]) => `<tr><td><button type="button" class="liqDiaBtn" data-dia="${esc(dia)}">${esc(diaTxt(dia))}</button></td><td class="n">${l}</td><td class="n">${n}</td><td class="n">${dv}</td><td class="n">${pesos(n * d.tarifa)}</td></tr>`).join("") || `<tr><td colspan="5" class="plVacio">Sin movimientos en esta quincena.</td></tr>`}
+        <tr class="plTot"><td>Total</td><td class="n">${d.s.llev}</td><td class="n">${d.s.n}</td><td class="n">${d.s.dev}</td><td class="n">${pesos(d.s.valor)}</td></tr></tbody></table>
     <p class="liqNota">Cada entregado cuenta el día que salió con el repartidor, aunque la liquidación se haya cerrado después.</p>
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
       <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}${txtPagoAj(p) ? `<br><small>${esc(txtPagoAj(p))}</small>` : ""}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
@@ -482,7 +483,7 @@ const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincen
   textoCuadre(d.s.cuadre) + "\n" +
   `Valor: ${d.s.n} × ${pesos(d.tarifa)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
   (d.demas ? `⚠ Pagado de más: ${d.demas} = ${pesos(d.demasV)} (volvieron a la bodega; se descuentan en el próximo pago)\n` : "") +
-  (d.dias.length ? "Por día de salida (llevados/entregados): " + d.dias.map(([dia, l, n]) => `${diaTxt(dia)} ${l}/${n}`).join(" · ") : "");
+  (d.dias.length ? "Por día de salida (llevados/entregados/devueltos): " + d.dias.map(([dia, l, n, dv]) => `${diaTxt(dia)} ${l}/${n}/${dv}`).join(" · ") : "");
 function excelLiq(d){
   descargarXlsx([{nombre: "Liquidación", anchos: [6, 22, 12, 18, 20], filas: [
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.tarifa], [],
@@ -491,7 +492,7 @@ function excelLiq(d){
     [{v: "Cuadre de lo llevado", b: true}, {v: "Guías", b: true}], ...CAT_ORDEN.filter(k => d.s.cuadre[k] || k === "ent" || k === "dev").map(k => [CAT_TXT[k], d.s.cuadre[k]]),
     [{v: "Llevados (suma)", b: true}, {v: d.s.cuadre.llev, b: true}], ...(d.s.cuadre.sinSalida ? [["Entregadas sin despacho registrado", d.s.cuadre.sinSalida]] : []), [{v: "Se pagan", b: true}, {v: d.s.n, b: true}], [],
     ...(d.s.llevDet.some(REVISAR) ? [[{v: "Para revisar (no se le pagan)", b: true}], ["Guía", "Salió", "Qué pasó"].map(v => ({v, b: true})), ...d.s.llevDet.filter(REVISAR).map(x => [x.guia, fechaHora(x.at), x.fin]), []] : []),
-    ["Día de salida", "Llevados", "Entregados", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, l, n]) => [diaTxt(dia), l, n, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.llev, b: true}, {v: d.s.n, b: true}, {v: d.s.valor, b: true}], [],
+    ["Día de salida", "Llevados", "Entregados", "Devueltos", "Valor"].map(v => ({v, b: true})), ...d.dias.map(([dia, l, n, dv]) => [diaTxt(dia), l, n, dv, n * d.tarifa]), [{v: "Total", b: true}, {v: d.s.llev, b: true}, {v: d.s.n, b: true}, {v: d.s.dev, b: true}, {v: d.s.valor, b: true}], [],
     ...(d.pagos.length ? [["Pago registrado", "Paquetes", "Valor", "Registró"].map(v => ({v, b: true})), ...d.pagos.map(p => [fechaHora(p.at) + (txtPagoAj(p) ? " · " + txtPagoAj(p) : ""), p.n, p.valor, p.por || ""]), []] : []),
     ["#", "Guía", "Empresa", "Salió", "Entregada (cierre)", "Cómo"].map(v => ({v, b: true})),
     ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(salioDe(p)), fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
@@ -566,7 +567,7 @@ async function compartirLiq(d){
 function abrirLiq(rid, q){
   const d = datosLiq(rid, q);
   const aviso = !qLocal(q) && !NUBE_Q.has(q) ? `<p class="alerta liqAviso">Quincena de hace más de un mes: puede salir incompleta. En Pagos toca «Traer de la nube».</p>` : "";
-  const fDia = d.dias.length ? `<div class="plDiaBox"><label>Ver la planilla de pago de un día<select id="liqDiaSel"><option value="">Elige la fecha…</option>${d.dias.map(([dia, l, n]) => `<option value="${esc(dia)}">${esc(diaTxt(dia))} · ${l} llevadas · ${n} entregadas = ${pesos(n * d.tarifa)}</option>`).join("")}</select></label>
+  const fDia = d.dias.length ? `<div class="plDiaBox"><label>Ver la planilla de pago de un día<select id="liqDiaSel"><option value="">Elige la fecha…</option>${d.dias.map(([dia, l, n, dv]) => `<option value="${esc(dia)}">${esc(diaTxt(dia))} · ${l} llevadas · ${n} entregadas · ${dv} devueltas = ${pesos(n * d.tarifa)}</option>`).join("")}</select></label>
     <span class="hint">O toca el día en «Por día de salida».</span></div>` : "";
   const pub = typeof txtPublicacion === "function" ? `<p class="hint liqPubTxt" id="liqPub" style="margin:0 0 8px">${esc(txtPublicacion(rid, q))}</p>` : "";
   mostrarListado("Liquidación · " + d.r.nombre, aviso + pub + fDia + htmlLiq(d),

@@ -44,7 +44,7 @@ test("liquidación: conteos claros, hoja imprimible, imagen, Excel y cálculo de
   await expect(pl.locator(".plRes").nth(1)).toContainText("$4.800valor de la quincena");
   await expect(pl.locator(".liqGuias tbody tr")).toHaveCount(3);
   await expect(pl.locator(".liqGuias tbody tr").first()).toContainText("En su app");
-  await expect(pl.locator(".liqDias tr.plTot")).toContainText("Total53$4.800");   // v2.92: llevados y entregados por día de salida
+  await expect(pl.locator(".liqDias tr.plTot")).toContainText("Total531$4.800");   // v2.92 (v3.08: + devueltos): llevados y entregados por día de salida
   await expect(pl.locator(".plFirmas")).toContainText("Recibí conforme (repartidor)");
   await CAP("liq-2-hoja");
   if(process.env.CAPTURAS){ const b64 = await page.evaluate(async () => { const b = await imagenLiq(datosLiq(repsActivos().find(r => r.nombre === "Jairo").rid, quincenaDe(new Date().toISOString()))); return await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(",")[1]); f.readAsDataURL(b); }); });
@@ -170,7 +170,7 @@ test("liquidación por día de salida: lo liquidado al otro día cuenta el día 
   }, rid);
   // Llevados como el script de Supabase y las planillas: SD00000014 salió el 1 y se le volvió a registrar el 2 (cambio de
   // zona) → cuenta el 1 y el 2; la entrega cuenta en su última salida (el 2). SD00000015 salió con él el 1 pero la entregó John.
-  expect(r.dias).toEqual([["2026-12-01", 5, 3], ["2026-12-02", 3, 3], ["2026-12-03", 2, 2]]);
+  expect(r.dias).toEqual([["2026-12-01", 5, 3, 0], ["2026-12-02", 3, 3, 0], ["2026-12-03", 2, 2, 0]]);   // v3.08: + devueltas
   expect([r.n, r.llev]).toEqual([8, 10]);
   // Cuadre: llevados 10 = 8 entregadas + 1 volvió a salir con él + 1 la terminó otro. Igual desde la nube.
   expect(r.cuadre).toEqual([10, 8, 0, 0, 0, 1, 1, 0, true]);
@@ -183,10 +183,10 @@ test("liquidación por día de salida: lo liquidado al otro día cuenta el día 
   await page.evaluate(rid => abrirLiq(rid, "2026-12-1"), rid);
   const filas = page.locator("#planilla .liqDias tbody tr");
   await expect(filas).toHaveCount(4);
-  await expect(filas.nth(0)).toHaveText(/mar 1 dic\s*5\s*3\s*\$4\.800/);
-  await expect(filas.nth(1)).toHaveText(/mié 2 dic\s*3\s*3\s*\$4\.800/);
-  await expect(filas.nth(2)).toHaveText(/jue 3 dic\s*2\s*2\s*\$3\.200/);
-  await expect(filas.nth(3)).toHaveText(/Total\s*10\s*8\s*\$12\.800/);
+  await expect(filas.nth(0)).toHaveText(/mar 1 dic\s*5\s*3\s*\d+\s*\$4\.800/);
+  await expect(filas.nth(1)).toHaveText(/mié 2 dic\s*3\s*3\s*\d+\s*\$4\.800/);
+  await expect(filas.nth(2)).toHaveText(/jue 3 dic\s*2\s*2\s*\d+\s*\$3\.200/);
+  await expect(filas.nth(3)).toHaveText(/Total\s*10\s*8\s*\d+\s*\$12\.800/);
   await expect(page.locator("#planilla .liqCuadre")).toContainText("Llevados (suma)10");
   await expect(page.locator("#planilla .liqRevisar tbody tr")).toHaveCount(1);
   await expect(page.locator("#planilla .liqRevisar")).toContainText("la llevó John");
