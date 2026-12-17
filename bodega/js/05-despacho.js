@@ -642,7 +642,8 @@ function opcionesSalida(r, dia){
   if(psD.some(p => !p.sal) && ops.length) ops.push(-1);
   return ops;
 }
-function abrirPlanilla(r, sel, dia){
+// v3.06: volver (opcional) = función para regresar a quien la abrió (la planilla de pago del día, en Pagos).
+function abrirPlanilla(r, sel, dia, volver){
   dia = dia || hoy();
   const ops = opcionesSalida(r, dia);
   if(!ops.length) sel = 0; else if(sel === undefined){ const s = dia === hoy() && salidaActual(r.rid); sel = s && ops.includes(s.n) ? s.n : ops[ops.length - 1]; }
@@ -657,11 +658,12 @@ function abrirPlanilla(r, sel, dia){
     [["Compartir (WhatsApp)", () => ds.length > 1 ? compartirVarias(ds) : compartirPlanilla(ds[0]), "primary"],
      ["Imprimir / PDF", () => window.print()],
      ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(ds.map(textoDeDatos).join("\n\n")); toast("Planilla copiada."); }catch(e){ toast("No se pudo copiar."); } }],
-     ["Excel", () => descargarXlsx(ds.map(hojaDeDatos), `planilla-${nombreArchivo(r.nombre, "repartidor")}-${dia}${ds[0].todas ? "-todas" : ds[0].sal > 0 ? "-salida" + ds[0].sal : ""}.xlsx`)]]);
+     ["Excel", () => descargarXlsx(ds.map(hojaDeDatos), `planilla-${nombreArchivo(r.nombre, "repartidor")}-${dia}${ds[0].todas ? "-todas" : ds[0].sal > 0 ? "-salida" + ds[0].sal : ""}.xlsx`)],
+     ...(volver ? [["Volver al pago del día", volver]] : [])]);
   $("dlgLista").classList.add("conPlanilla");
   $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
-  $("ltBody").querySelectorAll(".salSel button").forEach(b => b.onclick = () => abrirPlanilla(r, b.dataset.sal === "todas" ? "todas" : +b.dataset.sal, dia));
-  $("plDia").onchange = e => { const v = e.target.value; if(v && v <= hoy()) abrirPlanilla(r, undefined, v); };
+  $("ltBody").querySelectorAll(".salSel button").forEach(b => b.onclick = () => abrirPlanilla(r, b.dataset.sal === "todas" ? "todas" : +b.dataset.sal, dia, volver));
+  $("plDia").onchange = e => { const v = e.target.value; if(v && v <= hoy()) abrirPlanilla(r, undefined, v, volver); };
 }
 // Texto y hoja de Excel a partir de los datos de una planilla (sirven para hoy y para reimprimir otro día).
 function textoDeDatos(d){

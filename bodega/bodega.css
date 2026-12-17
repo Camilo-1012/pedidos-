@@ -326,3 +326,13 @@ button.bad{color:var(--bad);border-color:currentColor}
 @media screen{ .tbScroll{overflow-x:auto;-webkit-overflow-scrolling:touch} .tbScroll .plTb{min-width:640px} }
 .haFiltros label.chk{flex-direction:row;align-items:center;gap:8px;align-self:end;min-height:44px}
 .haFiltros label.chk input{width:22px;height:22px;flex:none}
+/* v3.06: Pagos → filtro por repartidor y «Planilla de pago del día» */
+.liqDiaBtn{all:unset;cursor:pointer;font-weight:700;color:inherit;text-decoration:underline dotted;text-underline-offset:3px}
+.liqDiaBtn:focus-visible{outline:2px solid var(--accent,#f2b807);outline-offset:2px;border-radius:3px}
+.pdCtl .row{gap:6px;flex-wrap:wrap}
+.pdCtl select{max-width:100%}
+.pdGuias tr.pdNo td{color:#5d6868}
+.pdGuias tr.pdNo td:nth-child(6){font-style:italic}
+.pdGuias tr.pdPaga td:last-child{font-weight:700}
+.pdPlan{font-weight:600}
+@media print{ .liqDiaBtn{text-decoration:none} .pdGuias tr.pdNo td{color:#444} }
