@@ -72,6 +72,7 @@ async function doSync(manual){
     const pend = pendientesSubir();
     for(let i = 0; i < pend.length; i += LOTE_SUBIR) await subir(pend.slice(i, i + LOTE_SUBIR));
     if(typeof subirDatosEntrega === "function") await subirDatosEntrega().catch(e => console.warn("datos de entrega", e));
+    if(typeof subirLiquidaciones === "function") await subirLiquidaciones().catch(e => console.warn("liquidaciones", e));   // v3.07
     // Primera vez en este celular: todo el catálogo (repartidores y lotes) y los últimos 30 días de paquetes.
     if(!sync.catalogo){
       const cat = await sb(`bodega_eventos?select=${COLS}&tipo=in.(REP,REP_ZONAS,ZONA,LOTE,LOTE_CERRADO,PAGO,TARIFA)&order=seq.asc`) || [];

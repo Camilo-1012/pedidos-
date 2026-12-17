@@ -198,6 +198,7 @@ async function confirmarLiquidacion(r){
     if(prefs.zonaSin && prefs.zonaSin[r.rid]){ prefs.zonaSin = {...prefs.zonaSin, [r.rid]: ""}; savePrefs(); }
   }
   $("dlgLista").close(); pintarTodo();
+  if(typeof programarLiq === "function") programarLiq(r.rid);   // v3.07: el repartidor lo ve en «Mis pagos»
   toast(`Liquidación de ${r.nombre}: ${ent} entregados` + (dev ? `, ${dev} devoluciones` : "") + (fal ? `, ${fal} faltantes` : "") + "." +
     (zs.length ? ` Zonas desmarcadas (${zs.map(z => z.nombre).join(", ")}).` : ""));
 }

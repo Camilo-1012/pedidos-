@@ -217,7 +217,9 @@ function accionPago(a, rid){
     // v3.02: el descuento que hizo ese pago en otras quincenas también se deshace.
     PAGOS.filter(x => x.de === ult.id && x.ajuste && !PAGOS.some(y => y.anula === x.id)).forEach(x => registrar("PAGO", null, {rid, q: x.q, n: -x.n, valor: -x.valor, tarifa: x.tarifa, anula: x.id}));
     toast("Pago deshecho.");
-  } else if(a === "demas"){
+  }
+  if(a === "pagar" || a === "deshacer"){ if(typeof programarLiq === "function") programarLiq(rid, [qSel]); }   // v3.07
+  if(a === "demas"){
     const l = pagadasQueVolvieron(rid, qSel), dm = demasDe(s);
     mostrarListado(`${r.nombre} · pagadas de más (${dm})`, `<p class="hint" style="margin:0">En ${esc(nombreQuincena(qSel))} se le pagaron ${s.pagN} y hoy le cuentan ${s.n} entregadas: <b>${dm} = ${pesos(dm * tarifaPagada(s))}</b> de más. Se descuentan al marcar su próximo pago.</p>
       ${l.length ? `<ol class="pgGuias">${l.map(x => `<li data-guia="${esc(x.p.guia)}"><b>${esc(x.p.guia)}</b> <span class="hint">liquidada como entregada ${esc(fechaHora(x.entregada))}${x.volvio ? " · volvió " + esc(fechaHora(x.volvio)) : ""} · ahora: ${esc(x.ahora)}</span></li>`).join("")}</ol>` : ""}
@@ -566,11 +568,13 @@ function abrirLiq(rid, q){
   const aviso = !qLocal(q) && !NUBE_Q.has(q) ? `<p class="alerta liqAviso">Quincena de hace más de un mes: puede salir incompleta. En Pagos toca «Traer de la nube».</p>` : "";
   const fDia = d.dias.length ? `<div class="plDiaBox"><label>Ver la planilla de pago de un día<select id="liqDiaSel"><option value="">Elige la fecha…</option>${d.dias.map(([dia, l, n]) => `<option value="${esc(dia)}">${esc(diaTxt(dia))} · ${l} llevadas · ${n} entregadas = ${pesos(n * d.tarifa)}</option>`).join("")}</select></label>
     <span class="hint">O toca el día en «Por día de salida».</span></div>` : "";
-  mostrarListado("Liquidación · " + d.r.nombre, aviso + fDia + htmlLiq(d),
+  const pub = typeof txtPublicacion === "function" ? `<p class="hint liqPubTxt" id="liqPub" style="margin:0 0 8px">${esc(txtPublicacion(rid, q))}</p>` : "";
+  mostrarListado("Liquidación · " + d.r.nombre, aviso + pub + fDia + htmlLiq(d),
     [["Compartir (WhatsApp)", () => compartirLiq(d), "primary"],
      ["Imprimir / PDF", () => window.print()],
      ["Copiar texto", async () => { try{ await navigator.clipboard.writeText(textoLiq(d)); toast("Liquidación copiada."); }catch(e){ toast("No se pudo copiar."); } }],
      ["Excel", () => excelLiq(d)],
+     ...(typeof publicarLiqYa === "function" ? [["Publicar al repartidor", () => publicarLiqYa(rid, q)]] : []),
      ["Volver a Pagos", abrirPagos]]);
   $("dlgLista").classList.add("conPlanilla");
   $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
@@ -590,15 +594,20 @@ function salidaLlevada(rid, x){
   const d = e ? e.d : {}, z = d.zsal && ZONAS.get(d.zsal);
   return {sal: +d.sal || 0, zona: z ? z.nombre : d.zona || ""};
 }
+/* v3.07: todas las guías de la quincena con su día de salida, salida, zona, cómo terminó y si se pagan. La usan la
+   planilla de pago del día (Bodega) y lo que se publica al repartidor («Mis pagos» en la Ruta): mismas filas, mismas
+   cifras. Entregadas cuya salida no está entre las llevadas (raro: datos incompletos) se agregan igual. */
+function filasPago(rid, s){
+  const tarifa = tarifaActual(), diaPaga = new Map(s.ent.map(p => [p.guia, diaDe(salioDe(p))]));
+  const filas = s.llevDet.map(x => ({...x, dia: diaDe(x.at), ...salidaLlevada(rid, x)}));
+  const vistas = new Set(filas.map(x => x.guia + "|" + x.dia));
+  s.ent.forEach(p => { const dia = diaPaga.get(p.guia); if(!vistas.has(p.guia + "|" + dia)) filas.push({guia: p.guia, at: salioDe(p), dia, emp: p.emp || "", cat: "ent", fin: "Entregada", ...salidaLlevada(rid, {guia: p.guia, at: salioDe(p)})}); });
+  filas.forEach(x => { x.paga = diaPaga.get(x.guia) === x.dia; x.valor = x.paga ? tarifa : 0; });
+  return filas.sort((a, b) => a.dia.localeCompare(b.dia) || (a.sal || 99) - (b.sal || 99) || (a.zona || "").localeCompare(b.zona || "", "es") || a.at.localeCompare(b.at));
+}
 function datosDiaPago(rid, q, dia){
   const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, s = resumenQuincena(rid, q), tarifa = tarifaActual(), dias = diasDeQuincena(s);
-  const pagadas = new Set(s.ent.filter(p => diaDe(salioDe(p)) === dia).map(p => p.guia));
-  const filas = s.llevDet.filter(x => diaDe(x.at) === dia).map(x => ({...x, ...salidaLlevada(rid, x)}));
-  const vistas = new Set(filas.map(x => x.guia));
-  // Entregados cuya salida es este día pero que no están en las llevadas del día (raro: datos incompletos): se muestran igual.
-  s.ent.filter(p => pagadas.has(p.guia) && !vistas.has(p.guia)).forEach(p => filas.push({guia: p.guia, at: salioDe(p), emp: p.emp || "", cat: "ent", fin: "Entregada", ...salidaLlevada(rid, {guia: p.guia, at: salioDe(p)})}));
-  filas.forEach(x => { x.paga = pagadas.has(x.guia); x.valor = x.paga ? tarifa : 0; });
-  filas.sort((a, b) => (a.sal || 99) - (b.sal || 99) || (a.zona || "").localeCompare(b.zona || "", "es") || a.at.localeCompare(b.at));
+  const filas = filasPago(rid, s).filter(x => x.dia === dia);
   const porSal = new Map();
   filas.forEach(x => { const k = x.sal || 0, o = porSal.get(k) || {sal: k, zona: x.zona, llev: 0, ent: 0, dev: 0, otras: 0, valor: 0};
     o.llev++; if(x.paga){ o.ent++; o.valor += tarifa; } else if(x.cat === "dev") o.dev++; else o.otras++; porSal.set(k, o); });
@@ -662,6 +671,17 @@ function excelDiaPago(d){
     ...(d.no.length ? [[], [{v: "No cuentan (escaneadas por error)", b: true}], ...d.no.map((x, i) => [i + 1, x.guia, fechaHora(x.at), "", "", x.fin])] : [])]}],
     `pago-dia-${nombreArchivo(d.r.nombre, "repartidor")}-${d.dia}.xlsx`);
 }
+// v3.07: el resumen del día en texto, para mandarlo al repartidor por WhatsApp.
+const textoDiaPago = d => `Planilla de pago ${d.num}\nRepartidor: ${d.r.nombre}\nDía de salida: ${diaTxt(d.dia)} · quincena ${d.quincena} (se paga el ${d.diaPago})\n` +
+  `Llevadas ${d.llev} · Entregadas (se pagan) ${d.ent} · Devueltas ${d.dev}${d.otras ? ` · Otras ${d.otras}` : ""}\nValor del día: ${d.ent} × ${pesos(d.tarifa)} = ${pesos(d.valor)}\n` +
+  d.porSal.map(o => `${salTxtPago(o)}: ${o.llev} llevadas, ${o.ent} entregadas = ${pesos(o.valor)}`).join("\n") + "\n\n" +
+  d.filas.map((x, i) => `${i + 1}. ${x.guia}${x.sal ? " · " + ordSal(x.sal) : ""}${x.zona ? " · " + x.zona : ""} · ${x.paga ? "Entregada " + pesos(x.valor) : x.fin}`).join("\n");
+async function compartirDiaPago(d){
+  const texto = textoDiaPago(d);
+  try{ if(navigator.share){ await navigator.share({title: "Planilla de pago " + d.num, text: texto}); return; } }
+  catch(e){ if(e && e.name === "AbortError") return; }
+  window.open("https://wa.me/?text=" + encodeURIComponent(texto), "_blank", "noopener");
+}
 function abrirDiaPago(rid, q, dia){
   const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, dias = diasDeQuincena(resumenQuincena(rid, q));
   if(!dia || !dias.some(x => x[0] === dia)) dia = dia || (dias.length ? dias[dias.length - 1][0] : rangoQuincena(q)[0].toISOString().slice(0, 10));
@@ -673,6 +693,7 @@ function abrirDiaPago(rid, q, dia){
   const volverAqui = () => abrirDiaPago(rid, q, dia);
   mostrarListado("Pago del día · " + r.nombre, ctl + htmlDiaPago(d),
     [["Imprimir / PDF", () => window.print(), "primary"],
+     ["Compartir (WhatsApp)", () => compartirDiaPago(d)],
      ["Excel", () => excelDiaPago(d)],
      ...(d.plan != null ? [["Planilla original del día", () => abrirPlanilla(r, opcionesSalida(r, dia).length > 1 ? "todas" : undefined, dia, volverAqui)]] : []),
      ["Liquidación de la quincena", () => abrirLiq(rid, q)],

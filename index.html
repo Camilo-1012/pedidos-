@@ -211,6 +211,7 @@
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
         <h3 class="grpT">Día a día</h3>
         <button type="button" id="btnReport">Reporte del día</button>
+        <button type="button" class="dark" id="btnMisPagos">Mis pagos (lo que liquida la bodega)</button>
         <button type="button" class="dark" id="btnPay">Acumulado y pagos</button>
         <button type="button" id="btnHist">Historial de jornadas (Excel)</button>
         <button type="button" id="btnNew">Jornada nueva (empezar otro día)</button>
@@ -485,6 +486,14 @@
     <div class="paytbl" id="pyMonths" role="table" aria-label="Acumulado por mes"></div>
     <p class="hint" id="pyInfo" style="margin:0"></p>
     <button type="button" id="pyCsv">Excel de pagos (quincenas y meses)</button>
+    <button type="button" id="pyMis">Ver «Mis pagos» (lo que liquida la bodega)</button>
+  </form>
+</dialog>
+
+<dialog id="dlgMisPagos" aria-labelledby="mpTitle">
+  <form method="dialog">
+    <div class="dlgHead"><h2 id="mpTitle">Mis pagos</h2><button type="submit" class="small">Cerrar</button></div>
+    <div id="mpBody" class="mpBody"></div>
   </form>
 </dialog>
 

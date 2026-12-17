@@ -4,7 +4,7 @@
 const SB = "https://aptyzcodlubefqrscmvc.supabase.co";
 function agregarBodega(sb){
   const db = sb.db;
-  db.bod = { miembros: [{ user_id: "u-camilo", nombre: "Camilo", rol: "admin" }], eventos: [], seq: 0, vinculos: [], datos: new Map() };
+  db.bod = { miembros: [{ user_id: "u-camilo", nombre: "Camilo", rol: "admin" }], eventos: [], seq: 0, vinculos: [], datos: new Map(), liq: new Map() };
   const B = db.bod;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: body === undefined ? "" : JSON.stringify(body) });
   const uidDe = req => { const m = /Bearer tok-(.+)$/.exec(req.headers()["authorization"] || ""); return m ? m[1] : null; };
@@ -46,6 +46,18 @@ function agregarBodega(sb){
     if (path === "/rest/v1/rpc/bodega_mis_datos"){
       const r = miRid(uid); if (!r) return json(route, 200, []);
       return json(route, 200, [...B.datos.values()].filter(d => asignadaA(d.guia, r)));
+    }
+    // v3.07: liquidaciones publicadas (liquidaciones.sql). La bodega escribe/lee; el repartidor solo la suya por rpc.
+    if (path === "/rest/v1/bodega_liquidaciones"){
+      if (B.sinLiq) return json(route, 404, { code: "PGRST205", message: "Could not find the table 'public.bodega_liquidaciones'" });
+      if (!miembro(uid)) return metodo === "GET" ? json(route, 200, []) : json(route, 403, { code: "42501", message: "new row violates row-level security policy" });
+      if (metodo === "POST"){ for (const f of JSON.parse(req.postData())) B.liq.set(f.rid + "|" + f.q, { ...f, user_id: uid }); return json(route, 201); }
+      return json(route, 200, [...B.liq.values()]);
+    }
+    if (path === "/rest/v1/rpc/bodega_mi_liquidacion"){
+      if (B.sinLiq) return json(route, 404, { code: "PGRST202", message: "Could not find the function" });
+      const r = miRid(uid); if (!r) return json(route, 200, []);
+      return json(route, 200, [...B.liq.values()].filter(l => l.rid === r).sort((x, y) => y.q.localeCompare(x.q)).slice(0, 6).map(l => ({ q: l.q, datos: l.datos, at: l.at })));
     }
     if (path === "/rest/v1/rpc/bodega_cuentas_ruta") return json(route, 200, admin(uid) ? db.miembros.map(m => ({ user_id: m.user_id, nombre: m.nombre })) : []);
     if (path === "/rest/v1/rpc/bodega_mis_asignados"){

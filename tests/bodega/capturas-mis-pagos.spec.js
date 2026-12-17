@@ -1,0 +1,54 @@
+// Capturas de v3.07 («Mis pagos» del repartidor). Solo con CAPTURAS=1; no corren en GitHub Actions.
+const { test, expect, devices } = require("@playwright/test");
+const A = require("./ayuda"), R = require("../ayuda");
+const { crearSupabase } = require("../supabase-falso");
+const { agregarBodega } = require("./supabase-bodega");
+const DIR = process.env.CAPTURAS_DIR || "capturas-v307";
+test.skip(!process.env.CAPTURAS, "solo con CAPTURAS=1");
+for(const esquema of ["dark", "light"]) test(`capturas mis pagos ${esquema}`, async ({ browser }) => {
+  test.setTimeout(120000);
+  const sb = crearSupabase(), nube = agregarBodega(sb);
+  const ctx = async () => { const c = await browser.newContext({ ...devices["Pixel 7"], baseURL: "http://localhost:8790", timezoneId: "America/Bogota", colorScheme: esquema });
+    await nube.instalar(c); const p = await c.newPage(); await p.clock.setFixedTime(new Date("2026-12-17T10:00:00-05:00")); return p; };
+  const bo = await ctx();
+  await A.entrar(bo, "Camilo", A.PIN, true);
+  await A.menu(bo, "btnTeam");
+  await bo.fill("#tmEmail", "camilo@equipo.co"); await bo.fill("#tmPass", "Clave-Camilo-1"); await bo.click("#tmConnect");
+  await expect(bo.locator("#tmOn")).toBeVisible(); await bo.locator("#dlgTeam .dlgHead button").click();
+  await A.agregarRep(bo, "Andrea");
+  await A.menu(bo, "btnReps");
+  await bo.locator("#rpList .urow", { hasText: "Andrea" }).locator("button", { hasText: "Vincular app" }).click();
+  await A.responder(bo, { u: "u-andrea" }); await bo.locator("#dlgReps .dlgHead button").click();
+  await bo.evaluate(() => {
+    const zs = [["Alcaparros", 132, 139], ["Berlin", 140, 149], ["Corinto", 150, 160]];
+    zs.forEach(([n, a, b], i) => registrar("ZONA", null, {zid: "z" + i, nombre: n, color: COLORES_ZONA[i % COLORES_ZONA.length][0], cl: [a, b], kr: [100, 150], activa: true}));
+    const a = repsActivos()[0].rid, evs = []; let n = 0, g = 0, rnd = 11;
+    const azar = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+    const at = (d, h, m) => new Date(`2026-12-${String(d).padStart(2, "0")}T${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00-05:00`).toISOString();
+    const ev = (tipo, guia, d, t) => evs.push({id: "c" + (n++), at: t, tipo, guia, d, por: "Luis", dev: "x"});
+    for(let d = 1; d <= 15; d++){ if(d % 7 === 0) continue; const cant = 30 + Math.floor(azar() * 25);
+      for(let k = 0; k < cant; k++){ const guia = "26" + String(1e13 + (g++)).slice(-14), sal = k < cant * 0.6 ? 1 : 2, m = k % 60;
+        ev("RECIBIDO", guia, {emp: k % 4 ? "Xcargo" : "iMile"}, at(d, 6, m)); ev("ASIGNADO", guia, {rid: a, sal, zsal: "z" + sal}, at(d, sal === 1 ? 8 : 12, m));
+        const x = azar(); ev(x < 0.93 ? "ENTREGADO" : "DEVUELTO", guia, {rid: a, ...(x < 0.93 ? {} : {motivo: "No estaba"})}, at(d, 19, m)); } }
+    aplicarRemotos(evs);
+    programarLiq(a, ["2026-12-1"]); return subirLiquidaciones();
+  });
+  const ru = await ctx();
+  await R.entrar(ru, "Andrea");
+  await ru.evaluate(() => { state.stops = []; state.seeded = true; save(); render(); });
+  await ru.click("text=Más opciones"); await ru.click("#btnTeamCfg");
+  await ru.fill("#tmEmail", "andrea@equipo.co"); await ru.fill("#tmPass", "Clave-Andrea-1"); await ru.click("#tmGo");
+  await expect(ru.locator("#tmState")).toContainText("Conectado como Andrea"); await ru.keyboard.press("Escape");
+  if(await ru.locator("#btnMisPagos").isHidden()) await ru.click("text=Más opciones");
+  await ru.screenshot({ path: `${DIR}/0-boton-${esquema}.png` });
+  await ru.click("#btnMisPagos");
+  await expect(ru.locator(".mpKpis")).toBeVisible();
+  await ru.screenshot({ path: `${DIR}/1-mis-pagos-${esquema}.png` });
+  await ru.locator(".mpDias").scrollIntoViewIfNeeded();
+  await ru.screenshot({ path: `${DIR}/2-mis-pagos-dias-${esquema}.png` });
+  await ru.locator('.mpDias button[data-dia="2026-12-03"]').click();
+  await ru.screenshot({ path: `${DIR}/3-mis-pagos-dia-${esquema}.png` });
+  await bo.click("#btnMenu").catch(() => {}); await bo.keyboard.press("Escape").catch(() => {});
+  await A.menu(bo, "btnPagos"); await bo.locator(".pgCard button", { hasText: "Liquidación" }).click();
+  await bo.screenshot({ path: `${DIR}/4-bodega-liquidacion-${esquema}.png` });
+});
