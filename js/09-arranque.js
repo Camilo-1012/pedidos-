@@ -126,7 +126,7 @@ $("btnNext").onclick = ()=>{
   const s = nextStop();
   if(!s){ toast("No quedan entregas pendientes."); return; }
   const li = document.querySelector(`li[data-id="${s.id}"]`); if(li) li.scrollIntoView({behavior:"smooth",block:"center"});
-  openExternal(wazeUrl(s));
+  openExternal(navUrl(s));
 };
 $("zOn").addEventListener("change", e=>{ state.zone = {...zone(), on:e.target.checked}; save(); render(); optimize(true); });
 $("zEntry").addEventListener("change", e=>{ state.zone = {...zone(), entry:parseInt(e.target.value,10)||0}; save(); optimize(true); });
@@ -150,6 +150,11 @@ $("repShare").onclick = async ()=>{
   openExternal("https://wa.me/?text=" + encodeURIComponent(text));
 };
 $("autoWaze").addEventListener("change", e=>{ state.autoWaze = e.target.checked; save(); });
+for(const id of ["navWaze","navMaps"]) $(id).addEventListener("change", e=>{
+  if(!e.target.checked) return;
+  state.navApp = e.target.value; save(); render();   // render() también repinta el modo conducción
+  toast(`Listo: las paradas se abren en ${navNombre()}.`);
+});
 function renderLearn(){
   const n = Object.keys(learned).length;
   $("learnOn").checked = state.learnOn !== false;
@@ -263,7 +268,7 @@ $("restoreFile").addEventListener("change", async e=>{
 /* ============ App instalable y sin conexión ============ */
 // Al bloquear: apaga la cámara y cierra ventanas abiertas para que no queden datos a la vista.
 window.RUTA_onLock = ()=>{ try{ stopScan(); }catch(e){} };
-const APP_VERSION = "3.09";
+const APP_VERSION = "3.10";
 $("ver").textContent = "Versión " + APP_VERSION + ". Funciona sin internet una vez abierta la primera vez.";
 if(navigator.storage && navigator.storage.estimate){
   navigator.storage.estimate().then(e=>{ if(e && e.usage) $("ver").textContent += ` Espacio usado en este celular: ${(e.usage/1048576).toFixed(1).replace(".",",")} MB (la mayor parte es el lector de etiquetas).`; }).catch(()=>{});

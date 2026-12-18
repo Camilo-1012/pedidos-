@@ -73,7 +73,7 @@ function showStopFound(st, g, otra){
   if(navigator.vibrate) navigator.vibrate(60);
   foundButtons([
     [done ? "Deshacer entregado" : "Entregado", done ? "" : "primary", ()=>toggleDone(st)],
-    ...(done ? [] : [["Waze", "dark", ()=>openExternal(wazeUrl(st))]]),
+    ...(done ? [] : [[navCorto(), "dark", ()=>openExternal(navUrl(st))]]),
     ["Ver en la lista", "", ()=>flashStop(st)],
     ["Buscar otro", "", otra || (()=>abrirBuscar())]
   ]);

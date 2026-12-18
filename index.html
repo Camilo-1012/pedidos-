@@ -99,6 +99,14 @@
         </div>
         <p class="hint" id="vehInfo" style="margin:6px 0 0"></p>
       </div>
+      <div>
+        <span class="hint" style="display:block;margin-bottom:6px;font-weight:600;color:var(--ink)">Navegar con</span>
+        <div class="seg seg2" role="radiogroup" aria-label="App para navegar">
+          <input type="radio" name="navApp" id="navWaze" value="waze"><label for="navWaze">Waze</label>
+          <input type="radio" name="navApp" id="navMaps" value="maps"><label for="navMaps">Google Maps</label>
+        </div>
+        <p class="hint" id="navInfo" style="margin:6px 0 0"></p>
+      </div>
       <p class="hint" id="startInfo"></p>
       <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px">
         <input type="checkbox" id="byZone" style="width:auto"> Terminar una zona (ST) antes de pasar a otra
@@ -110,7 +118,7 @@
         <input type="checkbox" id="realRoads" style="width:auto" checked> Calcular con las calles reales (necesita internet)
       </label>
       <label style="flex-direction:row;align-items:center;gap:8px;color:var(--ink);font-size:15px">
-        <input type="checkbox" id="autoWaze" style="width:auto" checked> Al marcar Entregado, abrir Waze con la siguiente parada
+        <input type="checkbox" id="autoWaze" style="width:auto" checked> <span>Al marcar Entregado, abrir <span id="autoNavNom">Waze</span> con la siguiente parada</span>
       </label>
       </div>
     </details>
@@ -162,6 +170,7 @@
       <button type="button" class="dark" id="btnSort">Ordenar ruta</button>
       <button type="button" id="btnMaps">Abrir siguientes en Maps</button>
     </div>
+    <button type="button" id="btnRoutin">Exportar ruta para Routin (archivo CSV)</button>
     </div>
    </details>
   </section>

@@ -76,7 +76,7 @@ function renderDrive(){
   $("dvWho").textContent = [s.name, s.phone && s.phone.replace(/(\d{3})(\d{3})(\d{4})/,"$1 $2 $3"), s.notes].filter(Boolean).join(" · ");
   const nx = list[dvIdx+1];
   $("dvNext").textContent = nx ? "Después: " + (nx.label || nx.addr) : "Es la última parada.";
-  $("dvWaze").href = wazeUrl(s); $("dvWaze").removeAttribute("aria-disabled");
+  $("dvWaze").href = navUrl(s); $("dvWaze").textContent = navCorto(); $("dvWaze").removeAttribute("aria-disabled");
   $("dvCall").disabled = false;
   $("dvCall").textContent = dialNumber(s.phone) ? "Llamar" : "Marcar";
   $("dvPrev").disabled = dvIdx === 0; $("dvNextBtn").disabled = dvIdx >= total-1;

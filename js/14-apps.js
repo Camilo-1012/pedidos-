@@ -87,3 +87,43 @@ document.getElementById("dvImile").onclick = ()=>abrirApp("imile");
 document.getElementById("dvAppsCfg").onclick = ()=>configurarApps();
 document.getElementById("btnAppsCfg").onclick = ()=>configurarApps();
 pintarApps();
+
+/* ============ Exportar la ruta para Routin (v3.10) ============ */
+// Routin (Routin Smart Route Planner, Play Store) no recibe paradas por enlace: importa archivos (CSV, KML, GPX, XLS).
+// Se exportan las paradas pendientes en el orden de esta app. Ley 1581: sin nombre, teléfono ni notas del cliente;
+// solo lo necesario para llegar (n.º de parada, dirección, torre/apto, guía y coordenadas si la esquina es exacta).
+const csvCampo = v=>{ const t = String(v ?? ""); return /[",\n\r;]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+function paradasRoutin(){
+  return state.stops.filter(s=>s.status !== "done" && !s.example && !esDevol(s) && !sinDirBod(s) && (s.label || s.addr));
+}
+function csvRoutin(lista){
+  const filas = [["Name", "Address", "Latitude", "Longitude", "Notes"]];
+  for(const s of lista){
+    const gs = guias(s), n = stopNum(s);
+    const nota = [unitText(s), (s.qty||1) > 1 ? `${s.qty} paquetes` : "", gs.length ? "Guía " + gs.join(" ") : ""].filter(Boolean).join(" · ");
+    filas.push([`#${n}${gs.length ? " · " + gs[0] : ""}`, navQuery(s),
+      coordExacta(s) ? s.lat.toFixed(6) : "", coordExacta(s) ? s.lng.toFixed(6) : "", nota]);
+  }
+  return filas.map(f=>f.map(csvCampo).join(",")).join("\r\n") + "\r\n";
+}
+async function exportarRoutin(){
+  const lista = paradasRoutin();
+  if(!lista.length){ toast("No hay paradas pendientes con dirección para exportar."); return; }
+  const d = new Date(), p2 = x=>String(x).padStart(2, "0");
+  const nombre = `ruta-routin-${d.getFullYear()}-${p2(d.getMonth()+1)}-${p2(d.getDate())}.csv`;
+  const blob = new Blob([csvRoutin(lista)], {type: "text/csv"});
+  const aviso = `${lista.length} parada(s) exportadas. En Routin: crea una ruta e importa el archivo. Si Routin la optimiza, sus números no coinciden con los de esta app; las entregas se marcan aquí.`;
+  // En el celular: menú Compartir (elegir Routin). Si no se puede, se descarga y se importa desde Descargas.
+  try{
+    const f = new File([blob], nombre, {type: "text/csv"});
+    if(navigator.canShare && navigator.canShare({files: [f]})){
+      await navigator.share({files: [f], title: "Ruta para Routin"});
+      toast(aviso); return;
+    }
+  }catch(e){ if(e && e.name === "AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nombre;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 4000);
+  toast(aviso);
+}
+document.getElementById("btnRoutin").onclick = ()=>exportarRoutin();

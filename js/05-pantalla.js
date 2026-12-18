@@ -82,10 +82,20 @@ function drawSchematic(){
 /* ============ Navegación ============ */
 function navQuery(s){ return (s.label || s.addr) + ", Bogotá, Colombia"; }
 // Si la dirección quedó ubicada en su esquina exacta, Waze recibe las coordenadas (no se confunde con direcciones parecidas).
+const coordExacta = s=>(s.geo==="osm" || s.geo==="barrio" || s.geo==="gps") && s.lat!=null && s.lng!=null;
 function wazeUrl(s){
-  if((s.geo==="osm" || s.geo==="barrio" || s.geo==="gps") && s.lat!=null) return `https://waze.com/ul?ll=${s.lat.toFixed(6)},${s.lng.toFixed(6)}&navigate=yes`;
+  if(coordExacta(s)) return `https://waze.com/ul?ll=${s.lat.toFixed(6)},${s.lng.toFixed(6)}&navigate=yes`;
   return "https://waze.com/ul?q=" + encodeURIComponent(navQuery(s)) + "&navigate=yes";
 }
+/* v3.10: app para navegar a cada parada, elegida en cada celular (Opciones de la ruta → «Navegar con»).
+   state.navApp = "waze" (predeterminado) | "maps". No se sincroniza: cada repartidor usa la suya. */
+const NAV_APPS = {waze: "Waze", maps: "Google Maps"};
+const navApp = ()=>state.navApp === "maps" ? "maps" : "waze";
+const navNombre = (id = navApp())=>NAV_APPS[id];
+const navCorto = (id = navApp())=>id === "maps" ? "Maps" : "Waze";
+const navUrl = s=>navApp() === "maps" ? mapsUrl(s) : wazeUrl(s);
+// La otra app (botón secundario de la tarjeta), para no perder ninguna de las dos.
+const navOtraUrl = s=>navApp() === "maps" ? wazeUrl(s) : mapsUrl(s);
 function openExternal(url){ const a = document.createElement("a"); a.href = url; a.target = "_blank"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove(); }
 // Los paquetes de la bodega que aún no tienen dirección no cuentan como «siguiente» (no hay a dónde ir).
 const sinDirBod = q=>typeof sinDireccion === "function" && sinDireccion(q);
@@ -117,7 +127,12 @@ function pedirDevolucion(s, cb){
   $("dvlOtro").hidden = true; $("dvlOtro").value = "";
   $("dlgDevol").showModal();
 }
-function mapsUrl(s){ return "https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(navQuery(s)) + "&travelmode=" + (esPie() ? "walking" : "driving"); }
+// Google Maps abre directo en navegación (dir_action=navigate); con la esquina exacta va por coordenadas, como Waze.
+// En moto se usa «driving» (el modo moto de Google no está en todos los países).
+function mapsUrl(s){
+  const dest = coordExacta(s) ? `${s.lat.toFixed(6)},${s.lng.toFixed(6)}` : encodeURIComponent(navQuery(s));
+  return "https://www.google.com/maps/dir/?api=1&destination=" + dest + "&travelmode=" + (esPie() ? "walking" : "driving") + "&dir_action=navigate";
+}
 function mapsMultiUrl(stops){
   return "https://www.google.com/maps/dir/" + stops.map(s=>encodeURIComponent(navQuery(s))).join("/") ;
 }
@@ -198,14 +213,14 @@ function render(){
   $("ordClTit").textContent = zig ? "Calles de la primera carrera (las demás alternan para no devolverse)" : clPrimero ? "1.º Calles" : "2.º En cada carrera, las calles";
   $("ordDirBox").hidden = !modoDirecciones();
   $("ordInfo").textContent = modoDirecciones() ? "Los pedidos nuevos entran en su lugar. Puedes mover a mano: toca el número de una parada o usa «Orden manual»; para volver a este orden, toca «Ordenar ruta»." :
-    "La app calcula el recorrido más corto con el mapa. Waze solo navega a cada parada: no recibe la lista completa.";
+    `La app calcula el recorrido más corto con el mapa. ${navNombre()} solo navega a cada parada: no recibe la lista completa.`;
   const parts = [];
   parts.push(currentOrigin() && currentOrigin().id ? "Desde tu última entrega" : state.startGPS ? "Desde " + (state.startGPS.dirMapa || state.startGPS.cruce || (state.startGPS.dir ? "≈ " + state.startGPS.dir : "tu ubicación")) : state.start ? "Desde " + state.start : (zone().on && zone().entry ? "Entrada por " + (ZONE_ENTRIES[zone().entry]||"la zona").replace(/ \(.*\)$/,"") : "Sin punto de partida"));
   parts.push(vehTxt());
   if(state.byZone) parts.push("por zona ST");
   if(state.roundTrip) parts.push("con regreso");
   parts.push(modoDirecciones() ? "por direcciones" : state.realRoads !== false ? "calles reales" : "orden aproximado");
-  if(state.autoWaze !== false) parts.push("Waze automático");
+  if(state.autoWaze !== false) parts.push(navCorto() + " automático");
   $("optsSum").textContent = parts.join(" · ");
   // Ruta desplegable: cerrada muestra paradas, km y desde dónde arranca. Abierta por defecto la primera vez.
   const kmTxt = $("stKm").textContent + (real ? " km reales" : " km aprox.");
@@ -217,6 +232,13 @@ function render(){
   if($("routeCard").open !== rOpen) $("routeCard").open = rOpen;
   if($("routeOpts").open !== !!state.optsOpen) $("routeOpts").open = !!state.optsOpen;
   $("autoWaze").checked = state.autoWaze !== false;
+  $(navApp() === "maps" ? "navMaps" : "navWaze").checked = true;
+  $("autoNavNom").textContent = navNombre();
+  $("navInfo").textContent = navApp() === "maps"
+    ? "Google Maps abre la navegación directo a cada parada. Waze queda como botón secundario en cada tarjeta."
+    : "Waze abre la navegación a cada parada. Google Maps queda como botón secundario en cada tarjeta.";
+  $("btnNext").textContent = navCorto() + ": siguiente";
+  $("dvWaze").textContent = navCorto();
   $(esPie() ? "vehPie" : esMoto() ? "vehMoto" : "vehCarro").checked = true;
   $("vehInfo").textContent = esPie()
     ? "A pie: el orden se calcula con caminos peatonales (sin sentidos de las vías) y tiempos de caminar. Úsalo solo si haces el recorrido caminando: en moto o carro ese orden sale más largo, porque igual hay que respetar los sentidos."
@@ -319,14 +341,14 @@ function render(){
         ${s.notes?`<div class="who">${esc(s.notes)}</div>`:""}
       </div>
       <div class="actions">
-        ${sinDir ? `<button class="small primary" data-act="edit">Completar</button>` : `<a class="btn small waze" href="${wazeUrl(s)}" target="_blank" rel="noopener">Waze</a>`}
-        ${compactas ? "" : `<a class="btn small" href="${mapsUrl(s)}" target="_blank" rel="noopener">Maps</a>`}
+        ${sinDir ? `<button class="small primary" data-act="edit">Completar</button>` : `<a class="btn small waze" data-nav="${navApp()}" href="${navUrl(s)}" target="_blank" rel="noopener">${navCorto()}</a>`}
+        ${compactas ? "" : `<a class="btn small" data-nav2 href="${navOtraUrl(s)}" target="_blank" rel="noopener">${navCorto(navApp() === "maps" ? "waze" : "maps")}</a>`}
         ${s.phone && dialNumber(s.phone)?`<a class="btn small" href="tel:${dialNumber(s.phone)}">Llamar</a>`:`<button class="small" data-act="edit">Tel.</button>`}
         <button class="small ${isDone?"":"primary"}" data-act="done">${isDone?"Deshacer":"Entregado"}</button>
         ${compactas ? `<button class="small masBtn" data-act="mas" aria-label="Más acciones" aria-expanded="${abiertas.has(s.id)}">⋯</button>` : ""}
       </div>
       <div class="actions2">
-        ${compactas ? `<a class="btn small" href="${mapsUrl(s)}" target="_blank" rel="noopener">Maps</a>` : ""}
+        ${compactas ? `<a class="btn small" data-nav2 href="${navOtraUrl(s)}" target="_blank" rel="noopener">${navCorto(navApp() === "maps" ? "waze" : "maps")}</a>` : ""}
         <button class="small" data-act="up" aria-label="Subir" ${idx===0?"disabled":""}>▲</button>
         <button class="small" data-act="down" aria-label="Bajar" ${idx===state.stops.length-1?"disabled":""}>▼</button>
         ${s.phone && cleanPhone(s.phone).startsWith("3") ? `<a class="btn small" href="${waUrl(cleanPhone(s.phone), s)}" target="_blank" rel="noopener">WhatsApp</a>` : ""}
@@ -365,11 +387,11 @@ function toggleDone(s){
         const lc = legCost(from, s); s.legEst = lc ? lc.sec : null; s.legKm = lc ? lc.m : null;
       } else { delete s.doneAt; delete s.legEst; delete s.legKm; }
     }
-      // Paquetes de la bodega: se avisa ANTES de cualquier salida (abrir Waze termina la función antes; v2.38).
+      // Paquetes de la bodega: se avisa ANTES de cualquier salida (abrir Waze o Maps termina la función antes; v2.38).
       if(typeof bodegaReportar === "function") bodegaReportar(s, antes);
       if(s.status==="done"){ state.stops.splice(i,1); state.stops.push(s); if(s.x!==null) state.lastDoneId = s.id; { const nx = nextStop(); toast(((s.qty||1)>1 ? `Entregados ${s.qty} paquetes.` : "Entregado.") + (nx ? ` Sigue con la parada ${stopNum(nx)}.` : "")); }
         recordDay();
-        if(state.autoWaze !== false){ const nx = nextStop(); if(nx){ save(); render(); openExternal(wazeUrl(nx)); return; } else toast("¡Terminaste! No quedan entregas pendientes."); } }
+        if(state.autoWaze !== false){ const nx = nextStop(); if(nx){ save(); render(); openExternal(navUrl(nx)); return; } else toast("¡Terminaste! No quedan entregas pendientes."); } }
       else { if(state.lastDoneId===s.id) state.lastDoneId = null; recordDay(); }   // al deshacer, baja el acumulado
         save(); render();
 }
