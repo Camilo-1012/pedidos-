@@ -212,8 +212,8 @@
       <div style="display:flex;flex-direction:column;gap:10px;margin-top:12px">
         <h3 class="grpT">Día a día</h3>
         <button type="button" id="btnReport">Reporte del día</button>
-        <button type="button" class="dark" id="btnMisPagos">Mis pagos (lo que liquida la bodega)</button>
-        <button type="button" class="dark" id="btnPay">Acumulado y pagos</button>
+        <button type="button" id="btnMisPagos">Mis pagos · por día y planilla</button>
+        <button type="button" class="dark" id="btnPay">Acumulado de esta app (sin la bodega)</button>
         <button type="button" id="btnHist">Historial de jornadas (Excel)</button>
         <button type="button" id="btnNew">Jornada nueva (empezar otro día)</button>
         <button type="button" id="btnBulk">Pegar varias direcciones (una por línea)</button>
@@ -475,7 +475,9 @@
 
 <dialog id="dlgPay" aria-labelledby="pyTitle">
   <form method="dialog">
-    <div class="dlgHead"><h2 id="pyTitle">Acumulado y pagos</h2><button type="submit" class="small">Cerrar</button></div>
+    <div class="dlgHead"><h2 id="pyTitle">Acumulado de esta app</h2><button type="submit" class="small">Cerrar</button></div>
+    <p class="alerta pyAviso" style="margin:0">Esto solo suma lo que marcaste como entregado en esta app. Lo que te paga la bodega, día por día y con la planilla de cada día, está en «Mis pagos».</p>
+    <button type="button" id="pyMis">Ver «Mis pagos» (lo que te paga la bodega)</button>
     <label for="pyRate">Valor por pedido entregado (pesos)
       <input id="pyRate" type="number" inputmode="numeric" min="0" step="100">
     </label>
@@ -487,7 +489,6 @@
     <div class="paytbl" id="pyMonths" role="table" aria-label="Acumulado por mes"></div>
     <p class="hint" id="pyInfo" style="margin:0"></p>
     <button type="button" id="pyCsv">Excel de pagos (quincenas y meses)</button>
-    <button type="button" id="pyMis">Ver «Mis pagos» (lo que liquida la bodega)</button>
   </form>
 </dialog>
 

@@ -42,11 +42,13 @@ for(const esquema of ["dark", "light"]) test(`capturas mis pagos ${esquema}`, as
   if(await ru.locator("#btnMisPagos").isHidden()) await ru.click("text=Más opciones");
   await ru.screenshot({ path: `${DIR}/0-boton-${esquema}.png` });
   await ru.click("#btnMisPagos");
-  await expect(ru.locator(".mpKpis")).toBeVisible();
+  await expect(ru.locator("#mpQuincena")).toBeVisible();
   await ru.screenshot({ path: `${DIR}/1-mis-pagos-${esquema}.png` });
-  await ru.locator(".mpDias").scrollIntoViewIfNeeded();
+  await ru.locator("#mpQuincena .mpQTb").scrollIntoViewIfNeeded();
   await ru.screenshot({ path: `${DIR}/2-mis-pagos-dias-${esquema}.png` });
-  await ru.locator('.mpDias button[data-dia="2026-12-03"]').click();
+  await ru.locator("#mpQuincena .mpCobro").scrollIntoViewIfNeeded();
+  await ru.screenshot({ path: `${DIR}/2b-mis-pagos-cobro-${esquema}.png` });
+  await ru.locator('.mpVerDia[data-dia="2026-12-03"]').click();
   await ru.screenshot({ path: `${DIR}/3-mis-pagos-dia-${esquema}.png` });
   await bo.click("#btnMenu").catch(() => {}); await bo.keyboard.press("Escape").catch(() => {});
   await A.menu(bo, "btnPagos"); await bo.locator(".pgCard button", { hasText: "Liquidación" }).click();

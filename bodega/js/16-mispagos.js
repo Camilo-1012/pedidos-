@@ -29,6 +29,18 @@ function snapLiq(rid, q){
     pagos, gen: new Date().toISOString(), por: USER.name};
 }
 const qsAPublicar = () => [...new Set([quincenaDe(new Date().toISOString()), quincenaAPagar()])];
+/* v3.09: todos los repartidores con movimiento en la quincena de hoy o en la que toca pagar. Se hace sola una vez al
+   día (primera sincronización del día en este celular: LIQ_DIA_KEY) y con «Publicar a todos» en Pagos, para que
+   «Mis pagos» nunca quede vacío esperando a que se cierre una liquidación. Devuelve cuántos repartidores. */
+const LIQ_DIA_KEY = "bodega.liqDia.v1";
+function publicarTodos(){
+  const qs = qsAPublicar(); let n = 0;
+  // Solo las quincenas en las que ese repartidor tiene movimiento (no se publican quincenas vacías).
+  [...REPS.values()].forEach(r => { const con = qs.filter(q => { const s = resumenQuincena(r.rid, q); return s.llev || s.n || s.pagN; });
+    if(con.length){ programarLiq(r.rid, con); n++; } });
+  store.set(LIQ_DIA_KEY, hoy());
+  return n;
+}
 function programarLiq(rid, qs){
   if(!rid) return;
   const p = store.get(LIQ_KEY) || {}, t = Date.now();
@@ -41,8 +53,10 @@ const liqPendiente = (rid, q) => !!(store.get(LIQ_KEY) || {})[rid + "|" + q];
 function subirLiquidaciones(){
   if(subiendoLiq) return subiendoLiq;
   subiendoLiq = (async () => {
+    if(!syncOn() || !navigator.onLine) return;
+    if(store.get(LIQ_DIA_KEY) !== hoy()) publicarTodos();   // v3.09: una vez al día, todos
     const ks = Object.keys(store.get(LIQ_KEY) || {});
-    if(!ks.length || !syncOn() || !navigator.onLine) return;
+    if(!ks.length) return;
     for(const k of ks){
       const t = (store.get(LIQ_KEY) || {})[k], [rid, q] = k.split("|");
       // Solo con los datos completos de la quincena (en el celular o traídos de la nube): nunca publicar una parcial.

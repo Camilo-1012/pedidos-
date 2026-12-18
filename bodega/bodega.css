@@ -289,3 +289,6 @@ button.bad{color:var(--bad);border-color:currentColor}
 .pdGuias tr.pdPaga td:last-child{font-weight:700}
 .pdPlan{font-weight:600}
 @media print{ .liqDiaBtn{text-decoration:none} .pdGuias tr.pdNo td{color:#444} }
+/* v3.09: «Publicar a todos en «Mis pagos»» en Pagos */
+.pgPubRow{align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px}
+.pgPubRow .hint{flex:1 1 220px;margin:0}

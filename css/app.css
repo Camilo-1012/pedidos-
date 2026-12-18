@@ -542,3 +542,18 @@ button.mpR span:first-child{font-weight:600;text-decoration:underline dotted;tex
 .mpPl .plTb tr.mpNo td{color:#6b7676}
 .mpPl .plTb tr.mpOk td:last-child{font-weight:700}
 .mpPl .plPie{padding:12px 14px 14px}
+/* v3.09: «Mis pagos» como planilla de la quincena, día por día */
+.mpPl .mpPlTit{margin:4px 14px 6px;font:800 15px/1.2 var(--display);color:var(--pl-ink);text-transform:none}
+.mpPl .mpQTb td,.mpPl .mpQTb th{padding:7px 4px}
+.mpPl .mpQTb td:first-child,.mpPl .mpQTb th:first-child{padding-left:6px}
+.mpPl .mpQTb td.mpDev{color:#b3261e;font-weight:700}
+.mpPl .mpQTb{font-size:13px}
+.mpPl .mpQTb td:first-child{white-space:nowrap}
+.mpPl .mpQTb tr.mpFilaDia{cursor:pointer}
+.mpPl .mpQTb tr.mpFilaDia:active td{background:#fff4cc}
+.mpPl .mpQTb .mpVerDia{min-height:32px;min-width:0;padding:2px 8px;font-size:12px;white-space:nowrap;background:var(--pl-ink);color:#fff;border-color:var(--pl-ink)}
+.mpPl .mpCobro{padding-top:12px}
+.mpPl .plBox.mpBoxPend{border-color:#e8a317}.mpPl .plBox.mpBoxPend b{color:#9a6b00}
+.mpPl .mpAj{display:block;color:#6b7676;font-size:11px}
+.mpPl .mpPlNota{margin:0 14px 10px;font-size:12px;color:#444}
+.mpPl .mpPagosTb{margin-bottom:6px}

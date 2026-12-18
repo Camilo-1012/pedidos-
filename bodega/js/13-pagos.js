@@ -161,6 +161,7 @@ function abrirPagos(){
       const venc = hoy0 > fp && tot.pend > 0, esHoy = hoy0.getTime() === fp.getTime();
       return `<p class="${venc ? "alerta" : "hint"}" style="margin:0">Día de pago: <b>${textoFecha(fp)}</b>${esHoy ? " (hoy)" : venc ? ` · ⚠ quedan ${pesos(tot.pend)} sin pagar` : ""}</p>`; })()}
     <div class="row" style="align-items:center"><span class="hint">Tarifa: <b id="pgTarifa">${pesos(tarifaActual())}</b> por entregado</span>${USER.admin ? `<button type="button" class="small" id="pgCambiar">Cambiar tarifa</button>` : ""}</div>
+    ${typeof publicarTodos === "function" ? `<div class="row pgPubRow"><button type="button" class="small" id="pgPub">Publicar a todos en «Mis pagos»</button><span class="hint">Cada repartidor ve su liquidación, día por día, en su app. Se publica sola una vez al día y al cerrar liquidaciones o marcar pagos.</span></div>` : ""}
     ${pgRepSel ? `<p class="hint pgFiltro" style="margin:0">Totales solo de <b>${esc(repNombre(pgRepSel))}</b>. «Planilla por día» = lo que se le paga por cada fecha de salida.</p>` : ""}
     <div class="kpis pgKpis" id="pgTot">
       <div class="kpi"><b>${tot.n}</b><span>entregados</span></div>
@@ -195,6 +196,12 @@ function abrirPagos(){
     [["Excel de la quincena", () => excelQuincena(qSel)], ["Cerrar", () => $("dlgLista").close()]]);
   $("pgQ").onchange = e => { qSel = e.target.value; abrirPagos(); };
   $("pgRep").onchange = e => { pgRepSel = e.target.value; abrirPagos(); };
+  if($("pgPub")) $("pgPub").onclick = async () => {
+    const n = publicarTodos(); clearTimeout(liqTimer);
+    try{ await subirLiquidaciones(); }catch(e){ toast("No se pudo publicar: " + (e.message || e)); return; }
+    toast(liqFalta ? "«Mis pagos» aún no está activo en la nube: falta correr supabase/liquidaciones.sql." : !syncOn() ? "Conecta la nube (☰ → Equipo) para publicar." :
+      Object.keys(store.get(LIQ_KEY) || {}).length ? `Quedó pendiente: se publicará con la próxima sincronización (${n} repartidor(es)).` : `Publicada la liquidación de ${n} repartidor(es) en «Mis pagos».`);
+  };
   if($("pgCambiar")) $("pgCambiar").onclick = cambiarTarifa;
   if($("pgNube")) $("pgNube").onclick = () => traerQuincenaNube(qSel);
   $("ltBody").querySelectorAll(".pgCard button[data-a]").forEach(b => b.onclick = () => accionPago(b.dataset.a, b.closest(".pgCard").dataset.rid));

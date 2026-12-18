@@ -4,7 +4,7 @@
    vínculo cuenta ↔ repartidor: nadie ve la de otro) y se muestra tal cual: no se recalcula nada en la Ruta, así que
    el repartidor ve exactamente lo que ve quien paga. Se guarda una copia en el celular para verla sin señal (no lleva
    datos del cliente: guía, día, salida, zona, empresa, cómo terminó y valor).
-   Diferente de «Acumulado y pagos» (js/04-jornada.js), que cuenta solo lo marcado en esta app; ese no se quitó. */
+   Diferente de «Acumulado de esta app» (antes «Acumulado y pagos», js/04-jornada.js), que cuenta solo lo marcado en esta app; ese no se quitó. */
 "use strict";
 const MP_KEY = "rutaEntregas.u." + USER.id + ".misPagos.v1";
 let mpQ = null, mpErr = "";
@@ -36,34 +36,47 @@ async function abrirMisPagos(){
   await traerMisPagos();
   pintarMisPagos();
 }
+/* v3.09: la quincena como planilla (mismo diseño de la planilla de despacho, css/planilla.css): totales arriba y el
+   desglose DÍA POR DÍA (llevó, entregó, devolvió, valor) con un botón «Planilla» en cada día; total, pagado y por pagar.
+   Pedido de Camilo: que el repartidor tenga control por día, no solo un acumulado. */
 function pintarMisPagos(){
   const x = mpData(), filas = (x && x.filas) || [], aviso = mpAviso(x);
   if(x && !x.rid && !mpErr){ $("mpBody").innerHTML = `<p class="alerta">Tu cuenta no está vinculada a un repartidor de la bodega. Pídele al administrador que te vincule (Bodega → ☰ → Repartidores → «Vincular app»).</p>`; return; }
-  if(!filas.length){ $("mpBody").innerHTML = aviso + (mpErr && !x ? "" : `<p class="hint">La bodega aún no ha publicado tu liquidación. Se publica cuando cierra tu liquidación del día o registra un pago.</p>`) + `<button type="button" id="mpAct">Actualizar</button>`; $("mpAct").onclick = abrirMisPagos; return; }
-  if(!filas.some(f => f.q === mpQ)) mpQ = filas[0].q;
+  if(!filas.length){ $("mpBody").innerHTML = aviso + (mpErr && !x ? "" : `<p class="alerta">La bodega aún no ha publicado tu liquidación. Se publica todos los días y cuando te cierran la liquidación o registran un pago. Toca «Actualizar» más tarde.</p>`) + `<button type="button" id="mpAct">Actualizar</button>`; $("mpAct").onclick = abrirMisPagos; return; }
+  // Al abrir: la quincena con saldo por pagar más antigua (la que toca cobrar); si no hay, la más reciente.
+  if(!filas.some(f => f.q === mpQ)){ const pend = filas.filter(f => f.datos.pendV > 0); mpQ = pend.length ? pend[pend.length - 1].q : filas[0].q; }
   const L = filas.find(f => f.q === mpQ), d = L.datos;
+  const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
+  const ini = String(d.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
+  const filasDia = d.dias.map(([dia, l, e, dv]) => `<tr class="mpFilaDia" data-dia="${esc(dia)}"><td><b>${esc(mpDiaTxt(dia))}</b></td><td class="n">${l}</td><td class="n">${e}</td><td class="n${dv ? " mpDev" : ""}">${dv}</td><td class="n">${cop(e * d.tarifa)}</td>
+      <td class="c"><button type="button" class="small mpVerDia" data-dia="${esc(dia)}" aria-label="Ver la planilla del ${esc(mpDiaTxt(dia))}">Ver ›</button></td></tr>`).join("");
   $("mpBody").innerHTML = `${aviso}
     <label>Quincena<select id="mpQ">${filas.map(f => `<option value="${esc(f.q)}"${f.q === mpQ ? " selected" : ""}>${esc(f.datos.quincena)} · se paga el ${esc(mpDiaTxt(f.datos.pago))}</option>`).join("")}</select></label>
-    <p class="hint" style="margin:0">Liquidación de la bodega · actualizada ${esc(mpHora(L.datos.gen || L.at))}${d.por ? " por " + esc(d.por) : ""}.</p>
-    <div class="mpKpis">
-      <div><b>${d.n}</b><span>entregadas (se pagan)</span></div>
-      <div class="tot"><b>${cop(d.valor)}</b><span>valor quincena</span></div>
-      <div><b>${cop(d.pagV)}</b><span>pagado</span></div>
-      <div class="${d.pendV ? "pend" : ""}"><b>${cop(d.pendV)}</b><span>por pagar</span></div>
+    <div class="pl mpPl" id="mpQuincena">
+      <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Mis pagos</h1><div class="plSal">${esc(d.quincena)}</div></div>
+        <div class="plNum"><span>N.º</span><b>${esc(`LQ-${d.q.slice(2, 4)}${d.q.slice(5, 7)}-Q${d.q.slice(-1)}-${ini}`)}</b><span>Se paga el ${esc(mpDiaTxt(d.pago))}</span></div></header>
+      <section class="plInfo">
+        <div><span>Repartidor</span><b>${esc(d.nombre || USER.name)}</b></div>
+        <div><span>Días con salida</span><b>${d.dias.length}</b></div>
+        <div><span>Tarifa</span><b>${cop(d.tarifa)} por entregada</b></div>
+        <div><span>Actualizado por la bodega</span><b>${esc(mpHora(d.gen || L.at))}</b></div>
+      </section>
+      <section class="plRes">${caja(d.llev, "llevó", "tot")}${caja(d.n, "entregó (se pagan)", "sal")}${caja(d.dev, "devolvió", "mpBoxDev")}${d.fal ? caja(d.fal, "faltantes") : ""}</section>
+      <h2 class="mpPlTit">Día por día</h2>
+      <table class="plTb mpQTb"><thead><tr><th>Día</th><th class="n">Llevó</th><th class="n">Entregó</th><th class="n">Devolvió</th><th class="n">Valor</th><th class="c">Ver</th></tr></thead>
+        <tbody>${filasDia || `<tr><td colspan="6" class="plVacio">Sin salidas en esta quincena.</td></tr>`}
+          <tr class="plTot"><td>Total</td><td class="n">${d.llev}</td><td class="n">${d.n}</td><td class="n">${d.dev}</td><td class="n">${cop(d.valor)}</td><td></td></tr></tbody></table>
+      <section class="plRes mpCobro">${caja(cop(d.valor), "valor quincena", "tot")}${caja(cop(d.pagV), "pagado", "sal")}${caja(cop(d.pendV), "por pagar", d.pendV ? "mpBoxPend" : "")}</section>
+      ${d.descV ? `<p class="mpPlNota">Se descuentan ${cop(d.descV)} pagados de más en otra quincena.</p>` : ""}
+      ${d.pagos.length ? `<h2 class="mpPlTit">Pagos registrados</h2><table class="plTb mpPagosTb"><thead><tr><th>Fecha</th><th class="n">Entregadas</th><th class="n">Valor</th></tr></thead>
+        <tbody>${d.pagos.map(([at, n, v, aj]) => `<tr><td>${esc(mpHora(at))}${aj ? `<small class="mpAj">${esc(aj)}</small>` : ""}</td><td class="n">${n}</td><td class="n">${cop(v)}</td></tr>`).join("")}</tbody></table>` : ""}
+      <footer class="plPie">Se pagan solo las entregadas: cada una cuenta el día que salió contigo. Las devueltas no se pagan. Toca un día para ver su planilla con las guías. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
     </div>
-    <p class="hint" style="margin:0">${d.llev} llevadas · ${d.n} entregadas · ${d.dev} devueltas${d.fal ? ` · ${d.fal} faltantes` : ""} · ${cop(d.tarifa)} por entregada.${d.descV ? ` Se descuentan ${cop(d.descV)} pagados de más en otra quincena.` : ""}</p>
-    <h3 class="mpT">Por día de salida <small>(toca un día para ver sus guías)</small></h3>
-    <div class="mpTb mpDias" role="table">
-      <div class="mpR mpH"><span>Día</span><span>Llevó</span><span>Entregó</span><span>Devolvió</span><span>Valor</span></div>
-      ${d.dias.map(([dia, l, e, dv]) => `<button type="button" class="mpR" data-dia="${esc(dia)}"><span>${esc(mpDiaTxt(dia))} ›</span><span>${l}</span><span>${e}</span><span class="${dv ? "mpDev" : ""}">${dv}</span><span>${cop(e * d.tarifa)}</span></button>`).join("") || `<p class="hint">Sin salidas en esta quincena.</p>`}
-      <div class="mpR tot"><span>Total</span><span>${d.llev}</span><span>${d.n}</span><span>${d.dev}</span><span>${cop(d.valor)}</span></div>
-    </div>
-    ${d.pagos.length ? `<h3 class="mpT">Pagos registrados</h3><ul class="mpPagos">${d.pagos.map(([at, n, v, aj]) => `<li><b>${cop(v)}</b> · ${n} entregada(s) · ${esc(mpHora(at))}${aj ? `<br><small>${esc(aj)}</small>` : ""}</li>`).join("")}</ul>` : ""}
-    <p class="hint">Se pagan solo las entregadas. Cada entrega cuenta el día que salió contigo. Si algo no te cuadra, díselo a la bodega con el número de guía.</p>
     <button type="button" id="mpAct">Actualizar</button>`;
   $("mpQ").onchange = e => { mpQ = e.target.value; pintarMisPagos(); };
   $("mpAct").onclick = abrirMisPagos;
-  $("mpBody").querySelectorAll(".mpDias button[data-dia]").forEach(b => b.onclick = () => pintarDiaMP(b.dataset.dia));
+  // Toda la fila del día abre su planilla (el botón «Ver ›» queda como señal).
+  $("mpBody").querySelectorAll(".mpFilaDia").forEach(tr => tr.onclick = () => pintarDiaMP(tr.dataset.dia));
 }
 /* v3.08: el día como planilla, con el mismo diseño de la planilla de salida de despacho (css/planilla.css): cabecera,
    datos, totales, cuadro por salida y zona, y la lista de guías agrupada por salida · zona con cómo terminó cada una y su
