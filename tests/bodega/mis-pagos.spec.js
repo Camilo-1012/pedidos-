@@ -95,7 +95,7 @@ test("la bodega publica la liquidación y la repartidora la ve en «Mis pagos» 
   await expect(q.locator(".mpCobro")).toContainText("$ 4.800por pagar");
   await expect(mp.locator("#mpQ option", { hasText: "1–15 dic 2026" })).toHaveText("1–15 dic 2026 · se paga el jue 17 dic");
   await expect(q.locator(".mpQTb tbody tr")).toHaveCount(3);
-  await expect(q.locator(".mpQTb tbody tr").nth(0)).toContainText(/jue 3 dic\s*3\s*2\s*1\s*\$ 3\.200\s*Planilla/);
+  await expect(q.locator(".mpQTb tbody tr").nth(0)).toContainText(/jue 3 dic\s*3\s*2\s*1\s*\$ 3\.200\s*Ver ›/);
   await expect(q.locator(".mpQTb tbody tr").nth(1)).toContainText(/sáb 5 dic\s*1\s*1\s*0\s*\$ 1\.600/);
   await expect(q.locator(".mpQTb tr.plTot")).toContainText(/Total\s*4\s*3\s*1\s*\$ 4\.800/);
   await q.locator('.mpVerDia[data-dia="2026-12-03"]').click();
