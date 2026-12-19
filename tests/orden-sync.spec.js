@@ -153,3 +153,44 @@ test("sin la tabla ruta_orden todo sigue como antes y avisa; otra persona no ve 
   expect(pc.errs).toEqual([]); expect(cel.errs).toEqual([]);
   await pc.ctx.close(); await cel.ctx.close(); await and.close();
 });
+
+test("v3.15: «Enviar mi orden» y «Traer el orden» en Equipo, estado visible, tableta y espera del recálculo", async ({ browser }) => {
+  test.setTimeout(120000);
+  const sb = crearSupabase();
+  const pc = await equipo(browser, sb, "pc"), cel = await equipo(browser, sb, "cel");
+  await cargarRuta(pc, cel);
+  expect(await pc.page.evaluate(() => ORD_DONDE)).toBe("computador");
+  expect(await cel.page.evaluate(() => ORD_DONDE)).toBe("celular");
+  expect(await pc.page.evaluate(() => { const ua = "Mozilla/5.0 (Linux; Android 14; SM-X210) AppleWebKit/537.36 Chrome/124 Safari/537.36"; return /iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)); })).toBe(true);
+
+  // El celular cambia su orden a mano SIN que se envíe (como si se hubiera desordenado); el PC envía el suyo a la fuerza
+  await cel.page.evaluate(() => { const p = state.stops.filter(s => s.status !== "done"); recomponer(p.reverse()); numerar(); save(); render(); });
+  await pc.page.click("text=Más opciones"); await pc.page.click("#btnTeamCfg");
+  await pc.page.click("#tmOrdEnviar");
+  await expect(pc.page.locator("#toast")).toContainText("Orden enviado");
+  await expect(pc.page.locator("#tmState")).toContainText("enviado desde aquí");
+  expect(sb.db.ordenes.get("u-camilo").data.donde).toBe("computador");
+  // El celular lo trae ya con el botón, aunque esté recalculando (espera a que termine)
+  await cel.page.evaluate(() => { let fin; optimizing = new Promise(r => { fin = r; }); setTimeout(() => { optimizing = null; fin(); }, 1500); });
+  await cel.page.click("text=Más opciones"); await cel.page.click("#btnTeamCfg");
+  await cel.page.click("#tmOrdTraer");
+  await expect(cel.page.locator("#toast")).toContainText("Orden de tu computador aplicado");
+  expect(await orden(cel.page)).toBe(await orden(pc.page));
+  await expect(cel.page.locator("#tmState")).toContainText("recibido de tu computador");
+  // Traer otra vez: ya es el mismo
+  await cel.page.click("#tmOrdTraer");
+  await expect(cel.page.locator("#toast")).toContainText("Ya tenías el mismo orden");
+  // En el PC, «Traer» dice que el último es el suyo
+  await pc.page.click("#tmOrdTraer");
+  await expect(pc.page.locator("#toast")).toContainText("es el de este equipo");
+
+  // Automático: mientras el celular recalcula, lo que llega se aplica al terminar (no se pierde)
+  await pc.page.keyboard.press("Escape");
+  await pc.page.click("#list li.stop >> nth=2 >> button[data-act=up]");
+  await sincronizar(pc.page);
+  await cel.page.evaluate(() => { let fin; optimizing = new Promise(r => { fin = r; }); setTimeout(() => { optimizing = null; fin(); }, 2000); });
+  await sincronizar(cel.page);
+  expect(await orden(cel.page)).toBe(await orden(pc.page));
+  expect(pc.errs).toEqual([]); expect(cel.errs).toEqual([]);
+  await pc.ctx.close(); await cel.ctx.close();
+});

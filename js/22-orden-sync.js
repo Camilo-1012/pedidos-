@@ -15,7 +15,10 @@
 "use strict";
 const ORD_DEV_KEY = "rutaEntregas.dev.v1";
 const ORD_DEV = (()=>{ let d = store.get(ORD_DEV_KEY); if(!d){ d = "d" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); store.set(ORD_DEV_KEY, d); } return d; })();
-const ORD_DONDE = /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) ? "celular" : "computador";
+// v3.15: tableta aparte (una tableta Android salía como «celular» y no se distinguía del celular).
+const ORD_DONDE = (ua=>/iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua)) ? "tableta"
+  : /Android|iPhone|Mobi/i.test(ua) ? "celular" : "computador")(navigator.userAgent);
+const ORD_ESPERA = 15000;   // si este equipo está recalculando la ruta, esperar hasta 15 s antes de aplicar lo que llegó
 const ORD_REINTENTO = 60000;   // sin la tabla: volver a probar cada minuto (una consulta pequeña)
 
 // Lo llaman las acciones con las que el repartidor ordena (02-ruta optimize, 05-pantalla, 21-ruta-excel).
@@ -36,6 +39,14 @@ function ordenOcupado(){
   return !!(typeof optimizing !== "undefined" && optimizing) || !!(typeof tocando !== "undefined" && tocando) ||
     ["dlgPuesto", "dlgRutaXls"].some(id=>{ const d = document.getElementById(id); return d && d.open; });
 }
+// v3.15: si solo está recalculando (pedido nuevo, GPS, señal), se espera a que termine en vez de dejarlo para después:
+// con GPS o calles reales el recálculo podía estar casi siempre en curso y el orden del otro equipo no entraba nunca.
+async function ordenEsperarCalculo(){
+  const t0 = Date.now();
+  while(typeof optimizing !== "undefined" && optimizing && Date.now() - t0 < ORD_ESPERA)
+    await Promise.race([optimizing.catch(()=>{}), new Promise(r=>setTimeout(r, 1000))]);
+}
+function ordenNota(tipo, donde, n){ sync.ordUlt = {tipo, at: Date.now(), donde: donde || "", n: n || 0}; }
 // Aplica el orden que llegó. Devuelve true si algo cambió.
 function ordenAplicar(data){
   if(!data || !Array.isArray(data.ids)) return false;
@@ -76,12 +87,15 @@ async function ordenSync(){
         body: JSON.stringify({owner: sync.uid, data: ordenDatos(sync.ordPend)})});
       sync.ordPend = 0;
       if(r && r[0] && r[0].updated_at) sync.ordAt = r[0].updated_at;
+      ordenNota("envio", ORD_DONDE, ordenPendientes().length);
       return;
     }
     // 2) Orden nuevo de otro equipo: se aplica (si no hay nada en curso; si no, en el siguiente ciclo).
     if(deOtro){
-      if(ordenOcupado()) return;
-      sync.ordPend = 0; sync.ordAt = f.updated_at;
+      await ordenEsperarCalculo();
+      if(ordenOcupado()){ sync.ordEspera = Date.now(); return; }   // Orden manual o un diálogo abierto: siguiente ciclo
+      sync.ordEspera = 0; sync.ordPend = 0; sync.ordAt = f.updated_at;
+      ordenNota("recibo", f.data.donde, (f.data.ids || []).length);
       if(ordenAplicar(f.data)){
         saveSilently(); render();
         const ns = ordenPendientes().map(s=>s.num).filter(Boolean);
@@ -95,6 +109,41 @@ async function ordenSync(){
 }
 function ordenEstadoTxt(){
   if(!syncOn()) return "";
-  return sync.ordFalta ? " Orden de la ruta: cada equipo tiene el suyo (falta activar la tabla ruta_orden en Supabase)."
-    : " El orden de la ruta se comparte con tus otros equipos.";
+  if(sync.ordFalta) return " Orden de la ruta: cada equipo tiene el suyo (falta activar la tabla ruta_orden en Supabase).";
+  const u = sync.ordUlt, h = u ? hhmm(u.at) : "";
+  return ` El orden de la ruta se comparte con tus otros equipos. Este equipo: ${ORD_DONDE}.` +
+    (sync.ordPend ? " Hay un orden de aquí por enviar." : "") +
+    (sync.ordEspera ? " Llegó un orden de otro equipo: se aplica al cerrar «Orden manual» o el diálogo abierto." : "") +
+    (u ? (u.tipo === "envio" ? ` Último orden: enviado desde aquí a las ${h}.` : ` Último orden: recibido de tu ${u.donde || "otro equipo"} a las ${h}.`) : "");
 }
+
+/* v3.15: botones en Equipo para no depender solo de lo automático.
+   «Enviar mi orden»: el orden de este equipo pasa a ser el último (los demás lo toman en ≈10–15 s).
+   «Traer el orden»: aplica ya el último orden guardado si lo envió otro equipo. */
+async function ordenEnviarYa(){
+  if(!syncOn()) return toast("Conecta el equipo primero.");
+  sync.ordPend = Date.now(); saveSync();
+  await syncNow(true);
+  toast(sync.ordFalta ? "Falta activar la tabla ruta_orden en Supabase." : sync.ordPend ? "No se pudo enviar ahora (sin señal?). Se reintenta solo."
+    : `Orden enviado (${ordenPendientes().length} paradas). Tus otros equipos lo toman en ≈10–15 s.`);
+  renderSync();
+}
+async function ordenTraerYa(){
+  if(!syncOn()) return toast("Conecta el equipo primero.");
+  try{
+    const filas = await sb(`ruta_orden?select=data,updated_at&owner=eq.${sync.uid}`), f = filas && filas[0];
+    if(!f || !f.data) return toast("Aún no hay un orden guardado: ordena en el otro equipo o toca «Enviar mi orden».");
+    if(f.data.dev === ORD_DEV) return toast(`El último orden guardado es el de este equipo (${hhmm(Date.parse(f.updated_at))}).`);
+    await ordenEsperarCalculo();
+    if(typeof tocando !== "undefined" && tocando) return toast("Termina o cancela «Orden manual» y vuelve a intentarlo.");
+    sync.ordPend = 0; sync.ordEspera = 0; sync.ordAt = f.updated_at;
+    ordenNota("recibo", f.data.donde, (f.data.ids || []).length);
+    const cambio = ordenAplicar(f.data);
+    saveSilently(); render(); saveSync(); renderSync();
+    const faltan = (f.data.ids || []).filter(id=>!state.stops.some(s=>s.id === id)).length;
+    toast((cambio ? `Orden de tu ${f.data.donde || "otro equipo"} aplicado.` : `Ya tenías el mismo orden de tu ${f.data.donde || "otro equipo"}.`) +
+      (faltan ? ` ${faltan} parada(s) de ese orden no están en este equipo (toca «Sincronizar ahora»).` : ""));
+  }catch(e){ toast(ordenFaltaTabla(e) ? "Falta activar la tabla ruta_orden en Supabase." : "No se pudo traer el orden: " + (e.message || e)); }
+}
+$("tmOrdEnviar").onclick = ()=>ordenEnviarYa();
+$("tmOrdTraer").onclick = ()=>ordenTraerYa();
