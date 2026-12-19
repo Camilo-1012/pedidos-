@@ -112,6 +112,7 @@ test("Bodega con " + DIAS + " días × " + POR_DIA + " paquetes", async ({ page 
 
   // Abrir Pagos y Consultar el historial
   res.pagos = await page.evaluate(() => { const t = performance.now(); abrirPagos(); return Math.round(performance.now() - t); });
+  res.pagos2 = await page.evaluate(() => { document.querySelectorAll("dialog[open]").forEach(d => d.close()); const t = performance.now(); abrirPagos(); return Math.round(performance.now() - t); });
   await page.keyboard.press("Escape");
 
   // Perfiles de CPU (funciones con más tiempo propio): 10 escaneos en Despachar y abrir Pagos

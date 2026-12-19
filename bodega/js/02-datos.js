@@ -101,7 +101,10 @@ function calcPaq(guia){
   p.emp = empresaPorGuia(guia) || p.emp;          // el formato del código manda sobre el lote o el listado
   return p;
 }
+// v3.13: cambia con cada evento de catálogo (repartidores, zonas, tarifas…): invalida cachés que usan sus nombres.
+let VER_CAT = 0;
 function aplicarCatalogo(e){
+  VER_CAT++;
   const d = e.d || {};
   if(e.tipo === "REP"){
     const r = REPS.get(d.rid);
@@ -140,9 +143,11 @@ function aplicarCatalogo(e){
 const DIA_EV = new Map(), VIVOS = new WeakSet();
 function evsDiaTodos(dia){ return DIA_EV.get(dia) || []; }
 function evsDia(dia){ return evsDiaTodos(dia).filter(e => VIVOS.has(e) && PAQ.has(e.guia)); }
+// v3.13: VER_DATOS cambia con cada movimiento nuevo o purga: invalida los índices calculados sobre todos los paquetes.
+let VER_DATOS = 0;
 function indexar(e){
   if(EV.has(e.id)) return false;
-  EV.set(e.id, e);
+  EV.set(e.id, e); VER_DATOS++;
   if(e.guia){ const l = POR_GUIA.get(e.guia); l ? l.push(e) : POR_GUIA.set(e.guia, [e]);
     const k = diaDe(e.at), d = DIA_EV.get(k); d ? d.push(e) : DIA_EV.set(k, [e]); }
   else aplicarCatalogo(e);
@@ -202,7 +207,10 @@ async function purgar(){
   }
   if(!quitar.length) return 0;
   const ids = [];
-  quitar.forEach(g => { (POR_GUIA.get(g) || []).forEach(e => { EV.delete(e.id); ids.push(e.id); }); POR_GUIA.delete(g); PAQ.delete(g); });
+  const quitados = new Set();
+  quitar.forEach(g => { (POR_GUIA.get(g) || []).forEach(e => { EV.delete(e.id); ids.push(e.id); quitados.add(e); }); POR_GUIA.delete(g); PAQ.delete(g); });
+  VER_DATOS++;
+  for(const [k, l] of DIA_EV){ const r = l.filter(e => !quitados.has(e)); if(r.length) DIA_EV.set(k, r); else DIA_EV.delete(k); }
   await idbTx("ev", "readwrite", st => { ids.forEach(id => st.delete(id)); }).catch(() => null);
   return quitar.length;
 }

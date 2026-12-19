@@ -88,14 +88,33 @@ function salidaDe(evs, i){
   }
   return at || evs[i].at;
 }
+/* v3.13: cachés por paquete. calcPaq crea un objeto nuevo cada vez que cambian los movimientos de la guía, así que una
+   WeakMap por paquete queda vieja sola (no hay que invalidarla) y no retiene memoria de paquetes ya recalculados. */
+const SALIDA_P = new WeakMap();
 function salidaP(p){
+  let v = SALIDA_P.get(p); if(v !== undefined) return v;
   let i = p.evs.length - 1; while(i >= 0 && p.evs[i].tipo !== "ENTREGADO") i--;
-  return i < 0 ? p.cerrado : salidaDe(p.evs, i);
+  v = i < 0 ? p.cerrado : salidaDe(p.evs, i);
+  SALIDA_P.set(p, v); return v;
 }
 const salioDe = x => x.salio || salidaP(x);
 // Entregados de un repartidor (uno por guía), por la quincena de su salida, en orden de salida.
+/* v3.13: índice por repartidor, calculado en una sola pasada y reutilizado mientras no llegue ningún movimiento nuevo
+   (VER_DATOS): guías que alguna vez se le asignaron, sus entregadas y cuántas tiene en ruta. Antes, cada repartidor y
+   cada quincena recorrían los 18.000 paquetes de los 30 días. El orden de cada lista es el mismo de PAQ. */
+let IDX_REP = {ver: -1};
+function indiceReps(){
+  if(IDX_REP.ver === VER_DATOS) return IDX_REP;
+  const asig = new Map(), ent = new Map(), ruta = new Map(), add = (m, k, p) => { const l = m.get(k); l ? l.push(p) : m.set(k, [p]); };
+  for(const p of PAQ.values()){
+    for(const rid of ridsAsignados(p)) add(asig, rid, p);
+    if(p.estado === "ENTREGADO") add(ent, p.ultRid || p.rid, p);
+    if(p.estado === "RUTA") ruta.set(p.rid, (ruta.get(p.rid) || 0) + 1);
+  }
+  return (IDX_REP = {ver: VER_DATOS, asig, ent, ruta});
+}
 function entregadosDe(rid, q){
-  return paquetes(p => p.estado === "ENTREGADO" && (p.ultRid || p.rid) === rid && (!q || quincenaDe(salidaP(p)) === q))
+  return (indiceReps().ent.get(rid) || []).filter(p => !q || quincenaDe(salidaP(p)) === q)
     .sort((a, b) => salidaP(a).localeCompare(salidaP(b)) || a.cerrado.localeCompare(b.cerrado));
 }
 function devueltosDe(rid, q){
@@ -117,7 +136,7 @@ function resumenQuincena(rid, q){
   const loc = xn ? null : conteosLocales(rid, q), det = xn ? (xn.det || []) : loc.det, cuadre = cuadreDe(det, ent);
   // v2.93: devueltos y faltantes salen del resultado de cada salida (así llevados = suma de resultados, sin diferencias).
   return {q, ent, n: ent.length, valor: valorDe(ent), tar, pendT, pagN, pagV, pendN, pendV, dev: cuadre.dev,
-    llev: det.length, llevDet: det, llevNo: xn ? (xn.no || []) : loc.no, fal: cuadre.fal, cuadre, nube: !!xn, enRuta: paquetes(p => p.estado === "RUTA" && p.rid === rid).length, pagos: pg};
+    llev: det.length, llevDet: det, llevNo: xn ? (xn.no || []) : loc.no, fal: cuadre.fal, cuadre, nube: !!xn, enRuta: indiceReps().ruta.get(rid) || 0, pagos: pg};
 }
 /* v3.02: PAGADO DE MÁS. Si en una quincena ya pagada hoy le cuentan menos entregados de los que se le pagaron (sobre todo
    devoluciones no descargadas: se cerraron como «Entregado», se le pagaron y después volvieron a la bodega y salieron
@@ -318,11 +337,25 @@ if($("btnPagos")) $("btnPagos").onclick = abrirPagos;
 const NUBE_Q = new Map();   // q → Map(rid → {ent:[{guia, emp, cerrado, porRep}], llev:Set, dev, fal})
 // La quincena está completa en el celular si empezó hace menos de 29 días (los paquetes cerrados se purgan a los 30).
 const qLocal = q => rangoQuincena(q)[0].getTime() >= Date.now() - 29 * 864e5;
+// v3.13: llevadasPorDia por paquete y quincena en caché (depende de sus movimientos, de la quincena y de los nombres de
+// los repartidores en los textos: VER_CAT). Se entregan copias para que nadie modifique lo guardado.
+const LLEV_P = new WeakMap();
+function llevadasDeP(p, q){
+  let m = LLEV_P.get(p); if(!m || m.ver !== VER_CAT){ m = {ver: VER_CAT, q: new Map()}; LLEV_P.set(p, m); }
+  let l = m.q.get(q); if(!l){ l = llevadasPorDia(p.evs, q); m.q.set(q, l); }
+  return l;
+}
+// Repartidores que alguna vez tuvieron asignada la guía (para no recorrer las de los demás).
+const RIDS_P = new WeakMap();
+function ridsAsignados(p){
+  let s = RIDS_P.get(p);
+  if(!s){ s = new Set(); for(const e of p.evs) if(e.tipo === "ASIGNADO" && e.d && e.d.rid) s.add(e.d.rid); RIDS_P.set(p, s); }
+  return s;
+}
 function conteosLocales(rid, q){
   const det = [], no = [];
-  for(const p of PAQ.values()){
-    if(!p.evs.some(e => e.tipo === "ASIGNADO" && e.d && e.d.rid === rid)) continue;
-    for(const x of llevadasPorDia(p.evs, q)) if(x.rid === rid) (x.cuenta ? det : no).push(x);
+  for(const p of indiceReps().asig.get(rid) || []){
+    for(const x of llevadasDeP(p, q)) if(x.rid === rid) (x.cuenta ? det : no).push({...x});
   }
   det.sort((a, b) => a.at.localeCompare(b.at)); no.sort((a, b) => a.at.localeCompare(b.at));
   return {llev: det.length, det, no};
