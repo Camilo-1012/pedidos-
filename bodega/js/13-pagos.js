@@ -32,9 +32,14 @@ const MESES = ["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov"
 
 // Quincenas (decisión de Camilo, v2.91; antes v2.49 era 2–16 / 17–1): cortes del 1 al 15 (se paga el 17) y del 16 al
 // último día del mes (se paga el 2 del mes siguiente). «2026-11-1» = 1 al 15 de noviembre; «2026-11-2» = 16 al 30.
+const Q_CACHE = new Map();
 function quincenaDe(iso){
+  let v = typeof iso === "string" ? Q_CACHE.get(iso) : undefined;
+  if(v !== undefined) return v;
   const d = new Date(iso);
-  return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${d.getDate() <= 15 ? 1 : 2}`;
+  v = `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${d.getDate() <= 15 ? 1 : 2}`;
+  if(typeof iso === "string"){ if(Q_CACHE.size > 300000) Q_CACHE.clear(); Q_CACHE.set(iso, v); }
+  return v;
 }
 // [inicio, fin) de la quincena.
 function rangoQuincena(q){

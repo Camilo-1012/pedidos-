@@ -12,10 +12,8 @@
 const GRUPO_FIJO = {};
 function gruposReps(modo){
   const d = hoy(), conAsig = new Set(), conRuta = new Set();
-  for(const p of PAQ.values()){
-    if(p.estado === "RUTA") conRuta.add(p.rid);
-    if(modo === "des") for(const e of p.evs) if(e.tipo === "ASIGNADO" && diaDe(e.at) === d && (e.d || {}).rid) conAsig.add(e.d.rid);
-  }
+  for(const p of PAQ.values()) if(p.estado === "RUTA") conRuta.add(p.rid);
+  if(modo === "des") for(const e of evsDia(d)) if(e.tipo === "ASIGNADO" && (e.d || {}).rid) conAsig.add(e.d.rid);
   return modo === "dev" ? rid => conRuta.has(rid) : rid => !conAsig.has(rid);   // true = pendiente (va arriba)
 }
 const TXT_LISTOS = {des: n => `Ya despachados hoy (${n})`, dev: n => `Sin paquetes por liquidar (${n})`};
@@ -100,7 +98,8 @@ function pintarDespachar(){
 const AHORA_MIN = 5;
 function cargandoAhora(){
   const lim = Date.now() - AHORA_MIN * 60000, m = new Map();
-  for(const e of EV.values()){
+  const dias = [...new Set([diaDe(new Date(lim).toISOString()), hoy()])];
+  for(const e of dias.flatMap(evsDiaTodos)){
     if(e.tipo !== "ASIGNADO" || !e.dev || e.dev === DEV_ID || !e.d || !e.d.rid) continue;
     const t = new Date(e.at).getTime(); if(t < lim || t > Date.now() + 120000) continue;
     const k = e.dev + "|" + e.d.rid, x = m.get(k) || {rid: e.d.rid, por: e.por || "Otro celular", n: 0, ult: 0};
@@ -141,9 +140,9 @@ const ordSal = n => n + "ª";
 function salidasDe(rid, dia){
   dia = dia || hoy();
   const m = new Map();
-  for(const p of PAQ.values()) for(const e of p.evs){
+  for(const e of evsDia(dia)){
     const d = e.d || {};
-    if(e.tipo !== "ASIGNADO" || d.rid !== rid || !d.sal || diaDe(e.at) !== dia) continue;
+    if(e.tipo !== "ASIGNADO" || d.rid !== rid || !d.sal) continue;
     // v2.75: la zona de la salida es la de su asignación más reciente (si se le cambió la zona, manda la nueva).
     const o = m.get(d.sal) || {n: +d.sal, zid: d.zsal || "", at: e.at, ult: e.at}; if(e.at < o.at) o.at = e.at;
     if(e.at >= o.ult){ o.ult = e.at; o.zid = d.zsal || ""; } m.set(d.sal, o);

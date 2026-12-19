@@ -29,7 +29,13 @@ const dentro = (v, a) => {
   return v >= lo && v <= hi;
 };
 // Zonas activas en orden de nombre: si dos se cruzan, gana la primera (por eso conviene llamarlas Z1, Z2…).
-const zonasActivas = () => [...ZONAS.values()].filter(z => z.activa).sort((a, b) => a.nombre.localeCompare(b.nombre, "es", {numeric:true}));
+const COL_ZONAS = new Intl.Collator("es", {numeric: true});
+let ZA_CACHE = {k: null, v: []};
+function zonasActivas(){
+  let k = ""; for(const z of ZONAS.values()) k += z.zid + "|" + z.at + "|" + z.activa + "|" + z.nombre + ";";
+  if(k !== ZA_CACHE.k) ZA_CACHE = {k, v: [...ZONAS.values()].filter(z => z.activa).sort((a, b) => COL_ZONAS.compare(a.nombre, b.nombre))};
+  return ZA_CACHE.v.slice();
+}
 function zonaPorUbic(cl, kr){
   if(cl == null && kr == null) return null;
   return zonasActivas().find(z => (z.cl[0] != null || z.cl[1] != null || z.kr[0] != null || z.kr[1] != null) && dentro(cl, z.cl) && dentro(kr, z.kr)) || null;

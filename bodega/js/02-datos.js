@@ -56,7 +56,9 @@ function calcPaq(guia){
   const p = {guia, emp:"", estado:"", espLote:"", esps:[], recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
     devs:0, motivo:"", nov:[], pars:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, fisico:false, nd:false, devAt:"", sal:0, zsal:"", retAt:"", retProv:"", retActa:"", evs:[]};
   for(const e of evs){
+    VIVOS.delete(e);
     if(e.tipo === "ANULAR" || anulados.has(e.id)) continue;
+    VIVOS.add(e);
     p.evs.push(e); p.ult = e.at;
     const d = e.d || {};
     if(d.emp && !p.emp) p.emp = d.emp;
@@ -135,10 +137,14 @@ function aplicarCatalogo(e){
     LOTES.set(d.lid, l);
   }
 }
+const DIA_EV = new Map(), VIVOS = new WeakSet();
+function evsDiaTodos(dia){ return DIA_EV.get(dia) || []; }
+function evsDia(dia){ return evsDiaTodos(dia).filter(e => VIVOS.has(e) && PAQ.has(e.guia)); }
 function indexar(e){
   if(EV.has(e.id)) return false;
   EV.set(e.id, e);
-  if(e.guia){ const l = POR_GUIA.get(e.guia); l ? l.push(e) : POR_GUIA.set(e.guia, [e]); }
+  if(e.guia){ const l = POR_GUIA.get(e.guia); l ? l.push(e) : POR_GUIA.set(e.guia, [e]);
+    const k = diaDe(e.at), d = DIA_EV.get(k); d ? d.push(e) : DIA_EV.set(k, [e]); }
   else aplicarCatalogo(e);
   return true;
 }
@@ -272,18 +278,22 @@ const notaParecida = (g, c) => registrar("NOVEDAD", c.guia, {nota: "Etiqueta le√
 function delRepartidor(rid, dia){
   dia = dia || hoy();
   const r = {enRuta:[], asignadosDia:[], devueltosDia:[], entregadosDia:[], faltantesDia:[]};
+  const f = new Map();
+  for(const e of evsDia(dia)){
+    if((e.d || {}).rid !== rid) continue;
+    const x = f.get(e.guia) || f.set(e.guia, {asig: false, dev: false, ent: 0, fal: 0}).get(e.guia);
+    if(e.tipo === "ASIGNADO") x.asig = true;
+    if(e.tipo === "DEVUELTO") x.dev = true;
+    if(e.tipo === "ENTREGADO") x.ent++;
+    if(e.tipo === "FALTANTE") x.fal++;
+  }
   for(const p of PAQ.values()){
     if(p.estado === "RUTA" && p.rid === rid) r.enRuta.push(p);
-    let asig = false, dev = false;
-    for(const e of p.evs){
-      if(diaDe(e.at) !== dia || (e.d || {}).rid !== rid) continue;
-      if(e.tipo === "ASIGNADO") asig = true;
-      if(e.tipo === "DEVUELTO") dev = true;
-      if(e.tipo === "ENTREGADO") r.entregadosDia.push(p);
-      if(e.tipo === "FALTANTE") r.faltantesDia.push(p);
-    }
-    if(asig) r.asignadosDia.push(p);
-    if(dev) r.devueltosDia.push(p);
+    const x = f.get(p.guia); if(!x) continue;
+    for(let i = 0; i < x.ent; i++) r.entregadosDia.push(p);
+    for(let i = 0; i < x.fal; i++) r.faltantesDia.push(p);
+    if(x.asig) r.asignadosDia.push(p);
+    if(x.dev) r.devueltosDia.push(p);
   }
   const porHora = k => (a, b) => (b[k] || "").localeCompare(a[k] || "");
   r.enRuta.sort(porHora("asignado")); r.asignadosDia.sort(porHora("asignado"));

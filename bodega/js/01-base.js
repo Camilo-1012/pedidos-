@@ -28,8 +28,15 @@ function uuid(){
 
 /* ---- Fechas (hora de Bogotá del celular) ---- */
 const pad2 = n => String(n).padStart(2, "0");
-function diaDe(iso){ const d = new Date(iso); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
-const hoy = () => diaDe(new Date().toISOString());
+const diaCalc = d => `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`;
+const DIA_CACHE = new Map();
+function diaDe(iso){
+  if(typeof iso !== "string") return diaCalc(new Date(iso));
+  let v = DIA_CACHE.get(iso);
+  if(v === undefined){ v = diaCalc(new Date(iso)); if(DIA_CACHE.size > 300000) DIA_CACHE.clear(); DIA_CACHE.set(iso, v); }
+  return v;
+}
+const hoy = () => diaCalc(new Date());
 function horaDe(iso){ const d = new Date(iso); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
 function fechaHora(iso){ if(!iso) return ""; const d = new Date(iso); return `${pad2(d.getDate())}/${pad2(d.getMonth()+1)} ${horaDe(iso)}`; }
 function diasDesde(iso){ return iso ? Math.floor((Date.now() - new Date(iso).getTime()) / 864e5) : 0; }
