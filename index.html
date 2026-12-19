@@ -170,6 +170,12 @@
       <button type="button" class="dark" id="btnSort">Ordenar ruta</button>
       <button type="button" id="btnMaps">Abrir siguientes en Maps</button>
     </div>
+    <div class="row rxFila">
+      <button type="button" id="btnRutaXls">Abrir ruta en Excel</button>
+      <button type="button" id="btnRutaXlsSubir">Subir ruta desde Excel</button>
+    </div>
+    <input type="file" id="rxFile" accept=".xlsx,.ods,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/csv" hidden>
+    <button type="button" id="btnRutaImp">Imprimir ruta</button>
     <button type="button" id="btnRoutin">Exportar ruta para Routin (archivo CSV)</button>
     </div>
    </details>
@@ -664,6 +670,17 @@
   </form>
 </dialog>
 
+<dialog id="dlgRutaXls" aria-labelledby="rxTitle">
+  <form method="dialog" onsubmit="return false">
+    <h2 id="rxTitle">Ruta desde Excel</h2>
+    <div id="rxBody"></div>
+    <div class="row">
+      <button type="button" id="rxNo">Cancelar</button>
+      <button type="button" class="primary" id="rxOk">Aplicar esta ruta</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="dlgConfirm">
   <form id="frmConfirm">
     <h2 id="cfTitle">¿Seguro?</h2>
@@ -744,5 +761,6 @@
 <script src="map/leaflet.js"></script>
 <script src="scan/zxing.min.js"></script>
 <script src="js/00-acceso.js"></script>
+<div id="impRuta" hidden></div>
 </body>
 </html>

@@ -557,3 +557,41 @@ button.mpR span:first-child{font-weight:600;text-decoration:underline dotted;tex
 .mpPl .mpAj{display:block;color:#6b7676;font-size:11px}
 .mpPl .mpPlNota{margin:0 14px 10px;font-size:12px;color:#444}
 .mpPl .mpPagosTb{margin-bottom:6px}
+
+/* v3.12: ruta en Excel (vista previa al subir) e impresión de la ruta (js/21-ruta-excel.js). */
+#dlgRutaXls{max-width:560px}
+.rxRes{margin:0 0 8px;line-height:1.4}
+.rxErr{margin:0 0 8px;color:var(--bad);font-weight:600}
+.rxAvisos{margin:0 0 8px;padding-left:18px;font-size:14px;color:var(--warn);line-height:1.35}
+.rxAvisos li + li{margin-top:4px}
+.rxDet{color:var(--muted)}
+.rxNota{margin:0 0 8px}
+.rxLista{list-style:none;margin:0 0 10px;padding:0;max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.rxLista li{display:flex;align-items:baseline;gap:8px;padding:7px 10px;border-top:1px solid var(--line);font-size:14px}
+.rxLista li:first-child{border-top:0}
+.rxLista li.rxMov{background:rgba(242,183,5,.16);background:color-mix(in srgb, var(--accent) 14%, transparent)}
+.rxN{min-width:1.7em;font-family:var(--display);font-size:17px;text-align:right}
+.rxDir{flex:1;min-width:0}
+.rxApto{color:var(--muted)}
+.rxAntes{font-size:12px;color:var(--muted);white-space:nowrap}
+#impRuta{display:none}
+@media print{
+  body.imprimiendoRuta > *:not(#impRuta){display:none!important}
+  body.imprimiendoRuta{background:#fff!important;color:#000;padding:0!important}
+  body.imprimiendoRuta #impRuta{display:block!important;font:11pt/1.3 var(--body);color:#000}
+  #impRuta .irHead{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid #000;padding-bottom:4px;margin-bottom:8px}
+  #impRuta h1{font:700 18pt var(--display);margin:0}
+  #impRuta .irHead p{margin:0}
+  #impRuta .irHora{font-size:9pt;color:#444}
+  #impRuta .irTb{width:100%;border-collapse:collapse}
+  #impRuta .irTb th,#impRuta .irTb td{border:1px solid #888;padding:4px 6px;text-align:left;vertical-align:top}
+  #impRuta .irTb th{background:#eee;font-size:10pt}
+  #impRuta .irTb tr{break-inside:avoid}
+  #impRuta thead{display:table-header-group}
+  #impRuta .irN{text-align:center;font-weight:700;white-space:nowrap}
+  #impRuta .irOk{width:22px;text-align:center}
+  #impRuta .irCaja{display:inline-block;width:12px;height:12px;border:1.5px solid #000}
+  #impRuta .irG{font-size:9pt;word-break:break-all}
+  #impRuta .irPie{font-size:9pt;color:#444;margin-top:6px}
+  @page{margin:12mm}
+}
