@@ -433,8 +433,8 @@ function onListClick(e){
     case "fail": toggleFail(s); return;
     case "devol": pedirDevolucion(s); return;
     case "guia": startAssign([s.id]); return;
-    case "up": if(i>0) intercambiar(i-1, i); break;
-    case "down": if(i<state.stops.length-1) intercambiar(i, i+1); break;
+    case "up": if(i>0){ intercambiar(i-1, i); if(typeof ordenPropio === "function") ordenPropio(); } break;
+    case "down": if(i<state.stops.length-1){ intercambiar(i, i+1); if(typeof ordenPropio === "function") ordenPropio(); } break;
     case "puesto": abrirPuesto(s); return;
     case "edit": openEdit(s); return;
     case "mas": if(abiertas.has(s.id)) abiertas.delete(s.id); else abiertas.add(s.id); render(); return;
@@ -468,7 +468,7 @@ $("frmPuesto").addEventListener("submit", e=>{
   const err = !/^\d{1,3}$/.test(v) || n < 1 ? "Escribe un número (1, 2, 3…)." : !enCurso && n > pend ? `Solo hay ${pend} paradas pendientes: escribe un número del 1 al ${pend}.` : "";
   if(err){ $("puErr").textContent = err; $("puErr").hidden = false; $("puIn").focus(); return; }   // el aviso va dentro del diálogo
   $("dlgPuesto").close(); puestoDe = null;
-  if(s && moverAPuesto(s, n)){ save(); render(); toast(enCurso ? `Ahora es la parada ${stopNum(s)}.` : `Movida al puesto ${n}.`); }
+  if(s && moverAPuesto(s, n)){ if(typeof ordenPropio === "function") ordenPropio(); save(); render(); toast(enCurso ? `Ahora es la parada ${stopNum(s)}.` : `Movida al puesto ${n}.`); }
 });
 // B) «Orden manual»: tocar las paradas en el orden de entrega.
 function renderOrdMan(){
@@ -503,7 +503,7 @@ $("omUndo").onclick = ()=>{
 };
 $("omOk").onclick = ()=>{
   const ids = tocando || []; tocando = null;
-  if(aplicarOrdenManual(ids)){ save(); toast(`Orden manual guardado: ${ids.length} parada(s) primero.`); }
+  if(aplicarOrdenManual(ids)){ if(typeof ordenPropio === "function") ordenPropio(); save(); toast(`Orden manual guardado: ${ids.length} parada(s) primero.`); }
   render();
 };
 

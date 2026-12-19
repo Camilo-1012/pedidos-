@@ -8,7 +8,8 @@ function crearSupabase(){
       { id: "u-extrano", email: "extrano@otro.co", pass: "Clave-Extrano-1" }
     ],
     miembros: [ { user_id: "u-camilo", nombre: "Camilo", admin: true }, { user_id: "u-andrea", nombre: "Andrea", admin: false } ],
-    paradas: new Map(), logouts: [], reloj: Date.now(), llamadas: 0
+    paradas: new Map(), logouts: [], reloj: Date.now(), llamadas: 0,
+    ordenes: new Map(), sinOrden: false   // v3.14: tabla ruta_orden (sinOrden = falta correr supabase/ruta-orden.sql)
   };
   const ahora = () => new Date(++db.reloj).toISOString();
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: body === undefined ? "" : JSON.stringify(body) });
@@ -72,6 +73,20 @@ function crearSupabase(){
           db.paradas.set(r.id, { ...nuevo, updated_at: ahora(), updated_by: uid });
         }
         return json(route, 204);
+      }
+    }
+    // v3.14: ruta_orden (supabase/ruta-orden.sql): una fila por persona; cada uno ve y cambia solo la suya.
+    if (path === "/rest/v1/ruta_orden"){
+      if (db.sinOrden) return json(route, 404, { code: "PGRST205", message: "Could not find the table 'public.ruta_orden' in the schema cache" });
+      const m = req.method();
+      if (m === "GET") return json(route, 200, filtrar([...db.ordenes.values()].filter(r => miembro(uid) && r.owner === uid), params).map(r => JSON.parse(JSON.stringify(r))));
+      if (m === "POST"){
+        const filas = [].concat(JSON.parse(req.postData())), out = [];
+        for (const row of filas){
+          if (!miembro(uid) || row.owner !== uid) return json(route, 403, { message: "new row violates row-level security policy" });
+          const r = { owner: row.owner, data: row.data, updated_at: ahora() }; db.ordenes.set(row.owner, r); out.push(r);
+        }
+        return json(route, 201, out);
       }
     }
     return json(route, 404, { message: "no simulado: " + path });

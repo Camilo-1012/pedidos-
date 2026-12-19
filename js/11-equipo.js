@@ -110,6 +110,8 @@ async function doSync(manual){
       await sb(`paradas?owner=eq.${me}&id=in.(${borrar.map(id=>'"' + id.replace(/"/g,"") + '"').join(",")})`, {method:"PATCH", headers:{Prefer:"return=minimal"}, body:JSON.stringify({deleted:true})});
       borrar.forEach(id=>delete known[id]);
     }
+    // v3.14: orden de la ruta compartido con los otros equipos de esta persona (js/22-orden-sync.js).
+    if(typeof ordenSync === "function") await ordenSync();
     sync.last = Date.now(); sync.err = "";
     // Bodega (js/16-bodega.js): sube los reportes de entrega y trae lo que la bodega asignó (no frena el equipo si falla).
     if(typeof bodegaSync === "function") await bodegaSync(manual);
@@ -176,7 +178,7 @@ function renderSync(busyMsg){
   $("tmConnect").hidden = on; $("tmOn").hidden = !on;
   if(!on){ $("tmState").textContent = sync && sync.err ? sync.err : "Sin conectar. Cada persona conecta su app con su correo del equipo."; return; }
   const pend = Object.keys(sync.known||{}).length;
-  $("tmState").textContent = busyMsg || (sync.err ? sync.err : `Conectado como ${sync.nombre} (${sync.email})${sync.admin ? " · administrador" : ""}. ` + (sync.last ? `Última sincronización: ${hhmm(sync.last)} · ${pend} parada(s) en la nube.` : ""));
+  $("tmState").textContent = busyMsg || (sync.err ? sync.err : `Conectado como ${sync.nombre} (${sync.email})${sync.admin ? " · administrador" : ""}. ` + (sync.last ? `Última sincronización: ${hhmm(sync.last)} · ${pend} parada(s) en la nube.` : "") + (typeof ordenEstadoTxt === "function" ? ordenEstadoTxt() : ""));
   $("btnTeamTxt").textContent = sync.err ? "Equipo ⚠" : "Equipo";
   pintarChipSync();
   $("tmAdminBtn").hidden = !sync.admin;

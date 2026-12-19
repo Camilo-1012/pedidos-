@@ -607,6 +607,8 @@ function optimize(silent, opts){
         toast(`Ruta ordenada. Paradas pendientes numeradas en el orden nuevo: ${Math.min(...ns)} a ${Math.max(...ns)}. Si ya los escribiste en los paquetes, corrígelos.`);
       }
     }
+    // v3.14: un orden completo pedido por el repartidor se comparte con sus otros equipos (js/22-orden-sync.js).
+    if(!estable && typeof ordenPropio === "function") ordenPropio();
     if(pendingOpt){ pendingOpt = false; optimize(true, {estable: optEstable}); }
   });
   return optimizing;

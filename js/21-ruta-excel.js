@@ -164,6 +164,7 @@ function rxAplicar(){
   // el primer reacomodo automático reordenaba toda la ruta. Las que no venían en el archivo siguen como nuevas.
   const prev = state.suggestedIds || [], ya = new Set(prev), vivas = new Set(state.stops.map(s=>s.id));
   state.suggestedIds = [...prev, ...p.ids.filter(id=>!ya.has(id) && vivas.has(id))];
+  if(typeof ordenPropio === "function") ordenPropio();   // v3.14: también a los otros equipos
   save(); render();
   const nums = rxParadas().map(s=>s.num).filter(Boolean);
   toast(`Ruta tomada del Excel: paradas ${Math.min(...nums)} a ${Math.max(...nums)} en tu orden. La app no la vuelve a ordenar sola.`);
