@@ -48,7 +48,7 @@ function pintarMisPagos(){
   const L = filas.find(f => f.q === mpQ), d = L.datos;
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   const ini = String(d.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
-  const filasDia = d.dias.map(([dia, l, e, dv]) => `<tr class="mpFilaDia" data-dia="${esc(dia)}"><td><b>${esc(mpDiaTxt(dia))}</b></td><td class="n">${l}</td><td class="n">${e}</td><td class="n${dv ? " mpDev" : ""}">${dv}</td><td class="n">${cop(e * d.tarifa)}</td>
+  const filasDia = d.dias.map(([dia, l, e, dv, , vd]) => `<tr class="mpFilaDia" data-dia="${esc(dia)}"><td><b>${esc(mpDiaTxt(dia))}</b></td><td class="n">${l}</td><td class="n">${e}</td><td class="n${dv ? " mpDev" : ""}">${dv}</td><td class="n">${cop(vd != null ? vd : e * d.tarifa)}</td>
       <td class="c"><button type="button" class="small mpVerDia" data-dia="${esc(dia)}" aria-label="Ver la planilla del ${esc(mpDiaTxt(dia))}">Ver ›</button></td></tr>`).join("");
   $("mpBody").innerHTML = `${aviso}
     <label>Quincena<select id="mpQ">${filas.map(f => `<option value="${esc(f.q)}"${f.q === mpQ ? " selected" : ""}>${esc(f.datos.quincena)} · se paga el ${esc(mpDiaTxt(f.datos.pago))}</option>`).join("")}</select></label>
@@ -58,7 +58,7 @@ function pintarMisPagos(){
       <section class="plInfo">
         <div><span>Repartidor</span><b>${esc(d.nombre || USER.name)}</b></div>
         <div><span>Días con salida</span><b>${d.dias.length}</b></div>
-        <div><span>Tarifa</span><b>${cop(d.tarifa)} por entregada</b></div>
+        <div><span>Tarifa</span><b>${esc(mpTarifa(d))} por entregada</b></div>
         <div><span>Actualizado por la bodega</span><b>${esc(mpHora(d.gen || L.at))}</b></div>
       </section>
       <section class="plRes">${caja(d.llev, "llevó", "tot")}${caja(d.n, "entregó (se pagan)", "sal")}${caja(d.dev, "devolvió", "mpBoxDev")}${d.fal ? caja(d.fal, "faltantes") : ""}</section>
@@ -83,6 +83,8 @@ function pintarMisPagos(){
    valor. Los datos son los publicados por la bodega (los mismos de su «Planilla de pago del día»). Sin dirección ni datos
    del cliente: la copia publicada no los lleva. */
 const mpSalTxt = (sal, zona) => (sal ? sal + "ª salida" : "Sin número de salida") + (zona ? " · " + zona : "");
+// v3.11: la bodega publica las tarifas (general y Amazon) en tarTxt; las publicaciones anteriores solo traen la general.
+const mpTarifa = d => d.tarTxt || cop(d.tarifa);
 function pintarDiaMP(dia){
   const L = ((mpData() || {}).filas || []).find(f => f.q === mpQ); if(!L) return pintarMisPagos();
   const d = L.datos, dias = d.dias.map(x => x[0]), i = dias.indexOf(dia);
@@ -108,7 +110,7 @@ function pintarDiaMP(dia){
         <div><span>Repartidor</span><b>${esc(d.nombre || USER.name)}</b></div>
         <div><span>Se paga el</span><b>${esc(mpDiaTxt(d.pago))}</b></div>
         <div><span>Salidas</span><b>${esc([...grupos.keys()].join(" · ") || "—")}</b></div>
-        <div><span>Tarifa</span><b>${cop(d.tarifa)} por entregada</b></div>
+        <div><span>Tarifa</span><b>${esc(mpTarifa(d))} por entregada</b></div>
       </section>
       <section class="plRes">${caja(gs.length, "llevó", "tot")}${caja(ent, "entregó (se pagan)", "sal")}${caja(dev, "devolvió", "mpBoxDev")}${otras ? caja(otras, "otras (no se pagan)") : ""}${caja(cop(valor), "valor del día", "tot")}</section>
       <section class="plZonas"><h2>Por salida y zona</h2>
@@ -118,7 +120,7 @@ function pintarDiaMP(dia){
       <table class="plTb mpPlTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Cómo terminó</th><th class="n">Valor</th></tr></thead>
         <tbody>${filas || `<tr><td colspan="4" class="plVacio">Sin guías este día.</td></tr>`}
           <tr class="plTot"><td></td><td>Total del día</td><td>${ent} entregadas</td><td class="n">${cop(valor)}</td></tr></tbody></table>
-      <footer class="plPie">Se pagan solo las entregadas que salieron este día (${ent} × ${cop(d.tarifa)} = ${cop(valor)}). Las devueltas no se pagan. Liquidación de la bodega actualizada ${esc(mpHora(d.gen || L.at))}. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
+      <footer class="plPie">Se pagan solo las entregadas que salieron este día (${valor === ent * d.tarifa ? `${ent} × ${cop(d.tarifa)} = ` : `${ent} entregadas = `}${cop(valor)}). Las devueltas no se pagan. Liquidación de la bodega actualizada ${esc(mpHora(d.gen || L.at))}. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
     </div>
     <button type="button" id="mpVolver">← Volver a la quincena</button>`;
   $("mpDia").onchange = e => pintarDiaMP(e.target.value);

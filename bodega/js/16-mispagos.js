@@ -19,9 +19,10 @@ function snapLiq(rid, q){
   const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, s = resumenQuincena(rid, q), tarifa = tarifaActual(), filas = filasPago(rid, s);
   const desc = s.pendN ? descuentoAl(rid, q, s.pendN) : {n: 0, v: 0}, fp = fechaPago(q);
   const dias = new Map();
-  filas.forEach(x => { const o = dias.get(x.dia) || [x.dia, 0, 0, 0, 0]; o[1]++; if(x.paga) o[2]++; else if(x.cat === "dev") o[3]++; else o[4]++; dias.set(x.dia, o); });
+  // v3.11: [5] = valor del día (cada guía con la tarifa de su empresa: Amazon puede ir distinto).
+  filas.forEach(x => { const o = dias.get(x.dia) || [x.dia, 0, 0, 0, 0, 0]; o[1]++; if(x.paga){ o[2]++; o[5] += x.valor; } else if(x.cat === "dev") o[3]++; else o[4]++; dias.set(x.dia, o); });
   const pagos = s.pagos.filter(p => !s.pagos.some(x => x.anula === p.id) && !p.anula).map(p => [p.at, p.n, p.valor, txtPagoAj(p)]);
-  return {v: 1, rid, nombre: r.nombre, q, quincena: nombreQuincena(q), pago: diaDe(fp.toISOString()), tarifa,
+  return {v: 1, rid, nombre: r.nombre, q, quincena: nombreQuincena(q), pago: diaDe(fp.toISOString()), tarifa, tarTxt: txtTarifas(s.tar),
     n: s.n, valor: s.valor, pagN: s.pagN, pagV: s.pagV, pendN: s.pendN, pendV: Math.max(0, s.pendV - desc.v), descN: desc.n, descV: desc.v,
     demasN: demasDe(s), llev: s.llev, dev: s.dev, fal: s.fal, no: s.llevNo.length,
     dias: [...dias.values()].sort((a, b) => a[0].localeCompare(b[0])),

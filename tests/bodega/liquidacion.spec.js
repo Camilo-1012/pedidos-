@@ -170,7 +170,7 @@ test("liquidación por día de salida: lo liquidado al otro día cuenta el día 
   }, rid);
   // Llevados como el script de Supabase y las planillas: SD00000014 salió el 1 y se le volvió a registrar el 2 (cambio de
   // zona) → cuenta el 1 y el 2; la entrega cuenta en su última salida (el 2). SD00000015 salió con él el 1 pero la entregó John.
-  expect(r.dias).toEqual([["2026-12-01", 5, 3, 0], ["2026-12-02", 3, 3, 0], ["2026-12-03", 2, 2, 0]]);   // v3.08: + devueltas
+  expect(r.dias).toEqual([["2026-12-01", 5, 3, 0, 4800], ["2026-12-02", 3, 3, 0, 4800], ["2026-12-03", 2, 2, 0, 3200]]);   // v3.08: + devueltas · v3.11: + valor del día
   expect([r.n, r.llev]).toEqual([8, 10]);
   // Cuadre: llevados 10 = 8 entregadas + 1 volvió a salir con él + 1 la terminó otro. Igual desde la nube.
   expect(r.cuadre).toEqual([10, 8, 0, 0, 0, 1, 1, 0, true]);

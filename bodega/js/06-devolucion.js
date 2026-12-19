@@ -48,14 +48,14 @@ function quincenaPagada(rid, q){
 // Datos de la entrega que se va a corregir (antes de registrar): quién, cuándo y si su quincena ya se pagó.
 function datosNoDescargada(p){
   const rid = p.ultRid || p.rid, q = quincenaDe(salidaP(p));
-  return {rid, nombre: repNombre(rid), cuando: p.cerrado, q, pagada: !!rid && quincenaPagada(rid, q)};
+  return {rid, nombre: repNombre(rid), cuando: p.cerrado, q, pagada: !!rid && quincenaPagada(rid, q), t: typeof tarifaDe === "function" ? tarifaDe(p) : 0};
 }
 function registrarNoDescargada(p, motivo){
   const x = datosNoDescargada(p);
   const e = registrar("DEVUELTO", p.guia, {rid: x.rid, motivo: motivo || ND_MOTIVO, nd: true});
   return {...x, e};
 }
-const txtPagada = x => x.pagada ? ` · ⚠ la quincena ${nombreQuincena(x.q)} ya se le pagó: descuéntale ${pesos(tarifaActual())}` : "";
+const txtPagada = x => x.pagada ? ` · ⚠ la quincena ${nombreQuincena(x.q)} ya se le pagó: descuéntale ${pesos(x.t || tarifaActual())}` : "";
 const preguntaNoDescargada = (g, x) => `${g} figura entregada por ${x.nombre}${x.cuando ? " (" + fechaHora(x.cuando) + ")" : ""}. Si está aquí, no se entregó: es una devolución que no se descargó. ¿Registrarla como devuelta por ${x.nombre}?`;
 // Devoluciones no descargadas registradas para un repartidor (las del celular, sin las anuladas), la más reciente primero.
 function noDescargadasDe(rid){

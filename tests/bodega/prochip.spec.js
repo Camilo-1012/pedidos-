@@ -8,7 +8,7 @@ test("Bodega: guías ML + 9 números + MH salen como Prochip aunque el cargue se
   await A.entrar(page);
   expect(await page.evaluate(() => [empresaPorGuia("ML273991151MH"), empresaPorGuia("ML627663455MH"), empresaPorGuia("ML627663455MH0001"), empresaPorGuia("ML627663455XX0001"), empresaPorGuia("ML27399115MH"),
     empresaPorGuia("2615444602485191"), empresaPorGuia("6111726235551"), guiaRara("ML273991151MH"), EMPRESAS])).toEqual(
-    ["Prochip", "Prochip", "Prochip", "", "", "Xcargo", "iMile", false, ["Xcargo", "iMile", "Prochip", "Otra"]]);
+    ["Prochip", "Prochip", "Prochip", "", "", "Xcargo", "iMile", false, ["Xcargo", "iMile", "Prochip", "Amazon", "Otra"]]);
   await A.nuevoLote(page, "Xcargo", "L1");
   await page.click("#recScan");
   await A.leer(page, "ML273991151MH");

@@ -22,6 +22,7 @@
 .plBox.em-xcargo{border-color:#e8a317}.plBox.em-xcargo b{color:#b77d00}
 .plBox.em-imile{border-color:#1fa5c4}.plBox.em-imile b{color:#0e7f99}
 .plBox.em-prochip{border-color:#2e9e5b}.plBox.em-prochip b{color:#1e7a45}
+.plBox.em-amazon{border-color:#e07a1f}.plBox.em-amazon b{color:#a14a00}
 .plTb{width:calc(100% - 36px);margin:0 18px;border-collapse:collapse;font-size:13px}
 .plTb th{background:var(--pl-ink);color:#fff;text-align:left;padding:7px 6px;font-size:11px;letter-spacing:.05em;text-transform:uppercase}
 .plTb td{padding:6px;border-bottom:1px solid #e3e7e7;vertical-align:top}

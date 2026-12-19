@@ -17,7 +17,9 @@ const REPZ = new Map();
 const ZONAS = new Map();
 // v2.44: pagos por quincena y tarifa por entregado (catálogo, sin guía).
 const PAGOS = [];
-const TARIFA = {v: null, at: ""};     // zid → {zid, nombre, color, cl:[desde,hasta], kr:[desde,hasta], rid, activa} (ver js/10-zonas.js)
+const TARIFA = {v: null, at: ""};
+// v3.11: tarifa propia de una empresa (Amazon): emp → {v, at}. Llega en TARIFA {valorEmp: {Amazon: n}, valor: general}.
+const TARIFA_EMP = {};     // zid → {zid, nombre, color, cl:[desde,hasta], kr:[desde,hasta], rid, activa} (ver js/10-zonas.js)
 const LOTES = new Map();     // lid → {lid, nombre, emp, esperado, cerrado, at}
 let idb = null, idbFalla = false;
 
@@ -105,9 +107,16 @@ function aplicarCatalogo(e){
   } else if(e.tipo === "PAGO"){
     PAGOS.push({id: e.id, at: e.at, por: e.por, rid: d.rid, q: d.q, n: +d.n || 0, valor: +d.valor || 0, tarifa: +d.tarifa || 0, anula: d.anula || "",
       // v3.02: descuento de pagadas de más (descN/descV en el pago) y el ajuste que lo compensa en la quincena pagada de más (ajuste, de).
-      descN: +d.descN || 0, descV: +d.descV || 0, ajuste: !!d.ajuste, de: d.de || "", en: d.en || ""});
+      descN: +d.descN || 0, descV: +d.descV || 0, ajuste: !!d.ajuste, de: d.de || "", en: d.en || "",
+      // v3.11: cuántos de cada tarifa se pagaron ({"": n, Amazon: n}); los pagos anteriores son todos de la general.
+      porT: d.porT && typeof d.porT === "object" ? d.porT : null});
   } else if(e.tipo === "TARIFA"){
-    if(TARIFA.at <= e.at){ TARIFA.v = +d.valor; TARIFA.at = e.at; }
+    // v3.11: el evento de una tarifa por empresa trae también la general vigente en «valor» (así un celular con una
+    // versión anterior no cambia la general por error: la vuelve a poner igual).
+    if(d.valor != null && TARIFA.at <= e.at){ TARIFA.v = +d.valor; TARIFA.at = e.at; }
+    if(d.valorEmp && typeof d.valorEmp === "object") for(const [emp, v] of Object.entries(d.valorEmp)){
+      const x = TARIFA_EMP[emp]; if(!x || x.at <= e.at) TARIFA_EMP[emp] = {v: +v, at: e.at};
+    }
   } else if(e.tipo === "REP_ZONAS"){
     const x = REPZ.get(d.rid);
     if(!x || x.at <= e.at) REPZ.set(d.rid, {zids: Array.isArray(d.zids) ? d.zids : [], at: e.at});
