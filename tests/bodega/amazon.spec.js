@@ -19,6 +19,26 @@ test("Amazon: se reconoce por la guía aunque el cargue sea «Otra»", async ({ 
   expect(errs).toEqual([]);
 });
 
+test("Amazon: también CO + números + CA o PD (listado real del 21/12), al importar y lo que ya estaba como «Otra»", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await A.entrar(page);
+  const casos = {CO2681925CA: "Amazon", CO02708217PD: "Amazon", SKAMZUS0136305934: "Amazon", CO2681925: "", CO268192CA: "", CO2681925XX: "", CO2707589CASKAMZUS0135595407: "", ML273991151MH: "Prochip"};
+  expect(await page.evaluate(gs => Object.fromEntries(gs.map(g => [g, empresaPorGuia(g)])), Object.keys(casos))).toEqual(casos);
+  expect(await page.evaluate(() => { prefs.avisoRaras = true; const r = [guiaRara("CO2681925CA"), guiaRara("CO02708217PD"), guiaRara("CO2707589CASKAMZUS0135595407")]; prefs.avisoRaras = false; return r; })).toEqual([false, false, true]);
+  // Archivo sin encabezado (como el real): la primera fila también es una guía y no se pierde.
+  await page.click("#recManifiesto");
+  await page.setInputFiles("#imFile", {name: "21-12-2026 Amazon.csv", mimeType: "text/csv", buffer: Buffer.from("CO2681925CA\nSKAMZUS0136305934\nCO02708217PD\nCO2675714CA\nFVD\nCO2675714CA\n")});
+  await expect(page.locator("#imPaso2 .kpi").first()).toContainText("4");
+  await page.selectOption("#imProv", ""); await page.fill("#imProvN", "Amazon prov");
+  await page.selectOption("#imEmp", "Otra");
+  await page.click("#imOk");
+  expect(await page.evaluate(() => [...PAQ.values()].map(p => p.guia + " " + p.emp + " " + claseTarifa(p)).sort()))
+    .toEqual(["CO02708217PD Amazon Amazon", "CO2675714CA Amazon Amazon", "CO2681925CA Amazon Amazon", "SKAMZUS0136305934 Amazon Amazon"]);
+  // Guardada antes como «Otra» (versión anterior): pasa sola a Amazon.
+  expect(await page.evaluate(() => { registrar("RECIBIDO", "CO2685901CA", {emp: "Otra"}); return paq("CO2685901CA").emp; })).toBe("Amazon");
+  expect(errs).toEqual([]);
+});
+
 test("Amazon con tarifa propia: Pagos, pagar por clase, pendiente, deshacer, liquidación, día y «Mis pagos»", async ({ page }) => {
   const errs = A.vigilarErrores(page);
   await A.entrar(page);
@@ -99,6 +119,6 @@ test("sin Amazon todo queda igual: misma tarifa, mismo texto y pago sin clases n
 
 test("Ruta: SKAMZUS + números es Amazon y «Mis pagos» muestra el valor del día publicado", async ({ page }) => {
   await R.entrar(page);
-  expect(await page.evaluate(() => [empDeGuia("skamzus01318800123"), empDeGuia("SKAMZUS01318800123"), empDeGuia("2615444602485191")])).toEqual(["Amazon", "Amazon", "Xcargo"]);
+  expect(await page.evaluate(() => [empDeGuia("skamzus01318800123"), empDeGuia("SKAMZUS01318800123"), empDeGuia("2615444602485191"), empDeGuia("co2681925ca"), empDeGuia("CO02708217PD"), empDeGuia("CO2681925")])).toEqual(["Amazon", "Amazon", "Xcargo", "Amazon", "Amazon", ""]);
   expect(await page.evaluate(() => [mpTarifa({tarifa: 1600}), mpTarifa({tarifa: 1600, tarTxt: "$1.600 · Amazon $2.500"})])).toEqual(["$ 1.600", "$1.600 · Amazon $2.500"]);
 });
