@@ -455,3 +455,18 @@ body[data-app="bodega"] .cdAcc{position:sticky;bottom:0;background:var(--surface
 
 /* v3.05: «Salida actual» con tres botones: en el celular se acomodan en dos filas. */
 body[data-app="bodega"] .salAct .row{flex-wrap:wrap;justify-content:flex-end}
+
+/* v3.17: celulares del equipo (☰ → Equipo, solo administrador) y aviso en la cabecera */
+body[data-app="bodega"] #tmCels{scroll-margin-top:72px;margin-top:var(--sp-4);padding-top:var(--sp-4);border-top:1px solid var(--line)}
+body[data-app="bodega"] .celTitulo{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2)}
+body[data-app="bodega"] .celTitulo h3{margin:0}
+body[data-app="bodega"] .cels{list-style:none;margin:var(--sp-2) 0 0;padding:0;display:flex;flex-direction:column;gap:var(--sp-2)}
+body[data-app="bodega"] .cel{--c:var(--muted);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3);background:var(--surface);color:var(--ink);font-size:var(--fs-sm);line-height:1.45}
+body[data-app="bodega"] .cel-mal{--c:var(--bad)}
+body[data-app="bodega"] .cel-viejo,body[data-app="bodega"] .cel-pend{--c:var(--warn)}
+body[data-app="bodega"] .cel-ok{--c:var(--ok)}
+body[data-app="bodega"] .celCab{display:flex;justify-content:space-between;align-items:baseline;gap:var(--sp-2);flex-wrap:wrap;font-size:var(--fs-md)}
+body[data-app="bodega"] .celEst{color:var(--c);font-weight:600;font-size:var(--fs-sm)}
+body[data-app="bodega"] .celQue{font-weight:600}
+body[data-app="bodega"] header.top .celAviso{display:block;width:100%;min-height:44px;margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);text-align:left;font-size:var(--fs-sm);line-height:1.35;color:#ffd28a;background:rgba(255,210,138,.1);border:1px solid #ffd28a}
+body[data-app="bodega"] header.top .celAviso[hidden]{display:none}

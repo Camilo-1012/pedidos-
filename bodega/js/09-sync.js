@@ -47,7 +47,7 @@ function syncNow(manual){
   if(!syncOn()) return Promise.resolve();
   if(syncing) return syncing;
   if(!navigator.onLine){ if(manual) toast("Sin internet: se sincroniza cuando vuelva la señal."); return Promise.resolve(); }
-  syncing = doSync(manual).finally(() => { syncing = null; saveSync(); pintarSync(); });
+  syncing = doSync(manual).finally(() => { syncing = null; saveSync(); pintarSync(); if(typeof trasSincronizar === "function") trasSincronizar(); });   // v3.17: 17-celulares.js
   return syncing;
 }
 // v3.04: el servidor cancela una consulta que pasa de ~8 s («statement timeout», 57014). Un lote grande (un celular que
@@ -175,9 +175,11 @@ function pintarEquipo(){
     $("tmStat").textContent = (sync.last ? "Última sincronización: " + fechaHora(new Date(sync.last).toISOString()) : "Aún no sincroniza.") + (pend ? ` · ${pend} lectura(s) por subir.` : " · Todo subido.");
   }
   $("tmErr").textContent = (sync && sync.err) || "";
+  if(typeof pintarCelulares === "function") pintarCelulares();
 }
-$("btnTeam").onclick = () => { $("hdrMenu").hidden = true; pintarEquipo(); $("dlgTeam").showModal(); };
-$("syncChip").onclick = () => { pintarEquipo(); $("dlgTeam").showModal(); };
+function abrirEquipo(){ $("hdrMenu").hidden = true; pintarEquipo(); $("dlgTeam").showModal(); pintarCelulares(); leerCelulares(true); }
+$("btnTeam").onclick = abrirEquipo;
+$("syncChip").onclick = abrirEquipo;
 $("tmConnect").onclick = async () => {
   const e = $("tmEmail").value, p = $("tmPass").value;
   if(!e.trim() || !p){ $("tmErr").textContent = "Escribe el correo y la contraseña."; return; }

@@ -4,7 +4,7 @@
 const SB = "https://aptyzcodlubefqrscmvc.supabase.co";
 function agregarBodega(sb){
   const db = sb.db;
-  db.bod = { miembros: [{ user_id: "u-camilo", nombre: "Camilo", rol: "admin" }], eventos: [], seq: 0, vinculos: [], datos: new Map(), liq: new Map() };
+  db.bod = { miembros: [{ user_id: "u-camilo", nombre: "Camilo", rol: "admin" }], eventos: [], seq: 0, vinculos: [], datos: new Map(), liq: new Map(), cel: new Map() };
   const B = db.bod;
   const json = (route, status, body) => route.fulfill({ status, contentType: "application/json", body: body === undefined ? "" : JSON.stringify(body) });
   const uidDe = req => { const m = /Bearer tok-(.+)$/.exec(req.headers()["authorization"] || ""); return m ? m[1] : null; };
@@ -58,6 +58,19 @@ function agregarBodega(sb){
       if (B.sinLiq) return json(route, 404, { code: "PGRST202", message: "Could not find the function" });
       const r = miRid(uid); if (!r) return json(route, 200, []);
       return json(route, 200, [...B.liq.values()].filter(l => l.rid === r).sort((x, y) => y.q.localeCompare(x.q)).slice(0, 6).map(l => ({ q: l.q, datos: l.datos, at: l.at })));
+    }
+    // v3.17: estado de los equipos (celulares.sql): reporta cualquier miembro; la lista, solo un administrador.
+    if (path === "/rest/v1/rpc/bodega_reportar_celular" || path === "/rest/v1/rpc/bodega_celulares_estado"){
+      if (B.sinCel) return json(route, 404, { code: "PGRST202", message: "Could not find the function" });
+      if (path.endsWith("bodega_reportar_celular")){
+        if (!miembro(uid)) return json(route, 403, { code: "42501", message: "sin permiso" });
+        const x = JSON.parse(req.postData()).p; B.reportes = (B.reportes || 0) + 1; B.cel.set(x.dev, { ...x, cuenta: miembro(uid).nombre, visto: Date.now() }); return json(route, 204);
+      }
+      if (!admin(uid)) return json(route, 200, []);
+      const min = t => Math.floor((Date.now() - t) / 60000), viejos = new Map();
+      B.eventos.filter(e => e.dev && !B.cel.has(e.dev) && !/^(ruta-|sql)/.test(e.dev)).forEach(e => viejos.set(e.dev, e));
+      return json(route, 200, [...[...B.cel.values()].map(({ visto, ...x }) => ({ ...x, hace_min: min(visto), reporta: true })),
+        ...[...viejos.values()].map(e => ({ dev: e.dev, usuario: e.por, cuenta: null, equipo: null, ver: null, pend: 0, rech: 0, vieja_min: null, sinc_min: null, err: null, hace_min: min(new Date(e.srv_at).getTime()), reporta: false }))]);
     }
     if (path === "/rest/v1/rpc/bodega_cuentas_ruta") return json(route, 200, admin(uid) ? db.miembros.map(m => ({ user_id: m.user_id, nombre: m.nombre })) : []);
     if (path === "/rest/v1/rpc/bodega_mis_asignados"){

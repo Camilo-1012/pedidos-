@@ -49,6 +49,7 @@
     </div>
     <div class="upd" id="upd" hidden role="status"><span id="updTxt">Hay una versión nueva de la app.</span><button type="button" class="primary small" id="updBtn">Actualizar</button></div>
     <span class="net" id="net" hidden>Sin internet: la app sigue funcionando y sube las lecturas cuando vuelva la señal.</span>
+    <button type="button" class="celAviso" id="celAviso" hidden></button>
     <div class="stats">
       <button type="button" class="stat statBtn" id="stBodegaBox" title="Paquetes que llegaron y están en la bodega esperando salir. Toca para ver cuáles"><b id="stBodega">0</b><span>en bodega (nuevos)</span><small id="stSinEsc" class="stSub" hidden></small></button>
       <button type="button" class="stat statBtn" id="stDevBox" title="Paquetes que volvieron sin entregar. Toca para ver cuáles"><b id="stDev">0</b><span>devueltos en bodega</span></button>
@@ -306,6 +307,11 @@
       <p id="tmWho" style="margin:0"></p>
       <p class="hint" id="tmStat" role="status"></p>
       <div class="row"><button type="button" class="primary" id="tmSync">Sincronizar ahora</button><button type="button" class="danger" id="tmDisc">Desconectar</button></div>
+      <section id="tmCels" hidden aria-labelledby="celTit">
+        <div class="celTitulo"><h3 id="celTit">Celulares del equipo</h3><button type="button" class="small" id="celVer">Actualizar</button></div>
+        <p class="hint" id="celNota" role="status"></p>
+        <ul class="cels" id="celLista"></ul>
+      </section>
     </div>
     <p class="uerr" id="tmErr" role="alert"></p>
   </form>
