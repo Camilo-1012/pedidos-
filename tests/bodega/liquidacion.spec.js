@@ -28,7 +28,7 @@ test("liquidación: conteos claros, hoja imprimible, imagen, Excel y cálculo de
   await A.menu(page, "btnPagos");
   await page.locator("#pgQ").selectOption(await page.evaluate(() => quincenaDe(new Date().toISOString())));
   const jairo = page.locator(".pgCard", { hasText: "Jairo" });
-  await expect(jairo.locator(".pgCuenta")).toHaveText(/5\s*llevados\s*3\s*entregados\s*1\s*devueltos/);
+  await expect(jairo.locator(".pgOps tbody tr")).toHaveText([/Xcargo\s*5\s*3\s*1\s*1\s*\$4\.800/]);   // v3.18: llevó, entregó, devolvió, en ruta
   await expect(page.locator("#pgNubeAviso")).toHaveCount(0);
   await jairo.scrollIntoViewIfNeeded(); await CAP("liq-1-pagos");
 
@@ -123,7 +123,7 @@ test("llevados: no cuenta lo escaneado por error y pasado a otro el mismo día; 
   await A.menu(page, "btnPagos");
   await page.locator("#pgQ").selectOption(await page.evaluate(() => quincenaDe(new Date().toISOString())));
   const jairo = page.locator(".pgCard", { hasText: "Jairo" });
-  await expect(jairo.locator(".pgCuenta")).toContainText("3 llevados");
+  await expect(jairo.locator(".pgOps tbody tr").last().locator("td").nth(1)).toHaveText("3");
   await expect(jairo).toContainText("2 guía(s) escaneadas a su nombre por error");
   await jairo.locator("button", { hasText: "Liquidación" }).click();
   await expect(page.locator("#planilla .liqLlev tbody tr")).toHaveCount(3);

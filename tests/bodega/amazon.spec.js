@@ -64,14 +64,15 @@ test("Amazon con tarifa propia: Pagos, pagar por clase, pendiente, deshacer, liq
   // Sin tarifa de Amazon: paga la general (mismo valor que antes) y se ve el desglose.
   await expect(page.locator("#pgTarifaAmazon")).toHaveText("$1.600");
   await expect(card().locator(".pgValor")).toHaveText("$8.000");
-  await expect(card()).toContainText("5 entregado(s): 3 × $1.600 + 2 Amazon × $1.600");
+  await expect(card()).toContainText("2 × $1.600");
   // Tarifa de Amazon: $2.500; la general no cambia.
   page.once("dialog", d => d.accept("2500"));
   await page.locator("button[data-tarifa=Amazon]").click();
   await expect(page.locator("#pgTarifa")).toHaveText("$1.600");
   await expect(page.locator("#pgTarifaAmazon")).toHaveText("$2.500");
   await expect(card().locator(".pgValor")).toHaveText("$9.800");
-  await expect(card()).toContainText("5 entregado(s): 3 × $1.600 + 2 Amazon × $2.500");
+  await expect(card()).toContainText("2 × $2.500");
+  await expect(card().locator(".pgOps tbody tr")).toHaveText([/Xcargo\s*3\s*3\s*0\s*0\s*\$4\.800/, /Amazon\s*3\s*2\s*0\s*1\s*\$5\.000/, /Total\s*6\s*5\s*0\s*1\s*\$9\.800/]);
   // El evento lleva también la general vigente (un celular con versión anterior no la cambia).
   expect(await page.evaluate(() => [...EV.values()].filter(e => e.tipo === "TARIFA").map(e => e.d))).toEqual([{valor: 1600, valorEmp: {Amazon: 2500}}]);
   // Marcar pagado: guarda cuántos de cada tarifa.

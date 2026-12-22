@@ -260,10 +260,6 @@ button.bad{color:var(--bad);border-color:currentColor}
 /* v2.76: el tema visual de Bodega (colores, tipografía, componentes) está en bodega/tema.css. */
 
 /* v2.89: Pagos con conteos claros y liquidación de quincena */
-.pgCuenta{display:flex;flex-wrap:wrap;gap:6px}
-.pgCuenta span{border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:13px}
-.pgCuenta span b{font-size:15px;margin-right:2px}
-.pgCuenta span.ok{border-color:#2e7d4f;background:color-mix(in srgb,#2e7d4f 12%,transparent)}
 .liqTit{margin:6px 18px 6px;font:800 15px/1.2 var(--display);color:var(--pl-ink);text-transform:none}
 .liqNota{margin:0 18px 10px;font-size:13px;color:#333}
 .liqRes .plBox b{font-size:20px}
@@ -293,3 +289,34 @@ button.bad{color:var(--bad);border-color:currentColor}
 /* v3.09: «Publicar a todos en «Mis pagos»» en Pagos */
 .pgPubRow{align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 4px}
 .pgPubRow .hint{flex:1 1 220px;margin:0}
+/* v3.18: por operador (Xcargo, iMile, Amazon…) en la tarjeta de Pagos (.pgOps) y en la liquidación (.liqOps) */
+.pgOps{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
+.pgOps th{font-size:12px;font-weight:600;color:var(--muted);text-align:left;padding:4px 5px;border-bottom:1px solid var(--line)}
+.pgOps td{padding:8px 5px;border-bottom:1px solid var(--line);vertical-align:top}
+.pgOps .n{text-align:right;white-space:nowrap}
+.pgOps th:first-child,.pgOps td:first-child{padding-left:0}
+.pgOps th:last-child,.pgOps td:last-child{padding-right:0}
+.pgOps .opEnt{color:var(--ok);font-weight:700}
+.pgOps .cero{color:var(--muted);font-weight:400}
+.pgOps tr.plTot td{font-weight:700;border-bottom:0;border-top:2px solid var(--line-2,var(--line))}
+.opNom{font-weight:700;white-space:nowrap}
+.opNom::before{content:"";display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:6px;background:var(--em,#8a949e);-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.opVal small{display:block;font-size:12px;font-weight:400;opacity:.8}
+.pgCard .opNota{margin:0}
+.liqOps{margin-bottom:10px} .liqOps .opEnt{font-weight:800}
+.pgEstado{font-size:14px}
+@media (max-width:480px){ .pgOps{font-size:14px} .opNom::before{margin-right:4px}
+}
+/* Celular: la tabla completa no cabe en 360 px ni con valores de más de un millón; el operador va en su propia línea y
+   los números debajo, alineados con el encabezado. Al imprimir y en pantallas anchas, tabla normal. */
+@media screen and (max-width:480px){
+  .opTb,.opTb thead,.opTb tbody{display:block}
+  .opTb tr{display:grid;grid-template-columns:.8fr 1fr 1.15fr .95fr 1.8fr}
+  .opTb.opOtros tr{grid-template-columns:.7fr 1.05fr 1.2fr .8fr .8fr 1.85fr}
+  .opTb thead th:first-child{display:none}
+  .opTb td:first-child{grid-column:1/-1;border-bottom:0;padding-bottom:0}
+  .pgOps tr.plTot td:not(:first-child){border-top:0}
+  .opTb th,.opTb td{min-width:0;padding-left:2px;padding-right:2px}
+  .opTb th.n{white-space:normal;font-size:10px;letter-spacing:0;text-transform:none;align-self:end}
+  .opTb .opVal small{font-size:11px}
+}

@@ -27,7 +27,8 @@ test("pagos por quincena: entregados × $1.600, devueltos no se pagan, marcar pa
   await page.locator("#pgQ").selectOption(await page.evaluate(() => quincenaDe(new Date().toISOString())));
   const jairo = page.locator(".pgCard", { hasText: "Jairo" });
   await expect(jairo.locator(".pgValor")).toHaveText("$4.800");
-  await expect(jairo).toContainText("3 entregado(s) × $1.600 · 1 devuelto(s), no se pagan");
+  // v3.18: por operador: llevó 4, entregó 3, devolvió 1, en ruta 0.
+  await expect(jairo.locator(".pgOps tbody tr")).toHaveText([/Xcargo\s*4\s*3\s*1\s*0\s*\$4\.800\s*3 × \$1\.600/]);
   await expect(page.locator(".pgCard", { hasText: "John" }).locator(".pgValor")).toHaveText("$1.600");
   await expect(page.locator("#pgTot .kpi").first()).toContainText("4");
   // Marcar pagado a Jairo.

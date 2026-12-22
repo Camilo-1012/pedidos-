@@ -188,6 +188,36 @@ function pendienteTotal(rid){
   return {n, valor};
 }
 
+/* v3.18: POR OPERADOR (Xcargo, iMile, Prochip, Amazon…): cuántas llevó, entregó, devolvió, tiene en ruta y cuánto vale
+   cada uno. Sale de los mismos conteos de la quincena (llevDet y ent), así que cada columna suma el total de Pagos y de
+   la liquidación. «otros» = faltantes, volvieron a salir, las terminó otro, volvieron a la bodega (CAT_CORTO). */
+const CAT_CORTO = {fal: "faltantes", otraSalida: "volvieron a salir otro día", otro: "las terminó otro repartidor", bodega: "volvieron a la bodega sin registrar devolución"};
+function porOperador(s){
+  const m = new Map(), fila = e => m.get(e) || (m.set(e, {emp: e, llev: 0, ent: 0, dev: 0, ruta: 0, otros: 0, valor: 0, tarifa: tarifaClase(EMP_TARIFA.includes(e) ? e : "")}), m.get(e));
+  s.llevDet.forEach(x => { const o = fila(x.emp || ""); o.llev++; if(x.cat === "dev" || x.cat === "ruta") o[x.cat]++; else if(x.cat !== "ent") o.otros++; });
+  s.ent.forEach(p => { const o = fila(empPago(p)); o.ent++; o.valor += tarifaDe(p); });
+  return [...m.values()].sort((a, b) => (!a.emp) - (!b.emp) || EMPRESAS.indexOf(a.emp) - EMPRESAS.indexOf(b.emp));
+}
+const nomOperador = e => e === "Otra" ? "Otro operador" : e || "Sin operador";
+const totOperador = l => l.reduce((a, o) => { ["llev", "ent", "dev", "ruta", "otros", "valor"].forEach(k => a[k] += o[k]); return a; }, {llev: 0, ent: 0, dev: 0, ruta: 0, otros: 0, valor: 0});
+// Columnas: [campo, título]. «Otros» solo sale si hay alguno.
+const colsOperador = t => [["llev", "Llevó"], ["ent", "Entregó"], ["dev", "Devolvió"], ["ruta", "En ruta"], ...(t.otros ? [["otros", "Otros"]] : [])];
+// Lo que no se explica solo con la tabla: qué son «Otros» y entregadas sin despacho en la quincena.
+function notaOperador(s){
+  const c = s.cuadre, ot = Object.keys(CAT_CORTO).filter(k => c[k]).map(k => `${CAT_CORTO[k]} ${c[k]}`);
+  return [ot.length ? `Otros (no se pagan aquí): ${ot.join(" · ")}.` : "", c.sinSalida ? `${c.sinSalida} entregada(s) sin despacho registrado: se pagan, pero no están en «Llevó».` : ""].filter(Boolean).join(" ");
+}
+function htmlOperador(s, cls){
+  const l = porOperador(s); if(!l.length) return `<p class="hint" style="margin:0">Sin movimientos en esta quincena.</p>`;
+  const t = totOperador(l), cols = colsOperador(t), nota = notaOperador(s);
+  const celda = (o, k) => `<td class="n${k === "ent" ? " opEnt" : ""}${o[k] ? "" : " cero"}">${o[k]}</td>`;
+  return `<table class="opTb ${cls}${t.otros ? " opOtros" : ""}"><thead><tr><th>Operador</th>${cols.map(([, x]) => `<th class="n">${x}</th>`).join("")}<th class="n">Se paga</th></tr></thead>
+    <tbody>${l.map(o => `<tr data-emp="${esc(o.emp)}"><td><span class="opNom em-${esc(o.emp.toLowerCase())}">${esc(nomOperador(o.emp))}</span></td>${cols.map(([k]) => celda(o, k)).join("")}<td class="n opVal"><b>${pesos(o.valor)}</b>${o.ent ? `<small>${o.ent} × ${pesos(o.tarifa)}</small>` : ""}</td></tr>`).join("")}
+      ${l.length > 1 ? `<tr class="plTot"><td>Total</td>${cols.map(([k]) => celda(t, k)).join("")}<td class="n opVal"><b>${pesos(t.valor)}</b></td></tr>` : ""}</tbody></table>
+    ${nota ? `<p class="${cls.includes("plTb") ? "liqNota" : "hint"} opNota">${esc(nota)}</p>` : ""}`;
+}
+const textoOperador = s => porOperador(s).map(o => `• ${nomOperador(o.emp)}: llevó ${o.llev}, entregó ${o.ent}, devolvió ${o.dev}${o.ruta ? `, en ruta ${o.ruta}` : ""}${o.otros ? `, otros ${o.otros}` : ""} → ${o.ent} × ${pesos(o.tarifa)} = ${pesos(o.valor)}`).join("\n");
+
 let qSel = quincenaAPagar();
 /* v3.06: filtro por repartidor en Pagos. Solo en memoria (no en prefs): al volver a abrir la app se ven todos, para que
    nadie encuentre la lista filtrada sin darse cuenta. */
@@ -223,10 +253,9 @@ function abrirPagos(){
     <div class="pgLista">${filas.map(({r, s, t, sal}) => `
       <div class="pgCard" data-rid="${esc(r.rid)}">
         <div class="pgHead"><b>${esc(r.nombre)}</b><span class="pgValor">${pesos(s.valor)}</span></div>
-        <div class="pgCuenta"><span><b>${s.llev}</b> llevados</span><span class="ok"><b>${s.n}</b> entregados</span><span><b>${s.dev}</b> devueltos</span>${s.fal ? `<span><b>${s.fal}</b> faltantes</span>` : ""}</div>
-        <div class="hint">${txtEntregados(s.tar, s.n)}${s.dev ? ` · ${s.dev} devuelto(s), no se pagan` : ""}${s.enRuta ? ` · ${s.enRuta} en ruta ahora` : ""}</div>
-        <div class="hint">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : demasDe(s) ? "" : s.n ? " · ✓ al día" : ""}</div>
-        ${["fal", "ruta", "otraSalida", "otro", "bodega"].some(k => s.cuadre[k]) ? `<div class="hint pgCuadre">${esc(textoCuadre(s.cuadre))}</div>` : ""}
+        ${htmlOperador(s, "pgOps")}
+        <div class="hint pgEstado">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : demasDe(s) ? "" : s.n ? " · ✓ al día" : ""}</div>
+        ${s.enRuta !== s.cuadre.ruta ? `<div class="hint">En ruta ahora, contando otras quincenas: ${s.enRuta}.</div>` : ""}
         ${s.llevNo.length ? `<div class="hint">${s.llevNo.length} guía(s) escaneadas a su nombre por error (pasaron a otro el mismo día) no cuentan como llevadas.</div>` : ""}
         ${t.n > s.pendN ? `<div class="hint">Acumulado pendiente (todas las quincenas): <b>${t.n} = ${pesos(t.valor)}</b></div>` : ""}
         ${demasDe(s) ? `<div class="pgDemas">⚠ <b>Pagado de más en esta quincena: ${demasDe(s)} = ${pesos(demasDe(s) * tarifaPagada(s))}</b>. Se le pagaron y hoy ya no le cuentan como entregadas (volvieron a la bodega: devoluciones no descargadas).</div>` : ""}
@@ -355,7 +384,7 @@ function ridsAsignados(p){
 function conteosLocales(rid, q){
   const det = [], no = [];
   for(const p of indiceReps().asig.get(rid) || []){
-    for(const x of llevadasDeP(p, q)) if(x.rid === rid) (x.cuenta ? det : no).push({...x});
+    for(const x of llevadasDeP(p, q)) if(x.rid === rid) (x.cuenta ? det : no).push({...x, emp: x.emp || empPago(p)});   // v3.18: operador también si la guía no tiene formato conocido
   }
   det.sort((a, b) => a.at.localeCompare(b.at)); no.sort((a, b) => a.at.localeCompare(b.at));
   return {llev: det.length, det, no};
@@ -455,7 +484,7 @@ function resumenEventosQ(evs, q){
     const l = porGuia.get(g), salio = salidaDe(l, l.lastIndexOf(e));
     if(quincenaDe(salio) === q) de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, salio, porRep: !!e.d.por_rep});
   }
-  for(const evsG of porGuia.values()) for(const x of llevadasPorDia(evsG, q)){ const o = de(x.rid); if(x.cuenta) o.llev.add(x.guia + "|" + diaDe(x.at)); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
+  for(const evsG of porGuia.values()) for(const x of llevadasPorDia(evsG, q)){ x.emp = x.emp || emp.get(x.guia) || ""; const o = de(x.rid); if(x.cuenta) o.llev.add(x.guia + "|" + diaDe(x.at)); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
   m.forEach(x => { x.ent.sort((a, b) => a.salio.localeCompare(b.salio) || a.cerrado.localeCompare(b.cerrado)); x.det = (x.det || []).sort((a, b) => a.at.localeCompare(b.at)); x.no = (x.no || []).sort((a, b) => a.at.localeCompare(b.at)); });
   return m;
 }
@@ -507,7 +536,8 @@ function htmlLiq(d){
     <section class="plRes liqRes">${caja(d.s.llev, "llevados")}${caja(d.s.n, "entregados (se pagan)", "tot")}${caja(d.s.dev, "devueltos")}${d.s.fal ? caja(d.s.fal, "faltantes") : ""}${d.efect != null ? caja(d.efect + " %", "efectividad") : ""}</section>
     <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}${d.demas ? caja(pesos(d.demasV), "pagado de más", "demas") : ""}</section>
     ${d.demas ? `<p class="alerta">⚠ Pagado de más: ${d.demas} guía(s) = ${pesos(d.demasV)}. Se le pagaron y hoy ya no le cuentan como entregadas (volvieron a la bodega). Se descuentan en su próximo pago.${d.volvieron.length ? " Guías: " + d.volvieron.map(x => esc(x.p.guia)).join(", ") + "." : ""}</p>` : ""}
-    ${d.emp.length ? `<p class="liqNota">Entregados por empresa: ${d.emp.map(([e, n]) => `${esc(e || "Sin empresa")} ${n}`).join(" · ")}</p>` : ""}
+    <h2 class="liqTit">Por operador</h2>
+    ${htmlOperador(d.s, "plTb liqOps")}
     ${htmlCuadre(d)}
     <h2 class="liqTit">Por día de salida</h2>
     <table class="plTb liqDias"><thead><tr><th>Día</th><th class="n">Llevados</th><th class="n">Entregados</th><th class="n">Devueltos</th><th class="n">Valor</th></tr></thead>
@@ -551,6 +581,7 @@ function htmlCuadre(d){
 const textoCuadre = c => "Cuadre: " + CAT_ORDEN.filter(k => c[k]).map(k => `${CAT_TXT[k]} ${c[k]}`).join(" · ") + ` = ${c.llev} llevados`;
 const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincena: ${d.quincena} · se paga el ${d.diaPago}\n` +
   `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
+  (d.s.llev || d.s.n ? "Por operador:\n" + textoOperador(d.s) + "\n" : "") +
   textoCuadre(d.s.cuadre) + "\n" +
   `Valor: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
   (d.demas ? `⚠ Pagado de más: ${d.demas} = ${pesos(d.demasV)} (volvieron a la bodega; se descuentan en el próximo pago)\n` : "") +
@@ -560,6 +591,8 @@ function excelLiq(d){
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.mixto ? d.tarTxt : d.tarifa], [],
     ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
     ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], ...(d.demas ? [["Pagado de más (se descuenta)", d.demasV], ...d.volvieron.map(x => ["  " + x.p.guia, "volvió " + (x.volvio ? fechaHora(x.volvio) : "") + " · ahora: " + x.ahora])] : []), [],
+    ["Operador", "Llevó", "Entregó", "Devolvió", "En ruta", "Otros", "Tarifa", "Se paga"].map(v => ({v, b: true})), ...porOperador(d.s).map(o => [nomOperador(o.emp), o.llev, o.ent, o.dev, o.ruta, o.otros, o.tarifa, o.valor]),
+    (t => [{v: "Total", b: true}, ...[t.llev, t.ent, t.dev, t.ruta, t.otros, "", t.valor].map(v => ({v, b: true}))])(totOperador(porOperador(d.s))), [],
     [{v: "Cuadre de lo llevado", b: true}, {v: "Guías", b: true}], ...CAT_ORDEN.filter(k => d.s.cuadre[k] || k === "ent" || k === "dev").map(k => [CAT_TXT[k], d.s.cuadre[k]]),
     [{v: "Llevados (suma)", b: true}, {v: d.s.cuadre.llev, b: true}], ...(d.s.cuadre.sinSalida ? [["Entregadas sin despacho registrado", d.s.cuadre.sinSalida]] : []), [{v: "Se pagan", b: true}, {v: d.s.n, b: true}], [],
     ...(d.s.llevDet.some(REVISAR) ? [[{v: "Para revisar (no se le pagan)", b: true}], ["Guía", "Salió", "Qué pasó"].map(v => ({v, b: true})), ...d.s.llevDet.filter(REVISAR).map(x => [x.guia, fechaHora(x.at), x.fin]), []] : []),
@@ -580,7 +613,8 @@ function imagenLiq(d){
   const n = d.s.ent.length, K = Math.max(1, Math.min(3, Math.ceil(n / 25))), R = Math.max(1, Math.ceil(n / K));
   const P = 40, IZQ = 600, CW = 620, GAP = 28, RH = 44, CAB = 150;
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
-  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370;
+  const ops = porOperador(d.s), tOp = totOperador(ops);
+  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370 + (ops.length ? (ops.length + 1) * 44 + 100 : 0);
   const H = Math.max(900, CAB + 40 + 60 + R * RH + 80, altoIzq);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
@@ -602,6 +636,14 @@ function imagenLiq(d){
   txt(`Devueltas ${cc.dev}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 30;
   if(otros.length){ txt(otros.join(" · "), P, y, F(600, 19), "#8a4b00"); y += 30; }
   y += 16;
+  if(ops.length){   // v3.18: por operador, para que el repartidor vea cuántos llevó y entregó de cada uno
+    txt("Por operador", P, y, F(800, 24)); y += 14;
+    const cols = colsOperador(tOp), xV = P + IZQ - 12, x0 = P + 205, paso = (xV - 135 - x0) / Math.max(1, cols.length - 1);
+    const linea = (nom, o, f) => { txt(nom, P + 12, y + 30, F(700, 19)); cols.forEach(([k], i) => txt(o[k], x0 + i * paso, y + 30, F(k === "ent" ? 800 : f, 22), "#111", "right")); txt(pesos(o.valor), xV, y + 30, F(f, 22), "#111", "right"); y += 44; };
+    g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Operador", P + 12, y + 27, F(700, 15), "#fff"); cols.forEach(([, t], i) => txt(t, x0 + i * paso, y + 27, F(700, tOp.otros ? 13 : 15), "#fff", "right")); txt("Se paga", xV, y + 27, F(700, 15), "#fff", "right"); y += 40;
+    ops.forEach((o, i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } linea(nomOperador(o.emp), o, 500); });
+    g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); linea("Total", tOp, 800); y += 42;
+  }
   txt("Por día de salida", P, y, F(800, 24)); y += 14;
   const cL = P + IZQ - 330, cE = P + IZQ - 180;
   g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Llevados", cL, y + 28, F(700, 18), "#fff", "right"); txt("Entregados", cE, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;
