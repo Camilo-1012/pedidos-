@@ -1,0 +1,41 @@
+/* v3.20: «Planear en el mapa» (js/23-planear.js). Solo computador (≥ 1024 px); en el celular el botón no aparece. */
+#btnPlan{display:none}
+@media (min-width:1024px){#btnPlan{display:inline-flex}}
+body.planeando{overflow:hidden}
+#plan{position:fixed;inset:0;z-index:8;background:var(--bg);display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(500px,42%)}
+.pmTop{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;padding:10px 16px;background:#1c2321;color:#fff;border-bottom:4px solid var(--accent)}
+.pmTop h2{font-size:26px;text-transform:none}
+#pmKpi{display:flex;flex-wrap:wrap;gap:4px 24px}
+#pmKpi b{display:block;font:700 23px/1 var(--display);color:#f5c22e;font-variant-numeric:tabular-nums}
+#pmKpi span{font-size:13px;color:#d3dad7}
+.pmBtns{margin-left:auto;display:flex;gap:8px}
+#pmCerrar{background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+#pmMap{min-height:0;z-index:0;background:var(--line)}
+.pmLado{display:flex;flex-direction:column;min-height:0;background:var(--surface);border-left:1px solid var(--line)}
+.pmBar{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;padding:10px 12px;border-bottom:1px solid var(--line)}
+.pmBar label{width:auto}
+.pmBar .pmPart{flex:1 1 100%}
+.pmBar .pmPart input{width:100%}
+.pmBar select,.pmBar input{min-height:38px;padding:6px 8px;width:auto}
+.pmBar #pmMin{width:74px}
+.pmBar .pmSep{flex:1}
+#pmNota{margin:0;padding:8px 12px;font-size:14px;color:var(--muted);border-bottom:1px solid var(--line)}
+.pmTabla{flex:1;overflow-y:auto}
+.pmTabla table{width:100%;border-collapse:collapse;font-size:15px}
+.pmTabla th{position:sticky;top:0;z-index:1;background:var(--surface);text-align:left;font-size:13px;font-weight:600;color:var(--muted);padding:8px 6px;box-shadow:0 1px var(--line)}
+.pmTabla td{padding:5px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+.pmTabla tr>*:first-child{padding-left:12px}
+.pmTabla tbody tr{cursor:grab}
+.pmTabla tr.foco td{background:color-mix(in srgb,var(--accent) 24%,transparent)}
+.pmTabla tr.mueve{opacity:.45}
+.pmTabla tr.arriba td{box-shadow:inset 0 3px var(--accent)}
+.pmTabla tr.abajo td{box-shadow:inset 0 -3px var(--accent)}
+.pmNum{width:58px;min-height:36px;padding:4px;text-align:center;font-weight:600}
+.pmDir{overflow-wrap:anywhere}
+button.pmVer{display:block;min-height:0;padding:2px 0;border:0;background:none;text-align:left;font-weight:600}
+.pmSub{display:block;font-size:13px;color:var(--muted)}
+.pmC{text-align:center}.pmR{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pmMv{white-space:nowrap}.pmMv button{min-height:36px;padding:4px 10px;margin-right:4px}
+.pmPin{height:28px;min-width:28px;padding:0 4px;display:flex;align-items:center;justify-content:center;border-radius:14px;background:#1c2321;color:#fff;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5);font:600 13px var(--body);white-space:nowrap}
+.pmPin.est{border:2px dashed #ffb04d}
+.pmPin.foco{background:#f2b705;color:#1c2321;border-color:#1c2321}

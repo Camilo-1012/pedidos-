@@ -256,6 +256,7 @@ function render(){
   renderLearn();
   renderPace();
   if(typeof renderDrive === "function") renderDrive();
+  if(typeof renderPlan === "function") renderPlan();   // v3.20: pantalla «Planear en el mapa» (computador)
   const outZ = state.stops.filter(s=>s.status!=="done" && zoneIssue(s)).length;
   $("zoneInfo").hidden = !outZ;
   $("zoneInfo").textContent = outZ ? `${outZ} parada(s) fuera de tu zona de trabajo (${zone().name}). Revisa si la dirección está bien escrita.` : "";

@@ -37,6 +37,7 @@ function ordenDatos(at){
 // Hay algo en curso que no se debe mover bajo los dedos del repartidor.
 function ordenOcupado(){
   return !!(typeof optimizing !== "undefined" && optimizing) || !!(typeof tocando !== "undefined" && tocando) ||
+    !!(typeof pmArrastra !== "undefined" && pmArrastra) ||   // v3.20: arrastrando una fila en «Planear en el mapa»
     ["dlgPuesto", "dlgRutaXls"].some(id=>{ const d = document.getElementById(id); return d && d.open; });
 }
 // v3.15: si solo está recalculando (pedido nuevo, GPS, señal), se espera a que termine en vez de dejarlo para después:

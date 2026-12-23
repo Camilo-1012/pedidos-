@@ -16,6 +16,7 @@
 <title>Ruta de Entregas Bogotá</title>
 <link rel="stylesheet" href="css/app.css">
 <link rel="stylesheet" href="css/planilla.css">
+<link rel="stylesheet" href="css/planear.css">
 </head>
 <body>
 <header class="top">
@@ -186,6 +187,7 @@
       <h2 id="hMap">Mapa del recorrido</h2>
       <button type="button" class="small" id="btnMap">Ver</button>
     </div>
+    <button type="button" class="primary" id="btnPlan">Planear en el mapa</button>
     <div id="mapWrap" hidden>
       <div id="lmap" hidden></div>
       <canvas id="map" style="width:100%;display:block;border-radius:8px;background:var(--bg)" aria-label="Mapa esquemático de la ruta"></canvas>
@@ -758,6 +760,29 @@
     </div>
   </form>
 </dialog>
+
+<!-- v3.20: planear la ruta en el computador (js/23-planear.js) -->
+<div id="plan" role="dialog" aria-labelledby="pmTit" hidden>
+  <div class="pmTop">
+    <h2 id="pmTit">Planear ruta</h2>
+    <div id="pmKpi"></div>
+    <span class="pmBtns"><button type="button" class="primary" id="pmOrdenar">Ordenar ruta</button><button type="button" id="pmCerrar">Cerrar</button></span>
+  </div>
+  <div id="pmMap" aria-label="Mapa de la ruta"></div>
+  <div class="pmLado">
+    <div class="pmBar">
+      <label for="pmStart" class="pmPart">Punto de partida<input id="pmStart" placeholder="Ej: Calle 134 # 45-10" autocomplete="off"></label>
+      <label for="pmVeh">Vehículo<select id="pmVeh"><option value="moto">Moto</option><option value="carro">Carro</option><option value="pie">A pie</option></select></label>
+      <label for="pmSale">Hora de salida<input type="time" id="pmSale"></label>
+      <label for="pmMin">Min. por entrega<input type="number" id="pmMin" min="0" max="60" step="0.5"></label>
+      <span class="pmSep"></span>
+      <button type="button" class="small" id="pmAjustar">Ver toda</button>
+      <button type="button" class="small" id="pmDeshacer">Deshacer</button>
+    </div>
+    <p id="pmNota" aria-live="polite"></p>
+    <div class="pmTabla"><table><thead><tr><th>Puesto</th><th>Dirección</th><th>Paq.</th><th>Trayecto</th><th>Llegas</th><th>Mover</th></tr></thead><tbody id="pmTb"></tbody></table></div>
+  </div>
+</div>
 
 <div class="toast" id="toast" role="status"></div>
 
