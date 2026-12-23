@@ -11,7 +11,7 @@
 "use strict";
 const PM_KEY = "rutaEntregas.plan.v1", PM_ANCHO = 1024, PM_ESPERA = 900, PM_EXTRA = 90, PM_DESHACER = 40;
 let pmPref = Object.assign({min: 4}, store.get(PM_KEY) || {});
-let PMAP = null, PMCAPA = null, pmFoco = null, pmFirma = "", pmMapaFirma = "", pmArrastra = null, pmAviso = false, pmUbicando = "", pmTimer = null, pmReloj = null;
+let PMAP = null, PMCAPA = null, pmFoco = null, pmFirma = "", pmMapaFirma = "", pmArrastra = null, pmAviso = false, pmUbicando = "", pmTimer = null, pmReloj = null, pmCalculo = null;
 const pmTrazos = new Map(), pmPila = [];   // trazos ya pedidos (clave → {geom, tramos}) y órdenes anteriores
 let pmFallo = "";                          // clave del último trazado que no respondió (no se insiste con el mismo orden)
 const pmAbierto = ()=>!$("plan").hidden;
@@ -77,6 +77,8 @@ function pmPrepararTrazo(T){
 /* ---- Pintar (la llama render() en cada cambio; si la pantalla está cerrada no hace nada) ---- */
 function renderPlan(){
   if(!$("plan") || !pmAbierto()) return;
+  // Si se está calculando la ruta, se repinta al terminar (una vez por cálculo, dure lo que dure).
+  if(optimizing && optimizing !== pmCalculo){ const c = pmCalculo = optimizing; c.finally(()=>setTimeout(()=>{ if(pmCalculo === c) pmCalculo = null; renderPlan(); }, 0)); }
   numerar();
   const lista = pmParadas(), T = pmTramos(lista), filas = [];
   let t = pmSalida(), man = 0, metros = 0, ant = null;
@@ -249,9 +251,9 @@ function abrirPlan(){
   $("plan").hidden = false; document.body.classList.add("planeando");
   for(const el of document.querySelectorAll("header.top, main, .toolbar")) el.inert = true;
   renderPlan(); pmAjustar(); $("pmCerrar").focus();
-  // Avance de «Ordenar ruta»: el cálculo cambia el texto sin repintar; al terminar se repinta una vez.
-  let calc = false; clearInterval(pmReloj);
-  pmReloj = setInterval(()=>{ if(optimizing) $("pmNota").textContent = "Calculando la ruta… " + (state.routeNote || ""); else if(calc) renderPlan(); calc = !!optimizing; }, 400);
+  // Avance de «Ordenar ruta»: el cálculo cambia el texto sin repintar.
+  clearInterval(pmReloj);
+  pmReloj = setInterval(()=>{ if(optimizing) $("pmNota").textContent = "Calculando la ruta… " + (state.routeNote || ""); }, 400);
   pmUbicar();
 }
 function cerrarPlan(){

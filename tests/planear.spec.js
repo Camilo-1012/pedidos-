@@ -13,8 +13,10 @@ async function calles(page, pedidas = [], falla = () => false){
   await page.context().route(/tile\.openstreetmap\.org/, r => r.fulfill({ contentType: "image/png", headers: { "access-control-allow-origin": "*" }, body: PNG }));
   await page.context().route(/routing\.openstreetmap\.de|router\.project-osrm\.org/, r => {
     const u = r.request().url(); pedidas.push(u);
-    if(!u.includes("/route/") || falla()) return r.abort();
+    if(falla()) return r.abort();
     const c = u.split("/").pop().split("?")[0].split(";").map(p => p.split(",").map(Number));
+    if(u.includes("/table/")){ const m = f => c.map(a => c.map(b => Math.round((Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1])) * f)));
+      return r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ code: "Ok", durations: m(2e4), distances: m(1e5) }) }); }
     r.fulfill({ contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: JSON.stringify({ code: "Ok",
       routes: [{ geometry: { coordinates: c }, legs: c.slice(1).map(() => ({ duration: 60, distance: 500 })) }] }) });
   });
@@ -124,6 +126,17 @@ test("tiempos: calles reales, minutos por entrega, moto y carro; sin repetir ped
   await expect(page.locator("#pmKpi")).toContainText("≈");
   caido = false; await page.click("#pmDeshacer"); await expect(page.locator("#pmKpi")).toContainText("2,5km");   // el orden ya pedido sale de la caché
   await page.click("#pmCerrar"); await abrir(page); await expect(page.locator("#pmMin")).toHaveValue("6");
+  expect(errs).toEqual([]);
+});
+
+test("«Ordenar ruta» desde el mapa: aunque el cálculo sea muy rápido, al terminar quedan los tiempos por calles reales", async ({ page }) => {
+  const errs = vigilarErrores(page); await preparar(page, { real: true }); await calles(page); await abrir(page);
+  for(let i = 0; i < 2; i++){
+    await page.click("#pmOrdenar"); await page.waitForFunction(() => !optimizing);
+    await expect(page.locator("#pmNota")).toContainText("Recorrido por calles reales", { timeout: 8000 });
+    await expect(page.locator("#pmKpi")).not.toContainText("≈");
+  }
+  expect(await page.evaluate(() => state.route.mode)).toBe("real");
   expect(errs).toEqual([]);
 });
 
