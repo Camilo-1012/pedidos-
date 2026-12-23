@@ -153,7 +153,7 @@ test("sin internet se puede abrir, ver y mover; lo que no tiene ubicación sale 
   expect(errs.filter(e => !/importScripts/.test(e))).toEqual([]);   // el lector de etiquetas puede estar cargándose al cortar la señal
 });
 
-test("el orden hecho en el computador llega al celular; en el celular no sale el botón", async ({ browser }) => {
+test("el orden hecho en el computador llega al celular", async ({ browser }) => {
   test.setTimeout(120000); const sb = crearSupabase(), eq = [];
   for(const pc of [true, false]){
     const ctx = await browser.newContext(pc ? { viewport: { width: 1366, height: 768 }, userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/124" } : { ...devices["Pixel 7"] });
@@ -162,7 +162,7 @@ test("el orden hecho en el computador llega al celular; en el celular no sale el
     eq.push({ page, errs });
   }
   const [pc, cel] = eq, sinc = e => e.page.evaluate(() => syncNow(true)), guias = e => e.page.evaluate(() => state.stops.filter(s => s.status !== "done" && !s.example).map(s => s.guia + ":" + s.num).join(" "));
-  await cel.page.click("#btnMenu"); await expect(cel.page.locator("#btnUser")).toBeVisible(); await expect(cel.page.locator("#btnPlan")).toBeHidden(); await cel.page.click("#btnMenu");
+  await cel.page.click("#btnMenu"); await expect(cel.page.locator("#btnUser")).toBeVisible(); await expect(cel.page.locator("#btnPlan")).toBeVisible(); await cel.page.click("#btnMenu");
   await pc.page.evaluate(d => { d.forEach(([addr], i) => state.stops.push(mkStop({ addr, guia: "400000000000000" + (i + 1) }))); save(); render(); }, DIRS);
   await sinc(pc); await sinc(cel); await cel.page.waitForFunction(() => !optimizing);
   await abrir(pc.page);
@@ -177,4 +177,39 @@ test("el orden hecho en el computador llega al celular; en el celular no sale el
   expect(await guias(pc)).toBe(await guias(cel));
   expect(await pc.page.$$eval("#pmTb tr", f => f.map(t => t.querySelector(".pmSub").textContent + ":" + t.querySelector(".pmNum").value).join(" "))).toBe(await guias(cel));
   for(const e of eq) expect(e.errs).toEqual([]);
+});
+
+test.describe("en el celular (v3.21)", () => {
+  const P7 = { ...devices["Pixel 7"] }; delete P7.defaultBrowserType; test.use(P7);
+  test("mapa arriba y lista abajo sin desbordar; mover con toques; opciones recogidas; mapa grande; cerrar", async ({ page }) => {
+    const errs = vigilarErrores(page); await calles(page); await preparar(page); await abrir(page);
+    const caja = s => page.locator(s).boundingBox(), W = page.viewportSize();
+    for(const w of [W.width, 360]){
+      await page.setViewportSize({ width: w, height: w === 360 ? 640 : W.height });
+      const m = await caja("#pmMap"), l = await caja(".pmTabla");
+      expect(m.y + m.height).toBeLessThanOrEqual(l.y); expect(m.height).toBeGreaterThan(130); expect(l.height).toBeGreaterThan(130);
+      const fuera = await page.$$eval("#plan button, #plan input, #plan select, #plan td, #pmKpi div", (els, w) => els.filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > w + 1 || r.left < -1); }).map(e => e.id || e.className), w);
+      expect(fuera).toEqual([]);
+      const b = await caja('#pmTb tr >> nth=0 >> [data-mv="1"]'); expect(b.width).toBeGreaterThanOrEqual(44); expect(b.height).toBeGreaterThanOrEqual(44);
+    }
+    await page.setViewportSize(W);
+    expect(await page.getAttribute("#pmTb tr", "draggable")).toBe("false");
+    await page.locator('#pmTb tr[data-id="p1"] [data-mv="1"]').tap();
+    expect(await orden(page)).toBe("p2:1 p3:2 p1:3 p4:4 p5:5 p6:6");
+    await page.fill('#pmTb tr[data-id="p6"] .pmNum', "1"); await page.keyboard.press("Enter");
+    expect((await orden(page)).startsWith("p6:1 p2:2")).toBe(true);
+    await page.locator("#pmDeshacer").tap(); expect(await orden(page)).toBe("p2:1 p3:2 p1:3 p4:4 p5:5 p6:6");
+    await page.locator(".pmPin", { hasText: "6" }).tap();
+    await expect(page.locator("#pmTb tr.foco")).toHaveAttribute("data-id", "p6"); await expect(page.locator("#pmTb tr.foco")).toBeInViewport();
+    await expect(page.locator("#pmStart")).toBeHidden(); await page.locator("#pmOpc").tap(); await expect(page.locator("#pmStart")).toBeVisible();
+    await page.locator("#pmOpc").tap(); const antes = (await caja("#pmMap")).height; await page.locator("#pmGrande").tap();
+    expect((await caja("#pmMap")).height).toBeGreaterThan(antes * 1.4);
+    // Acostado: lado a lado
+    await page.setViewportSize({ width: 860, height: 390 }); const m = await caja("#pmMap"), l = await caja(".pmLado"); expect(m.x + m.width).toBeLessThanOrEqual(l.x + 1);
+    await page.setViewportSize(W); await page.locator("#pmCerrar").tap(); await expect(page.locator("#plan")).toBeHidden();
+    await expect(page.locator("#list li.stop")).toHaveCount(6);
+    // «Atrás» del celular cierra la pantalla sin salir de la app
+    await abrir(page); await page.goBack(); await expect(page.locator("#plan")).toBeHidden(); await expect(page.locator("#list li.stop")).toHaveCount(6);
+    expect(errs).toEqual([]);
+  });
 });

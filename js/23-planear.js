@@ -1,5 +1,6 @@
-/* v3.20: «Planear en el mapa» (solo computador, ≥ 1024 px): mapa grande con las paradas numeradas y, al lado, la tabla
-   para revisar y mover la ruta. No calcula un orden distinto: usa «Ordenar ruta», aplicarOrdenManual y moverAPuesto
+/* v3.20: «Planear en el mapa»: mapa grande con las paradas numeradas y, al lado, la tabla para revisar y mover la ruta.
+   v3.21: también en el celular (mapa arriba y lista abajo; css/planear.css): se mueve con ▲▼ o el número, sin arrastrar.
+   No calcula un orden distinto: usa «Ordenar ruta», aplicarOrdenManual y moverAPuesto
    (js/02-ruta.js), así que se cumplen las mismas reglas (misma dirección junta, números fijos con la ruta en curso) y el
    orden viaja a los otros equipos con ordenPropio (js/22-orden-sync.js).
    - Trazado, km y minutos: un solo pedido /route al servidor de calles cuando el orden cambia (con espera y caché). Sin
@@ -9,7 +10,8 @@
    - Preferencias en este equipo (rutaEntregas.plan.v1); no se sincronizan.
    Ley 1581: en la pantalla no salen nombre, teléfono ni notas; al servidor de calles solo van coordenadas (como siempre). */
 "use strict";
-const PM_KEY = "rutaEntregas.plan.v1", PM_ANCHO = 1024, PM_ESPERA = 900, PM_EXTRA = 90, PM_DESHACER = 40;
+const PM_KEY = "rutaEntregas.plan.v1", PM_ESPERA = 900, PM_EXTRA = 90, PM_DESHACER = 40;
+const pmMouse = matchMedia("(pointer: fine)");   // arrastrar filas solo con mouse: con el dedo chocaría con deslizar la lista
 let pmPref = Object.assign({min: 4}, store.get(PM_KEY) || {});
 let PMAP = null, PMCAPA = null, pmFoco = null, pmFirma = "", pmMapaFirma = "", pmArrastra = null, pmAviso = false, pmUbicando = "", pmTimer = null, pmReloj = null, pmCalculo = null;
 const pmTrazos = new Map(), pmPila = [];   // trazos ya pedidos (clave → {geom, tramos}) y órdenes anteriores
@@ -117,12 +119,12 @@ function pmTabla(filas){
     const p = pmPos(s), chips = [];
     if(!p) chips.push("Revisar dirección"); else if(!p.exacta) chips.push("Ubicación aproximada");
     if(s.status === "fail") chips.push("No estaba"); if(zoneIssue(s)) chips.push("Fuera de zona");
-    const sub = [(s.unit || "").trim() ? unitText(s) : "", guias(s).join(", ")].filter(Boolean).join(" · ");
-    return `<tr draggable="true" data-id="${esc(s.id)}" class="${pmFoco === s.id ? "foco" : ""}">
-      <td><input type="number" class="pmNum" min="1" value="${s.num || ""}" aria-label="Puesto de ${esc(s.label || s.addr)}"></td>
+    const sub = [(s.qty || 1) > 1 ? s.qty + " paquetes" : "", (s.unit || "").trim() ? unitText(s) : "", guias(s).join(", ")].filter(Boolean).join(" · ");
+    return `<tr draggable="${pmMouse.matches}" data-id="${esc(s.id)}" class="${pmFoco === s.id ? "foco" : ""}">
+      <td><input type="number" class="pmNum" inputmode="numeric" min="1" value="${s.num || ""}" aria-label="Puesto de ${esc(s.label || s.addr)}"></td>
       <td class="pmDir"><button type="button" class="pmVer">${esc(s.label || s.addr || "Falta la dirección")}</button>${sub ? `<span class="pmSub">${esc(sub)}</span>` : ""}${chips.map(c=>`<span class="chip warn">${c}</span>`).join(" ")}</td>
       <td class="pmC">${s.qty || 1}</td>
-      <td class="pmR">${junta ? "misma dirección" : `${(tr.m / 1000).toFixed(1).replace(".", ",")} km<br>${pmDur(tr.seg)}`}</td>
+      <td class="pmR">${junta ? "misma dirección" : `<span>${(tr.m / 1000).toFixed(1).replace(".", ",")} km</span> <span>${pmDur(tr.seg)}</span>`}</td>
       <td class="pmR">${pmHora(llega)}</td>
       <td class="pmMv"><button type="button" data-mv="-1" aria-label="Subir">▲</button><button type="button" data-mv="1" aria-label="Bajar">▼</button></td></tr>`;
   }).join("");
@@ -243,27 +245,37 @@ async function pmUbicar(){
   pmUbicando = ""; render(); if(pmAbierto()) pmAjustar();
 }
 function abrirPlan(){
-  if(innerWidth < PM_ANCHO) return toast("Esta pantalla es para el computador.");
   if(tocando) return toast("Termina o cancela «Orden manual» primero.");
   const d = new Date(); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5);
   $("pmSale").value = String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   $("pmMin").value = pmPref.min; pmPila.length = 0; pmFirma = pmMapaFirma = pmFallo = ""; pmFoco = null; pmAviso = false;
-  $("plan").hidden = false; document.body.classList.add("planeando");
+  pmVista(false, false); $("plan").hidden = false; document.body.classList.add("planeando");
   for(const el of document.querySelectorAll("header.top, main, .toolbar")) el.inert = true;
+  try{ history.pushState({plan: 1}, ""); }catch(e){}   // «Atrás» del celular cierra esta pantalla, no la app
   renderPlan(); pmAjustar(); $("pmCerrar").focus();
   // Avance de «Ordenar ruta»: el cálculo cambia el texto sin repintar.
   clearInterval(pmReloj);
   pmReloj = setInterval(()=>{ if(optimizing) $("pmNota").textContent = "Calculando la ruta… " + (state.routeNote || ""); }, 400);
   pmUbicar();
 }
-function cerrarPlan(){
+function cerrarPlan(porAtras){
   if(!pmAbierto()) return;
   clearTimeout(pmTimer); clearInterval(pmReloj); pmArrastra = null; $("plan").hidden = true; document.body.classList.remove("planeando");
   for(const el of document.querySelectorAll("header.top, main, .toolbar")) el.inert = false;
+  if(porAtras !== true && history.state && history.state.plan){ try{ history.back(); }catch(e){} }
   $("btnMenu").focus();   // el botón está dentro del menú, que ya se cerró
 }
+// Celular: las opciones (partida, vehículo, hora, minutos) van recogidas y el mapa se puede agrandar.
+function pmVista(opc, grande){
+  const p = $("plan"); p.classList.toggle("conOpc", opc); p.classList.toggle("grande", grande);
+  $("pmOpc").setAttribute("aria-expanded", String(opc)); $("pmGrande").setAttribute("aria-pressed", String(grande));
+  $("pmGrande").textContent = grande ? "Ver más lista" : "Mapa grande";
+}
+$("pmOpc").onclick = ()=>pmVista(!$("plan").classList.contains("conOpc"), false);
+$("pmGrande").onclick = ()=>{ pmVista(false, !$("plan").classList.contains("grande")); pmAjustar(); };
 $("btnPlan").onclick = abrirPlan;
-$("pmCerrar").onclick = cerrarPlan;
+$("pmCerrar").onclick = ()=>cerrarPlan();
+addEventListener("popstate", ()=>{ if(pmAbierto()) cerrarPlan(true); });
 $("pmAjustar").onclick = pmAjustar;
 $("pmDeshacer").onclick = pmDeshacerUno;
 $("pmOrdenar").onclick = ()=>{ pmGuardar(); $("btnSort").click(); renderPlan(); };   // mismas preguntas y mismo cálculo de siempre
@@ -272,7 +284,7 @@ $("pmVeh").addEventListener("change", e=>$({moto: "vehMoto", pie: "vehPie"}[e.ta
 $("pmStart").addEventListener("change", e=>{ $("start").value = e.target.value.trim(); $("start").dispatchEvent(new Event("change")); });
 $("pmSale").addEventListener("change", ()=>renderPlan());
 $("pmMin").addEventListener("change", e=>{ const v = parseFloat(String(e.target.value).replace(",", ".")); if(v >= 0 && v <= 60){ pmPref.min = v; store.set(PM_KEY, pmPref); } e.target.value = pmPref.min; renderPlan(); });
-addEventListener("resize", ()=>{ if(!pmAbierto()) return; if(innerWidth < PM_ANCHO) cerrarPlan(); else if(PMAP) PMAP.invalidateSize(); });
+addEventListener("resize", ()=>{ if(pmAbierto() && PMAP) PMAP.invalidateSize(); });
 addEventListener("online", ()=>{ pmFallo = ""; if(pmAbierto()) renderPlan(); });
 document.addEventListener("keydown", e=>{ if(e.key === "Escape" && pmAbierto() && !document.querySelector("dialog[open]") && $("lock").hidden) cerrarPlan(); });
 $("pmTb").addEventListener("click", e=>{

@@ -761,7 +761,7 @@
   </form>
 </dialog>
 
-<!-- v3.20: planear la ruta en el computador (js/23-planear.js) -->
+<!-- v3.20: planear la ruta en el mapa (js/23-planear.js); v3.21: también en el celular -->
 <div id="plan" role="dialog" aria-labelledby="pmTit" hidden>
   <div class="pmTop">
     <h2 id="pmTit">Planear ruta</h2>
@@ -771,6 +771,8 @@
   <div id="pmMap" aria-label="Mapa de la ruta"></div>
   <div class="pmLado">
     <div class="pmBar">
+      <button type="button" class="small pmMovil" id="pmOpc" aria-expanded="false">Opciones</button>
+      <button type="button" class="small pmMovil" id="pmGrande" aria-pressed="false">Mapa grande</button>
       <label for="pmStart" class="pmPart">Punto de partida<input id="pmStart" placeholder="Ej: Calle 134 # 45-10" autocomplete="off"></label>
       <label for="pmVeh">Vehículo<select id="pmVeh"><option value="moto">Moto</option><option value="carro">Carro</option><option value="pie">A pie</option></select></label>
       <label for="pmSale">Hora de salida<input type="time" id="pmSale"></label>
