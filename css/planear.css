@@ -1,6 +1,6 @@
 /* v3.20: «Planear en el mapa» (js/23-planear.js). Solo computador (≥ 1024 px); en el celular el botón no aparece. */
 #btnPlan{display:none}
-@media (min-width:1024px){#btnPlan{display:inline-flex}}
+@media (min-width:1024px){#btnPlan{display:flex}}
 body.planeando{overflow:hidden}
 #plan{position:fixed;inset:0;z-index:8;background:var(--bg);display:grid;grid-template:auto minmax(0,1fr)/minmax(0,1fr) minmax(500px,42%)}
 .pmTop{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 26px;padding:10px 16px;background:#1c2321;color:#fff;border-bottom:4px solid var(--accent)}

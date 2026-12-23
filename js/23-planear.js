@@ -260,7 +260,7 @@ function cerrarPlan(){
   if(!pmAbierto()) return;
   clearTimeout(pmTimer); clearInterval(pmReloj); pmArrastra = null; $("plan").hidden = true; document.body.classList.remove("planeando");
   for(const el of document.querySelectorAll("header.top, main, .toolbar")) el.inert = false;
-  $("btnPlan").focus();
+  $("btnMenu").focus();   // el botón está dentro del menú, que ya se cerró
 }
 $("btnPlan").onclick = abrirPlan;
 $("pmCerrar").onclick = cerrarPlan;

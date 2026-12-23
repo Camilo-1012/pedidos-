@@ -28,7 +28,7 @@ async function preparar(page, opts = {}){
     state.zone = { ...zone(), on: false }; state.vehiculo = "carro"; state.realRoads = !!o.real; state.suggestedIds = null; save(); render(); }, [DIRS, opts]);
 }
 const orden = page => page.evaluate(() => pmParadas().map(s => s.id + ":" + s.num).join(" "));
-const abrir = async page => { await page.click("#btnPlan"); await expect(page.locator("#plan")).toBeVisible(); };
+const abrir = async page => { await page.click("#btnMenu"); await page.click("#btnPlan"); await expect(page.locator("#hdrMenu")).toBeHidden(); await expect(page.locator("#plan")).toBeVisible(); };
 
 test("mapa y tabla con el mismo orden y números; pin y fila se señalan entre sí; sin datos del cliente", async ({ page }) => {
   const errs = vigilarErrores(page); await calles(page); await preparar(page); await abrir(page);
@@ -162,7 +162,7 @@ test("el orden hecho en el computador llega al celular; en el celular no sale el
     eq.push({ page, errs });
   }
   const [pc, cel] = eq, sinc = e => e.page.evaluate(() => syncNow(true)), guias = e => e.page.evaluate(() => state.stops.filter(s => s.status !== "done" && !s.example).map(s => s.guia + ":" + s.num).join(" "));
-  await expect(cel.page.locator("#btnPlan")).toBeHidden();
+  await cel.page.click("#btnMenu"); await expect(cel.page.locator("#btnUser")).toBeVisible(); await expect(cel.page.locator("#btnPlan")).toBeHidden(); await cel.page.click("#btnMenu");
   await pc.page.evaluate(d => { d.forEach(([addr], i) => state.stops.push(mkStop({ addr, guia: "400000000000000" + (i + 1) }))); save(); render(); }, DIRS);
   await sinc(pc); await sinc(cel); await cel.page.waitForFunction(() => !optimizing);
   await abrir(pc.page);
