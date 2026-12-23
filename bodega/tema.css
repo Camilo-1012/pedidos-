@@ -470,3 +470,9 @@ body[data-app="bodega"] .celEst{color:var(--c);font-weight:600;font-size:var(--f
 body[data-app="bodega"] .celQue{font-weight:600}
 body[data-app="bodega"] header.top .celAviso{display:block;width:100%;min-height:44px;margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);text-align:left;font-size:var(--fs-sm);line-height:1.35;color:#ffd28a;background:rgba(255,210,138,.1);border:1px solid #ffd28a}
 body[data-app="bodega"] header.top .celAviso[hidden]{display:none}
+
+/* v3.19: devolver al proveedor sin escanear: «Escanear para quitar» y lo que se queda en bodega */
+body[data-app="bodega"] .rvScan{width:100%;min-height:48px;margin:var(--sp-2) 0}
+body[data-app="bodega"] #rvLista li.rvFuera{border-style:dashed;background:transparent}
+body[data-app="bodega"] #rvLista li.rvFuera b{text-decoration:line-through;color:var(--muted)}
+body[data-app="bodega"] #rvLista li.rvFuera .rvChk > span::after{content:"Se queda en bodega";display:block;color:var(--warn);font-size:var(--fs-sm);font-weight:600}

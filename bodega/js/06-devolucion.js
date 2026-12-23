@@ -220,7 +220,7 @@ $("devProvBtn").onclick = async () => {
   const v = await pedir({title: "Devolver al proveedor", msg: "Elige a quién le entregas los devueltos. Después escanea cada paquete que le entregas: solo se aceptan paquetes que están en «devueltos en bodega».",
     fields: [{id: "prov", label: "Proveedor", type: "select", options: [...cp.map(([pv, n]) => [pv, `${pv || "Sin proveedor"} · ${n} devuelto(s)`]), ...proveedores().filter(pv => !cp.some(([x]) => x === pv)).map(pv => [pv, pv + " · 0 devueltos"])]},
       {id: "provN", label: "Si no tiene proveedor, nombre de quien recibe", type: "text", max: 30},
-      {id: "todos", label: "Sin escanear otra vez: entregar de una vez los devueltos que ya escaneé (se pueden quitar de la lista)", type: "check", value: !!prefs.retTodos}],
+      {id: "todos", label: "Sin escanear otra vez: entregar de una vez los devueltos que ya escaneé (se pueden quitar de la lista, a mano o escaneándolos)", type: "check", value: !!prefs.retTodos}],
     yes: "Continuar", check: v => !v.prov && !v.provN.trim() ? "Escribe el nombre de quien recibe." : ""});
   if(!v) return;
   const prov = (v.prov || v.provN.trim()).slice(0, 30);
@@ -246,28 +246,47 @@ async function retornarGuia(g){
 }
 /* v2.87: entregar al proveedor los devueltos que ya se escanearon al volver a la bodega, sin escanearlos otra vez.
    Lista de los devueltos del proveedor (todos marcados; se desmarca lo que no se entrega) → confirmar → un RETORNO por
-   paquete con la misma acta, igual que al escanear (se sincroniza igual; el acta y el historial no cambian). */
+   paquete con la misma acta, igual que al escanear (se sincroniza igual; el acta y el historial no cambian).
+   v3.19: «Escanear para quitar» desmarca de la lista el paquete leído (se queda en bodega). No registra ningún
+   movimiento: solo cambia lo marcado antes de generar el acta. */
 function retornarVarios(prov, sinProv){
   const ps = devueltosDeProv(sinProv ? "" : prov).sort((a, b) => String(a.devAt || "").localeCompare(String(b.devAt || "")));
   if(!ps.length){ toast(`${prov} no tiene devueltos en bodega.`); return; }
   const acta = numActa(prov);
   mostrarListado("Devolver a " + prov,
-    `<p class="hint">Devueltos en bodega de <b>${esc(sinProv ? "sin proveedor" : prov)}</b>. Quedan marcados todos: desmarca los que no le entregas. Se registran como entregados al proveedor con el acta <b>${esc(acta)}</b>, sin escanearlos otra vez.</p>
+    `<p class="hint">Devueltos en bodega de <b>${esc(sinProv ? "sin proveedor" : prov)}</b>. Quedan marcados todos: desmarca los que no le entregas, o escanéalos con «Escanear para quitar». Se registran como entregados al proveedor con el acta <b>${esc(acta)}</b>, sin escanearlos otra vez.</p>
+     <button type="button" class="rvScan" id="rvScan">Escanear para quitar</button>
      <div class="row"><button type="button" class="small" id="rvTodos">Marcar todos</button><button type="button" class="small" id="rvNinguno">Desmarcar todos</button></div>
      <ul class="lista" id="rvLista">${ps.map(p => `<li class="paq"><label class="chk rvChk"><input type="checkbox" data-rv="${esc(p.guia)}" checked> <span><b>${esc(p.guia)}</b> ${p.emp ? `<span class="chip">${esc(p.emp)}</span>` : ""}<span class="hint"> · devuelto ${esc(fechaHora(p.devAt))}${p.motivo ? " · " + esc(p.motivo) : ""}</span></span></label></li>`).join("")}</ul>
      <p class="hint" id="rvN" role="status"></p>`,
     [["Cancelar", () => $("dlgLista").close()], ["Entregar", () => confirmarVarios(), "primary"]]);
   const chks = () => [...$("ltBody").querySelectorAll("input[data-rv]")];
   const btn = [...$("ltActs").children].pop(); btn.id = "rvOk";
-  const cuenta = () => { const n = chks().filter(c => c.checked).length; $("rvN").textContent = `${n} de ${ps.length} marcado(s)`; btn.textContent = `Entregar ${n} a ${prov}`; btn.disabled = !n; };
+  const cuenta = () => { const n = chks().filter(c => c.checked).length; const f = ps.length - n;
+    chks().forEach(c => c.closest("li").classList.toggle("rvFuera", !c.checked));
+    $("rvN").textContent = `${n} de ${ps.length} marcado(s)` + (f ? ` · ${f} se queda(n) en bodega` : ""); btn.textContent = `Entregar ${n} a ${prov}`; btn.disabled = !n; };
   chks().forEach(c => c.onchange = cuenta);
+  $("rvScan").onclick = () => abrirEscaner({titulo: "Quitar de la devolución", alLeer: quitarLeida,
+    objetivo: () => `Escanea lo que NO se le entrega a ${prov} · quedan ${chks().filter(c => c.checked).length} de ${ps.length} para el acta ${acta}`,
+    contador: () => "quitados de la devolución"});
+  async function quitarLeida(g){
+    const c = chks().find(x => x.dataset.rv === g), p = paq(g);
+    if(!c){
+      if(!p) return {tipo: "mal", txt: "No hay registro de esa guía en la bodega."};
+      if(p.estado === "RETORNADO") return {tipo: "mal", txt: `Ya se había entregado a ${p.retProv || "su proveedor"}${p.retActa ? " (acta " + p.retActa + ")" : ""}: no está en esta lista.`};
+      return {tipo: "mal", txt: "No está en esta lista" + (esDevuelto(p) ? `: es de ${provDe(p) || "un cargue sin proveedor"}.` : ` (${(ESTADOS[p.estado] || p.estado || "sin estado").toLowerCase()}${p.estado === "RUTA" ? " con " + repNombre(p.rid) : ""}).`)};
+    }
+    if(!c.checked) return {tipo: "rep", txt: "Ya estaba quitado: se queda en bodega."};
+    c.checked = false; cuenta();
+    return {tipo: "ok", txt: "Quitado: se queda en bodega" + (p && p.emp ? " · " + p.emp : "") + (p && p.motivo ? " · " + p.motivo : ""), undo: () => { c.checked = true; cuenta(); }};
+  }
   $("rvTodos").onclick = () => { chks().forEach(c => c.checked = true); cuenta(); };
   $("rvNinguno").onclick = () => { chks().forEach(c => c.checked = false); cuenta(); };
   cuenta();
   async function confirmarVarios(){
     const gs = chks().filter(c => c.checked).map(c => c.dataset.rv);
     if(!gs.length) return;
-    if(!await confirmar("Devolver al proveedor", `Vas a registrar ${gs.length} paquete(s) como entregados a ${prov} (acta ${acta}). Confirma que se los estás entregando físicamente.`, "Sí, se los entrego")) return;
+    if(!await confirmar("Devolver al proveedor", `Vas a registrar ${gs.length} paquete(s) como entregados a ${prov} (acta ${acta}).${gs.length < ps.length ? ` ${ps.length - gs.length} se queda(n) en bodega.` : ""} Confirma que se los estás entregando físicamente.`, "Sí, se los entrego")) return;
     let n = 0;
     for(const g of gs){
       const p = paq(g); if(!p || !esDevuelto(p)) continue;   // cambió mientras tanto (otro celular)

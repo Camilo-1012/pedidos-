@@ -40,7 +40,8 @@ async function detectar(v){
 }
 
 /* ---- Abrir / cerrar ----
-   cfg = {titulo, objetivo(): texto, contador(): texto, alLeer(guia): Promise<{tipo:'ok'|'rep'|'mal', txt, evs:[ids]}>} */
+   cfg = {titulo, objetivo(): texto, contador(): texto, alLeer(guia): Promise<{tipo:'ok'|'rep'|'mal', txt, evs:[ids], undo()}>}
+   undo (v3.19): para lecturas que no registran movimientos, cómo deshacerlas */
 async function abrirEscaner(cfg){
   SC.cfg = cfg; SC.n = 0; SC.log = []; SC.ultimo.clear(); SC.preguntando = null;
   $("scTitle").textContent = cfg.titulo; $("scAsk").hidden = true; $("scIn").value = "";
@@ -131,8 +132,10 @@ function pintarEscaner(){
   $("scNLbl").textContent = SC.cfg.contador ? SC.cfg.contador() : "leídas en esta pasada";
   $("scLista").innerHTML = SC.log.map(x => `<li class="lec ${x.tipo} ${x.cls || ""}"><b>${esc(x.guia)}</b><span>${esc(x.txt || "")}</span><time>${horaDe(x.at)}</time></li>`).join("");
   const ult = SC.log.find(x => x.tipo === "ok" && x.evs && x.evs.length && !x.anulada);
-  $("scUndo").disabled = $("scNov").disabled = !ult;
+  $("scNov").disabled = !ult;
+  $("scUndo").disabled = !SC.log.some(seDeshace);
 }
+const seDeshace = x => x.tipo === "ok" && !x.anulada && !!(x.undo || (x.evs && x.evs.length));
 // Pregunta dentro del escáner (la cámara sigue abierta pero no procesa más lecturas hasta responder).
 function preguntarEnEscaner(txt, si){
   if(!$("dlgScan").open) return confirmar("Revisar", txt, si);
@@ -184,8 +187,9 @@ $("scLector").onchange = async () => {
 $("scInBtn").onclick = usarEscrita;
 $("scIn").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); usarEscrita(); } });
 $("scUndo").onclick = () => {
-  const x = SC.log.find(y => y.tipo === "ok" && y.evs && y.evs.length && !y.anulada); if(!x) return;
-  x.evs.forEach(id => registrar("ANULAR", x.guia, {ref: id}));
+  const x = SC.log.find(seDeshace); if(!x) return;
+  if(x.undo) x.undo();
+  (x.evs || []).forEach(id => registrar("ANULAR", x.guia, {ref: id}));
   x.anulada = true; x.tipo = "rep"; x.txt = "Deshecha"; SC.n = Math.max(0, SC.n - 1);
   pintarEscaner(); toast("Se deshizo la lectura de " + x.guia + ".");
 };
