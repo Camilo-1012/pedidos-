@@ -70,7 +70,7 @@ function pintarMisPagos(){
       ${d.descV ? `<p class="mpPlNota">Se descuentan ${cop(d.descV)} pagados de más en otra quincena.</p>` : ""}
       ${d.pagos.length ? `<h2 class="mpPlTit">Pagos registrados</h2><table class="plTb mpPagosTb"><thead><tr><th>Fecha</th><th class="n">Entregadas</th><th class="n">Valor</th></tr></thead>
         <tbody>${d.pagos.map(([at, n, v, aj]) => `<tr><td>${esc(mpHora(at))}${aj ? `<small class="mpAj">${esc(aj)}</small>` : ""}</td><td class="n">${n}</td><td class="n">${cop(v)}</td></tr>`).join("")}</tbody></table>` : ""}
-      <footer class="plPie">Se pagan solo las entregadas: cada una cuenta el día que salió contigo. Las devueltas no se pagan. Toca un día para ver su planilla con las guías. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
+      <footer class="plPie">${marcaPie()}Se pagan solo las entregadas: cada una cuenta el día que salió contigo. Las devueltas no se pagan. Toca un día para ver su planilla con las guías. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
     </div>
     <button type="button" id="mpAct">Actualizar</button>`;
   $("mpQ").onchange = e => { mpQ = e.target.value; pintarMisPagos(); };
@@ -120,7 +120,7 @@ function pintarDiaMP(dia){
       <table class="plTb mpPlTb"><thead><tr><th class="c">#</th><th>Guía</th><th>Cómo terminó</th><th class="n">Valor</th></tr></thead>
         <tbody>${filas || `<tr><td colspan="4" class="plVacio">Sin guías este día.</td></tr>`}
           <tr class="plTot"><td></td><td>Total del día</td><td>${ent} entregadas</td><td class="n">${cop(valor)}</td></tr></tbody></table>
-      <footer class="plPie">Se pagan solo las entregadas que salieron este día (${valor === ent * d.tarifa ? `${ent} × ${cop(d.tarifa)} = ` : `${ent} entregadas = `}${cop(valor)}). Las devueltas no se pagan. Liquidación de la bodega actualizada ${esc(mpHora(d.gen || L.at))}. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
+      <footer class="plPie">${marcaPie()}Se pagan solo las entregadas que salieron este día (${valor === ent * d.tarifa ? `${ent} × ${cop(d.tarifa)} = ` : `${ent} entregadas = `}${cop(valor)}). Las devueltas no se pagan. Liquidación de la bodega actualizada ${esc(mpHora(d.gen || L.at))}. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>
     </div>
     <button type="button" id="mpVolver">← Volver a la quincena</button>`;
   $("mpDia").onchange = e => pintarDiaMP(e.target.value);

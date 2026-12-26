@@ -560,7 +560,7 @@ function htmlLiq(d){
       <div><span>Pagó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <p class="plPie">Se pagan solo los paquetes entregados (${txtValor(d.s.tar)} = ${pesos(d.s.valor)}). Devoluciones, faltantes y lo que sigue en ruta no se pagan.${d.s.nube ? " Datos traídos de la nube." : ""} Documento de control interno · ${esc(d.gen)}</p>
+    <p class="plPie">${marcaPie()}Se pagan solo los paquetes entregados (${txtValor(d.s.tar)} = ${pesos(d.s.valor)}). Devoluciones, faltantes y lo que sigue en ruta no se pagan.${d.s.nube ? " Datos traídos de la nube." : ""} Documento de control interno · ${esc(d.gen)}</p>
   </div>`;
 }
 // v2.93: cuadre de lo llevado: cada salida con su resultado; la suma siempre da los llevados.
@@ -665,6 +665,7 @@ function imagenLiq(d){
   });
   if(!n) txt("Sin entregados en esta quincena.", X0, Y0 + 70, F(500, 24), "#5f6b70");
   txt(`Se pagan solo los entregados: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)}`, P, H - 28, F(600, 20), "#33403f");
+  esloganCanvas(g, W - P, H - 28, W - 2 * P - g.measureText(`Se pagan solo los entregados: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)}`).width - 30, F(700, 20), MARCA.fondo, "right");
   return new Promise(res => c.toBlob(res, "image/png"));
 }
 async function compartirLiq(d){
@@ -770,7 +771,7 @@ function htmlDiaPago(d){
       <div><span>Revisó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <p class="plPie">Se pagan solo las entregadas que salieron este día (${txtValor(d.tarDia)} = ${pesos(d.valor)}). La suma de todos los días es la liquidación de la quincena (${d.s.n} = ${pesos(d.s.valor)}).${d.s.nube ? " Datos traídos de la nube (salida y zona pueden faltar)." : ""} Documento de control interno · ${esc(d.gen)}</p>
+    <p class="plPie">${marcaPie()}Se pagan solo las entregadas que salieron este día (${txtValor(d.tarDia)} = ${pesos(d.valor)}). La suma de todos los días es la liquidación de la quincena (${d.s.n} = ${pesos(d.s.valor)}).${d.s.nube ? " Datos traídos de la nube (salida y zona pueden faltar)." : ""} Documento de control interno · ${esc(d.gen)}</p>
   </div>`;
 }
 function excelDiaPago(d){

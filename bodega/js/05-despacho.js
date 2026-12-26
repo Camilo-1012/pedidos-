@@ -535,7 +535,7 @@ function htmlPlanilla(d){
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(USER.name)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <footer class="plPie">Recibo los paquetes relacionados en buen estado y me comprometo a entregarlos o devolverlos a la bodega. Documento de control interno · ${MARCA.nombre} · ${esc(d.fecha)}</footer>
+    <footer class="plPie">${marcaPie()}Recibo los paquetes relacionados en buen estado y me comprometo a entregarlos o devolverlos a la bodega. Documento de control interno · ${MARCA.nombre} · ${esc(d.fecha)}</footer>
   </div>`;
 }
 // Imagen PNG de la planilla (para WhatsApp): se dibuja en un canvas, sin librerías.
@@ -549,7 +549,7 @@ function imagenesPlanilla(d){
   d.ps.forEach((p, i) => { const z = nomZona(p) || "—"; if(ZONAS.size && z !== zAnt){ items.push({zona: z}); zAnt = z; } items.push({p, i}); });
   if(!items.length) items.push({vacio: true});
   const emps = empsDe(d.ps), hayRZ = ZONAS.size && d.ps.length;
-  const P = 40, IZQ = 560, CW = 760, GAP = 28, RH = 60, CAB = 190, TH = 64, PIE = 70;
+  const P = 40, IZQ = 560, CW = 760, GAP = 28, RH = 60, CAB = 190, TH = 64, PIE = 110;
   const K = Math.max(1, Math.min(4, Math.ceil(items.length / 20))), R = Math.ceil(items.length / K);
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
   const altoIzq = CAB + 40 + 4 * 84 + Math.ceil((1 + d.emp.length + d.prov.length + (d.porSal || []).length) / 2) * 120 + (hayRZ ? 80 + (d.resZonas.length + 2) * 58 : 0) + 230;
@@ -614,7 +614,8 @@ function imagenesPlanilla(d){
       linea(cx - 8, cx + CW + 8, yy + 18); yy += RH;
     });
   }
-  txt("Documento de control interno · " + MARCA.nombre + (K > 1 ? ` · lista en ${K} columnas: leer de izquierda a derecha` : ""), W / 2, H - 26, F("600", 24), "#8a9494", "center");
+  txt("Documento de control interno · " + MARCA.nombre + (K > 1 ? ` · lista en ${K} columnas: leer de izquierda a derecha` : ""), W / 2, H - 22, F("600", 22), "#8a9494", "center");
+  esloganCanvas(g, W / 2, H - 52, W - 2 * P, F("700", 24), MARCA.fondo, "center");
   return Promise.all([new Promise(ok => c.toBlob(ok, "image/png"))]);
 }
 // Compatibilidad: la primera página.

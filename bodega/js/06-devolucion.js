@@ -325,7 +325,7 @@ function htmlActa(d){
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (proveedor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.prov)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <p class="plPie">Recibo los paquetes relacionados, devueltos ${d.fz ? "por estar fuera de la zona de entrega (no se despacharon)" : "por no poderse entregar"}. Documento de control interno · ${MARCA.nombre} · ${esc(d.fecha)}</p>
+    <p class="plPie">${marcaPie()}Recibo los paquetes relacionados, devueltos ${d.fz ? "por estar fuera de la zona de entrega (no se despacharon)" : "por no poderse entregar"}. Documento de control interno · ${MARCA.nombre} · ${esc(d.fecha)}</p>
   </div>`;
 }
 const textoActa = d => `${MARCA.nombre} · Acta de devolución ${d.fz ? "(fuera de zona) " : "al proveedor "}${d.acta}\nProveedor: ${d.prov} · ${d.fecha}\nPaquetes: ${d.ps.length}` +

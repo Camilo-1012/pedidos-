@@ -50,3 +50,4 @@
 .plTb tr.plTot td{background:#e9eeee;font-weight:800}
 /* v3.22: logo de la empresa en la cabecera (js/24-marca.js) */
 .plLogo{display:block;width:176px;height:auto;margin-bottom:8px}
+.plEslogan{display:block;margin-bottom:4px;font-size:13px;color:#1d2a36}

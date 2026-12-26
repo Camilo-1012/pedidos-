@@ -74,3 +74,24 @@ test("v3.23: la pantalla del PIN queda centrada en tableta, celular y PC; si no 
     }
   }
 });
+
+test("v3.24: eslogan en el bloqueo y al pie de planilla y liquidación; en pantallas bajitas no quita espacio al teclado", async ({ page }) => {
+  const errs = B.vigilarErrores(page);
+  await B.entrar(page); await B.agregarRep(page, "Jairo");
+  const E = await page.evaluate(() => MARCA.eslogan);
+  for(const f of ["index.html", "bodega.html"]) expect(fs.readFileSync(path.join(raiz, f), "utf8")).toContain(`<p class="lkEslogan">${E}</p>`);
+  const r = await page.evaluate(async () => {
+    const rid = [...REPS.values()][0].rid, rep = REPS.get(rid);
+    for(let i = 0; i < 3; i++){ const g = "26000000000000" + (10 + i); registrar("RECIBIDO", g, {emp: "Xcargo"}); registrar("ASIGNADO", g, {rid, sal: 1}); if(!i) registrar("ENTREGADO", g, {rid}); }
+    pintarTodo(); abrirPlanilla(rep);
+    const g = document.createElement("canvas").getContext("2d");
+    return { cabe: esloganCanvas(g, 0, 20, 2000, "700 20px sans-serif", "#000"), noCabe: esloganCanvas(g, 0, 20, 50, "700 20px sans-serif", "#000"), liq: htmlLiq(datosLiq(rid, quincenaDe(Date.now()))) };
+  });
+  expect(r.cabe).toBe(true); expect(r.noCabe).toBe(false); expect(r.liq).toContain(E);
+  await expect(page.locator(".plPie .plEslogan")).toHaveText(E);
+  await page.reload(); await expect(page.locator("#lock")).toBeHidden(); await B.menu(page, "btnLock"); await expect(page.locator("#lkPad")).toBeVisible();
+  await page.setViewportSize({ width: 880, height: 1360 }); await expect(page.locator(".lkEslogan")).toBeVisible();
+  if(process.env.CAPTURAS_DIR) await page.screenshot({ path: process.env.CAPTURAS_DIR + "/esl-tableta.png" });
+  await page.setViewportSize({ width: 360, height: 640 }); await expect(page.locator(".lkEslogan")).toBeHidden();
+  expect(errs).toEqual([]);
+});

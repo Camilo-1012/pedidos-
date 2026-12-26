@@ -3,7 +3,7 @@
    Va dibujado con trazos (sin fuentes ni archivos): funciona sin señal. El logo es blanco y ámbar: SIEMPRE sobre fondo oscuro (MARCA.fondo).
    icons/logo-pineda.svg es el mismo dibujo para las cabeceras y el bloqueo; si cambia el logo, cambiar los dos (lo revisa tests/marca.spec.js). */
 const MARCA = {
-  nombre: "Pineda Logística", fondo: "#1d2a36", acento: "#f2b705", w: 679, h: 212,
+  nombre: "Pineda Logística", eslogan: "Entregamos con palabra, cumplimos con hechos.", fondo: "#1d2a36", acento: "#f2b705", w: 679, h: 212,
   trazos: [
     ["#FFFFFF", "M0 75A75 75 0 1 1 75 150H60A12 12 0 0 0 51 154L9.5 203.5C6 208 0 205.500 0 200ZM75 24A51 51 0 1 0 75 126A51 51 0 1 0 75 24Z"],
     ["#F2B705", "M43.82 54.40L75.00 36.40L106.18 54.40L75.00 72.40ZM108.43 58.30L108.43 94.30L77.25 112.30L77.25 76.30ZM72.75 112.30L41.57 94.30L41.57 58.30L72.75 76.30Z"],
@@ -18,4 +18,13 @@ function marcaCanvas(g, x, y, alto){
   g.save(); g.translate(x, y); g.scale(k, k);
   MARCA.trazos.forEach(([c, d]) => { g.fillStyle = c; g.fill(new Path2D(d), "evenodd"); });
   g.restore(); return MARCA.w * k;
+}
+// Eslogan (v3.24): va en el bloqueo (texto fijo en index.html y bodega.html) y al pie de lo que ve gente de afuera de la bodega:
+// planilla de salida, acta de devolución, liquidación, pago del día y «Mis pagos». No va en cabeceras ni en el ícono: no se alcanza a leer.
+const marcaPie = () => `<b class="plEslogan">${MARCA.eslogan}</b>`;
+// En una imagen: solo si cabe en el ancho libre (si no, no se dibuja, para no pisar los datos).
+function esloganCanvas(g, x, y, ancho, font, color, alinear){
+  g.save(); g.font = font; g.fillStyle = color; g.textAlign = alinear || "left";
+  const cabe = g.measureText(MARCA.eslogan).width <= ancho; if(cabe) g.fillText(MARCA.eslogan, x, y);
+  g.restore(); return cabe;
 }
