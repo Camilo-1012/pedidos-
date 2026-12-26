@@ -176,7 +176,7 @@ details summary{cursor:pointer;font-weight:600}
 .upd:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;background:rgba(242,183,5,.16);border:1px solid var(--accent);border-radius:8px;padding:6px 6px 6px 10px;font-size:14px;font-weight:600}
 /* Bloqueo con PIN y usuarios */
 .lock:not([hidden]){position:fixed;inset:0;z-index:100;background:var(--ink);color:var(--bg);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
-.lockBox{width:min(360px,100%);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
+.lockBox{width:min(360px,100%);margin:auto 0;display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
 .lockBox h1{font-size:28px}
 .lockBox .logo{width:230px;height:auto}
 .lockBox label{color:var(--bg);text-align:left;width:100%}
@@ -603,3 +603,14 @@ body:not([data-app="bodega"]) header.top,body:not([data-app="bodega"]) .lock{--i
 .hdrMarca img{width:109px;height:34px;flex:none}
 .hdrMarca h1{font-size:17px;line-height:1.1;font-weight:600;padding-left:12px;border-left:1px solid rgba(255,255,255,.3);min-width:0}
 .irMarca{font-size:11pt;letter-spacing:.02em}
+/* v3.23: el bloqueo va centrado también a lo alto (margin:auto en .lockBox: si no cabe, empieza arriba y se desliza, sin recortarse).
+   En tableta y computador, más grande. */
+@media (min-width:600px) and (min-height:860px){
+  .lockBox{width:min(440px,100%);gap:18px}
+  .lockBox .logo{width:300px}
+  .keypad{gap:12px}
+  .keypad button{min-height:76px;font-size:30px}
+  .keypad button.k-ok{font-size:23px}
+  .keypad button.k-del{font-size:20px}
+}
+@media (max-height:420px){.keypad button.k-ok,.keypad button.k-del{font-size:14px;padding-left:2px;padding-right:2px}}

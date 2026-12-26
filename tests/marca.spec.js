@@ -59,3 +59,18 @@ test("planilla: logo en la hoja, en la imagen de WhatsApp y nombre en el texto y
   await expect(page.locator(".plMarca svg.plLogo")).toBeVisible();
   expect(errs).toEqual([]);
 });
+
+test("v3.23: la pantalla del PIN queda centrada en tableta, celular y PC; si no cabe, se desliza sin recortarse", async ({ page }) => {
+  await B.entrar(page); await B.menu(page, "btnLock"); await expect(page.locator("#lkPad")).toBeVisible();
+  for(const pag of ["/bodega.html", "/"]){
+    await page.goto(pag); await expect(page.locator("#lkPad")).toBeVisible();
+    for(const [w, h] of [[880, 1360], [1360, 820], [412, 860], [1366, 768], [360, 640], [780, 360]]){
+      await page.setViewportSize({ width: w, height: h });
+      const m = await page.evaluate(() => { const l = document.getElementById("lock"), c = document.querySelector(".lockBox").getBoundingClientRect();
+        return { arriba: c.top, abajo: innerHeight - c.bottom, izq: c.left, der: l.clientWidth - c.right, cabe: l.scrollHeight <= l.clientHeight }; });
+      expect(Math.abs(m.izq - m.der)).toBeLessThan(2);
+      if(m.cabe) expect(Math.abs(m.arriba - m.abajo)).toBeLessThan(26); else expect(m.arriba).toBeGreaterThanOrEqual(0);
+      if(process.env.CAPTURAS_DIR && pag !== "/") await page.screenshot({ path: `${process.env.CAPTURAS_DIR}/pin-${w}x${h}.png` });
+    }
+  }
+});
