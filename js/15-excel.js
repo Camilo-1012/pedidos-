@@ -95,7 +95,7 @@ const xlC = {
 const xlEfect = (ok, no) => ok + no ? Math.round(100 * ok / (ok + no)) / 100 : "";
 // Hoja con título, líneas de contexto, tabla (cols + cuerpo) y fila de total opcional.
 function xlHojaPro(nombre, titulo, lineas, cols, cuerpo, total, anchos){
-  const sup = [[{v: titulo, s: "titulo"}], ...lineas.filter(Boolean).map(l => [{v: l, s: "sub"}]), []];
+  const sup = [[{v: `${MARCA.nombre} · ${titulo}`, s: "titulo"}], ...lineas.filter(Boolean).map(l => [{v: l, s: "sub"}]), []];
   const unir = sup.slice(0, -1).map((_, i) => `A${i+1}:${xlCol(Math.max(0, cols.length - 1))}${i+1}`);
   const cab = sup.length, filas = [...sup, cols.map(c => ({v: c, s: "cab"})), ...cuerpo];
   const filtro = filas.length - 1;
@@ -103,20 +103,20 @@ function xlHojaPro(nombre, titulo, lineas, cols, cuerpo, total, anchos){
   return {nombre: String(nombre).replace(/[\\/?*[\]:]/g, "-").slice(0, 31), pro: true, cab, filtro, unir, filas, anchos};
 }
 // Estilos: 0 normal · 1 negrita (hojas viejas) · 2… presentación de empresa (ver XL_EST).
-// Colores de la app: gris carbón #263238 (encabezados) y amarillo #F5C518 (acento).
+// Colores de la app: grafito #1D2A36 (encabezados) y amarillo #F5C518 (acento).
 const XL_ESTILOS = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">\
 <numFmts count="2"><numFmt numFmtId="164" formatCode="&quot;$&quot;\\ #,##0"/><numFmt numFmtId="165" formatCode="#,##0"/></numFmts>\
 <fonts count="7"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font>\
-<font><b/><sz val="16"/><color rgb="FF263238"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF546E7A"/><name val="Calibri"/></font>\
+<font><b/><sz val="16"/><color rgb="FF1D2A36"/><name val="Calibri"/></font><font><sz val="10"/><color rgb="FF546E7A"/><name val="Calibri"/></font>\
 <font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Calibri"/></font><font><sz val="10"/><name val="Calibri"/></font><font><b/><sz val="10"/><name val="Calibri"/></font></fonts>\
 <fills count="5"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>\
-<fill><patternFill patternType="solid"><fgColor rgb="FF263238"/><bgColor indexed="64"/></patternFill></fill>\
+<fill><patternFill patternType="solid"><fgColor rgb="FF1D2A36"/><bgColor indexed="64"/></patternFill></fill>\
 <fill><patternFill patternType="solid"><fgColor rgb="FFFFE9A6"/><bgColor indexed="64"/></patternFill></fill>\
 <fill><patternFill patternType="solid"><fgColor rgb="FFF1F4F6"/><bgColor indexed="64"/></patternFill></fill></fills>\
 <borders count="3"><border><left/><right/><top/><bottom/><diagonal/></border>\
 <border><left style="thin"><color rgb="FFCFD8DC"/></left><right style="thin"><color rgb="FFCFD8DC"/></right><top style="thin"><color rgb="FFCFD8DC"/></top><bottom style="thin"><color rgb="FFCFD8DC"/></bottom><diagonal/></border>\
-<border><left style="thin"><color rgb="FFCFD8DC"/></left><right style="thin"><color rgb="FFCFD8DC"/></right><top style="medium"><color rgb="FF263238"/></top><bottom style="medium"><color rgb="FF263238"/></bottom><diagonal/></border></borders>\
+<border><left style="thin"><color rgb="FFCFD8DC"/></left><right style="thin"><color rgb="FFCFD8DC"/></right><top style="medium"><color rgb="FF1D2A36"/></top><bottom style="medium"><color rgb="FF1D2A36"/></bottom><diagonal/></border></borders>\
 <cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>\
 <cellXfs count="19">\
 <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>\

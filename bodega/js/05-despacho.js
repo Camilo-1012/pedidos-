@@ -517,7 +517,7 @@ function htmlPlanilla(d){
     filas += `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td>${d.todas ? `<td class="c plSalC">${esc(salCorta(p))}</td>` : ""}<td>${esc(p.emp || "")}</td><td>${esc(provDe(p) || "")}</td><td>${esc(ZONAS.size ? z : "")}</td><td>${esc(ubicCorta(p))}${p.nov.length ? `<div class="plNov">Novedad: ${esc(p.nov.map(n => n.nota).join("; "))}</div>` : ""}</td><td class="c"><span class="plChk"></span></td></tr>`;
   });
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de salida</h1>${d.salTxt ? `<div class="plSal">${esc(d.salTxt)}</div>` : ""}${d.reimp ? `<div class="plReimp">Reimpresión · ${esc(fechaHora(d.ahora.toISOString()))}</div>` : ""}</div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Planilla de salida</h1>${d.salTxt ? `<div class="plSal">${esc(d.salTxt)}</div>` : ""}${d.reimp ? `<div class="plReimp">Reimpresión · ${esc(fechaHora(d.ahora.toISOString()))}</div>` : ""}</div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
@@ -535,7 +535,7 @@ function htmlPlanilla(d){
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(USER.name)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (repartidor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.r.nombre)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <footer class="plPie">Recibo los paquetes relacionados en buen estado y me comprometo a entregarlos o devolverlos a la bodega. Documento de control interno · Ruta de Entregas · ${esc(d.fecha)}</footer>
+    <footer class="plPie">Recibo los paquetes relacionados en buen estado y me comprometo a entregarlos o devolverlos a la bodega. Documento de control interno · ${MARCA.nombre} · ${esc(d.fecha)}</footer>
   </div>`;
 }
 // Imagen PNG de la planilla (para WhatsApp): se dibuja en un canvas, sin librerías.
@@ -561,9 +561,11 @@ function imagenesPlanilla(d){
   const linea = (x1, x2, y) => { g.strokeStyle = "#e3e7e7"; g.lineWidth = 2; g.beginPath(); g.moveTo(x1, y); g.lineTo(x2, y); g.stroke(); };
   g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
   // Encabezado (todo el ancho)
-  g.fillStyle = "#1f2a2a"; g.fillRect(0, 0, W, CAB - 12); g.fillStyle = "#f5c22d"; g.fillRect(0, CAB - 12, W, 12);
-  txt("RUTA DE ENTREGAS · BODEGA", P, 54, F("700", 28), "#f5c22d");
-  txt("Planilla de salida" + (d.salTxt ? " · " + d.salTxt : ""), P, 130, F("800", 64), "#fff");
+  g.fillStyle = "#1d2a36"; g.fillRect(0, 0, W, CAB - 12); g.fillStyle = "#f2b705"; g.fillRect(0, CAB - 12, W, 12);
+  // v3.22: logo de la empresa a la izquierda; al lado el título y debajo la salida (no se pisan con el N.º).
+  const xT = P + marcaCanvas(g, P, 34, 112) + 40, fS = F("700", 34);
+  txt("Planilla de salida", xT, d.salTxt ? 88 : 110, F("800", 48), "#fff");
+  if(d.salTxt) txt(corta(d.salTxt, W - P - xT - 300, fS), xT, 138, fS, "#f2b705");
   txt("N.º " + d.num, W - P, 70, F("700", 34), "#fff", "right");
   txt(d.fecha + (d.reimp ? " · reimpresión" : ""), W - P, 120, F("500", 30), "#cfd8d8", "right");
   // Columna izquierda: datos, totales, cuadro por zona, firmas
@@ -572,20 +574,20 @@ function imagenesPlanilla(d){
     txt(k.toUpperCase(), P, y, F("700", 24), "#6b7676"); txt(corta(v, IZQ - 10, F("800", 40)), P, y + 44, F("800", 40)); y += 84; });
   y += 10;
   const cajas = [[d.ps.length, d.todas ? "paquetes en el día" : "paquetes"], ...d.emp.map(([e, n]) => [n, e || "Sin empresa"]), ...d.prov.map(([pv, n]) => [n, "de " + pv]), ...(d.porSal || []).map(o => [o.cant, o.txt])], cw = (IZQ - 12) / 2;
-  cajas.forEach(([n, t], i) => { const x = P + (i % 2) * (cw + 12), yy = y + Math.floor(i / 2) * 120, col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : t === "Prochip" ? "#2e9e5b" : t === "Amazon" ? "#e07a1f" : i === 0 ? "#1f2a2a" : "#7b5cd6";
+  cajas.forEach(([n, t], i) => { const x = P + (i % 2) * (cw + 12), yy = y + Math.floor(i / 2) * 120, col = t === "Xcargo" ? "#e8a317" : t === "iMile" ? "#1fa5c4" : t === "Prochip" ? "#2e9e5b" : t === "Amazon" ? "#e07a1f" : i === 0 ? "#1d2a36" : "#7b5cd6";
     g.fillStyle = "#f4f6f6"; g.fillRect(x, yy, cw, 106); g.fillStyle = col; g.fillRect(x, yy, 10, 106);
     txt(n, x + 28, yy + 58, F("800", 50), col); txt(corta(t, cw - 36, F("600", 26)), x + 28, yy + 94, F("600", 26), "#444"); });
   y += Math.ceil(cajas.length / 2) * 120 + 20;
   if(hayRZ){
     const cw2 = 110, xt = P + IZQ - cw2, xs = emps.map((e, k) => xt - (emps.length - k) * cw2);
-    txt("PAQUETES POR ZONA", P, y + 20, F("800", 28), "#1f2a2a"); y += 66;
-    g.fillStyle = "#1f2a2a"; g.fillRect(P - 8, y - 40, IZQ + 16, 58);
+    txt("PAQUETES POR ZONA", P, y + 20, F("800", 28), "#1d2a36"); y += 66;
+    g.fillStyle = "#1d2a36"; g.fillRect(P - 8, y - 40, IZQ + 16, 58);
     txt("ZONA", P, y, F("700", 22), "#fff"); emps.forEach((e, k) => txt(corta(e.toUpperCase(), cw2 - 6, F("700", 22)), xs[k] + cw2 / 2, y, F("700", 22), "#fff", "center")); txt("TOTAL", xt + cw2 / 2, y, F("700", 22), "#fff", "center");
     y += 58;
     const total = {z: "Total", n: d.ps.length, emp: Object.fromEntries(emps.map(e => [e, d.ps.filter(p => (p.emp || "Sin empresa") === e).length]))};
     [...d.resZonas, total].forEach(o => { const tot = o === total, f = F(tot ? "800" : "600", 30);
       if(tot){ g.fillStyle = "#e9eeee"; g.fillRect(P - 8, y - 40, IZQ + 16, 58); }
-      txt(corta(o.z, (xs[0] || xt) - P - 12, f), P, y, f); emps.forEach((e, k) => txt(o.emp[e] || 0, xs[k] + cw2 / 2, y, f, colEmp(e), "center")); txt(o.n, xt + cw2 / 2, y, F("800", 32), "#1f2a2a", "center");
+      txt(corta(o.z, (xs[0] || xt) - P - 12, f), P, y, f); emps.forEach((e, k) => txt(o.emp[e] || 0, xs[k] + cw2 / 2, y, f, colEmp(e), "center")); txt(o.n, xt + cw2 / 2, y, F("800", 32), "#1d2a36", "center");
       linea(P - 8, P + IZQ + 8, y + 18); y += 58; });
   }
   // Firmas (abajo a la izquierda)
@@ -599,12 +601,12 @@ function imagenesPlanilla(d){
   for(let k = 0; k < K; k++){
     const cx = P + IZQ + GAP + k * (CW + GAP), sub = [[cx, 56, "#"], [cx + 58, 384, "GUÍA"], [cx + 446, 76, "EMP."], [cx + 526, CW - 526, "UBICACIÓN"]];
     let yy = CAB + 40 + 44;
-    g.fillStyle = "#1f2a2a"; g.fillRect(cx - 8, yy - 44, CW + 16, TH);
+    g.fillStyle = "#1d2a36"; g.fillRect(cx - 8, yy - 44, CW + 16, TH);
     sub.forEach(([x, , t]) => txt(t, x, yy, F("700", 22), "#fff")); yy += TH;
     let n = 0;
     items.slice(k * R, (k + 1) * R).forEach(it => {
       if(it.vacio){ txt("Sin paquetes asignados en este momento.", cx, yy, F("500", 28), "#666"); yy += RH; return; }
-      if(it.zona){ g.fillStyle = "#e9eeee"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); txt(corta(`${it.zona} · ${d.porZona.get(it.zona)}`, CW - 10, F("800", 28)), cx, yy, F("800", 28), "#1f2a2a"); yy += RH; n = 0; return; }
+      if(it.zona){ g.fillStyle = "#e9eeee"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); txt(corta(`${it.zona} · ${d.porZona.get(it.zona)}`, CW - 10, F("800", 28)), cx, yy, F("800", 28), "#1d2a36"); yy += RH; n = 0; return; }
       const p = it.p;
       if(n++ % 2){ g.fillStyle = "#f6f8f8"; g.fillRect(cx - 8, yy - 42, CW + 16, RH); }
       const vals = [it.i + 1, p.guia, p.emp === "Xcargo" ? "XC" : p.emp === "iMile" ? "iM" : p.emp === "Prochip" ? "PC" : p.emp === "Amazon" ? "AZ" : (p.emp || ""), (d.todas ? salCorta(p) + " · " : "") + ubicCorta(p)];
@@ -612,7 +614,7 @@ function imagenesPlanilla(d){
       linea(cx - 8, cx + CW + 8, yy + 18); yy += RH;
     });
   }
-  txt("Documento de control interno · Ruta de Entregas" + (K > 1 ? ` · lista en ${K} columnas: leer de izquierda a derecha` : ""), W / 2, H - 26, F("600", 24), "#8a9494", "center");
+  txt("Documento de control interno · " + MARCA.nombre + (K > 1 ? ` · lista en ${K} columnas: leer de izquierda a derecha` : ""), W / 2, H - 26, F("600", 24), "#8a9494", "center");
   return Promise.all([new Promise(ok => c.toBlob(ok, "image/png"))]);
 }
 // Compatibilidad: la primera página.
@@ -669,7 +671,7 @@ function textoDeDatos(d){
   const porEmp = d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ");
   const pz = ZONAS.size && d.ps.length ? "Por zona: " + d.resZonas.map(o => `${o.z} ${o.n}`).join(" · ") + "\n" : "";
   const ps = d.todas ? "Por salida: " + d.porSal.map(o => `${o.txt} ${o.cant}`).join(" · ") + "\n" : "";
-  return `Planilla de salida · ${d.r.nombre}${d.salTxt ? " · " + d.salTxt : d.zonas.length ? " · Zonas: " + d.zonas.join(", ") : ""} · ${d.fecha}${d.reimp ? " (reimpresión)" : ""}\nTotal: ${d.ps.length}${porEmp ? " (" + porEmp + ")" : ""}\n` + ps + pz +
+  return `${MARCA.nombre} · Planilla de salida · ${d.r.nombre}${d.salTxt ? " · " + d.salTxt : d.zonas.length ? " · Zonas: " + d.zonas.join(", ") : ""} · ${d.fecha}${d.reimp ? " (reimpresión)" : ""}\nTotal: ${d.ps.length}${porEmp ? " (" + porEmp + ")" : ""}\n` + ps + pz +
     d.ps.map((p, i) => `${i + 1}. ${p.guia}${d.todas ? " · " + salCorta(p) : ""}${p.emp ? " · " + p.emp : ""}${nomZona(p) ? " · " + nomZona(p) : ""}`).join("\n");
 }
 function hojaDeDatos(d){

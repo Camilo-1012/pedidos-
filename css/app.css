@@ -178,7 +178,7 @@ details summary{cursor:pointer;font-weight:600}
 .lock:not([hidden]){position:fixed;inset:0;z-index:100;background:var(--ink);color:var(--bg);display:flex;align-items:flex-start;justify-content:center;overflow:auto;padding:calc(24px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom))}
 .lockBox{width:min(360px,100%);display:flex;flex-direction:column;align-items:center;gap:14px;text-align:center}
 .lockBox h1{font-size:28px}
-.lockBox .logo{width:64px;height:64px;border-radius:14px}
+.lockBox .logo{width:230px;height:auto}
 .lockBox label{color:var(--bg);text-align:left;width:100%}
 .lockBox input{background:rgba(255,255,255,.08);color:var(--bg);border-color:rgba(255,255,255,.25);font-size:22px;letter-spacing:.3em;text-align:center}
 .lockBox input.name{letter-spacing:normal;text-align:left;font-size:17px}
@@ -305,7 +305,7 @@ details summary{cursor:pointer;font-weight:600}
   /* Bloqueo con PIN: teclado más bajo */
   .lock:not([hidden]){padding-top:calc(8px + env(safe-area-inset-top))}
   .lockBox{gap:8px}
-  .lockBox .logo{display:none}
+  .lockBox .logo{width:130px}
   .lockBox h1{font-size:20px}
   .keypad{gap:6px}
   .keypad button{min-height:40px;font-size:20px}
@@ -595,3 +595,11 @@ button.mpR span:first-child{font-weight:600;text-decoration:underline dotted;tex
   #impRuta .irPie{font-size:9pt;color:#444;margin-top:6px}
   @page{margin:12mm}
 }
+
+/* v3.22: marca Pineda Logística. El logo es blanco y ámbar: cabecera y bloqueo quedan oscuros también en modo oscuro
+   (antes, en modo oscuro, la cabecera de la Ruta se volvía clara). Bodega ya fija sus colores en bodega/tema.css. */
+body:not([data-app="bodega"]) header.top,body:not([data-app="bodega"]) .lock{--ink:#1d2a36;--bg:#fff;--accent:#f2b705;--accent-ink:#1c2321}
+.hdrMarca{display:flex;align-items:center;gap:12px;min-width:0}
+.hdrMarca img{width:109px;height:34px;flex:none}
+.hdrMarca h1{font-size:17px;line-height:1.1;font-weight:600;padding-left:12px;border-left:1px solid rgba(255,255,255,.3);min-width:0}
+.irMarca{font-size:11pt;letter-spacing:.02em}

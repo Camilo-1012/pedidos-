@@ -64,7 +64,7 @@ test("acumulado del día, deshacer, días anteriores, cambio de valor y Excel", 
   const ent = dia.filter(f => f[c("Estado")] === "Entregado");
   expect(ent.map(f => f[c("Valor ($)")])).toEqual([5400, 1800]);
   expect(ent.map(f => f[c("Valor acumulado ($)")])).toEqual([5400, 7200]);
-  expect(libro[hojas[hojas.length - 1]][0][0]).toMatch(/^Jornada del \S+ \d\d\/\d\d\/\d{4}$/);
+  expect(libro[hojas[hojas.length - 1]][0][0]).toMatch(/^Pineda Logística · Jornada del \S+ \d\d\/\d\d\/\d{4}$/);
   const todos = tabla(libro["Todos los pedidos"], "Fecha");
   const t = n => todos[0].indexOf(n);
   expect(todos.filter(f => f[t("Estado")] === "Entregado").map(f => f[t("Valor ($)")])).toEqual([5400, 1800]);

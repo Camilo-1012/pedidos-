@@ -171,7 +171,7 @@ function htmlCierre(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   const tb = (cab, filas) => `<table class="plTb"><thead><tr>${cab.map(c => `<th>${esc(c)}</th>`).join("")}</tr></thead><tbody>${filas || `<tr><td colspan="${cab.length}" class="plVacio">Ninguno.</td></tr>`}</tbody></table>`;
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Acta de cierre del día</h1></div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Acta de cierre del día</h1></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Contó</span><b>${esc(d.por)}</b></div>
@@ -192,7 +192,7 @@ function htmlCierre(d){
     <p class="plPie">Conteo físico de la bodega comparado con la app. Lo puesto en 0 se puede deshacer en ☰ → Poner en 0 → Ajustes anteriores (${esc(d.num)}). Documento de control interno · generado ${esc(d.gen)} por ${esc(d.quien)}</p>
   </div>`;
 }
-const textoCierre = d => `Cierre del día ${d.num} · ${d.fecha} · contó ${d.por}\n` +
+const textoCierre = d => `${MARCA.nombre} · Cierre del día ${d.num} · ${d.fecha} · contó ${d.por}\n` +
   `Según la app ${d.app} · contados ${d.contados} · faltan ${d.faltan.length} · sobran ${d.sobran.length} · salieron sin escanear ${d.asig} · puestos en 0 ${d.cero}` +
   (d.cuadra ? "\n✓ Cuadró" : "") +
   (d.res.length ? "\nResueltos:\n" + d.res.map((r, i) => `${i + 1}. ${r.g} · ${r.como === "asig" ? "salió con " + repNombre(r.rid) : "en 0 (" + r.motivo + ")"}`).join("\n") : "") +

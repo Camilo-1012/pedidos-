@@ -102,7 +102,7 @@ test("recepción con listado: recibidos, repetidos, fuera del listado, deshacer 
   const x = A.leerXlsx(await dl.path());
   expect(Object.keys(x)).toEqual(["Resumen", "Recibidos", "Faltan", "Fuera del listado"]);
   const tabla = (f, primera) => f.slice(f.findIndex(r => r[0] === primera));
-  expect(x.Resumen[0][0]).toMatch(/^Recepción · /);
+  expect(x.Resumen[0][0]).toMatch(/^Pineda Logística · Recepción · /);
   expect(tabla(x.Resumen, "Concepto").slice(1, 5)).toEqual([["Esperados (listado o cantidad escrita)", 4], ["Recibidos en bodega", 2], ["Faltan por llegar", 2], ["Recibidos fuera del listado", 0]]);
   const rec = tabla(x.Recibidos, "#");
   expect(rec[0].slice(0, 4)).toEqual(["#", "Recibido", "Guía", "Empresa"]);
@@ -190,7 +190,7 @@ test("despacho, reasignación, devolución con motivo, liquidación y Excel", as
   // v2.50: cada hoja trae título y datos arriba; la tabla empieza en la fila de encabezados.
   const tabla = (f, primera) => f.slice(f.findIndex(x => x[0] === primera));
   expect(nombres).toEqual(["Resumen", "Paquetes del día", "Por zona", "En bodega", "Movimientos"]);
-  expect(x2.Resumen[0][0]).toBe("Reporte diario de bodega");
+  expect(x2.Resumen[0][0]).toBe("Pineda Logística · Reporte diario de bodega");
   const res = tabla(x2.Resumen, "Repartidor");
   expect(res[0]).toEqual(["Repartidor", "Despachados hoy", "Entregados hoy", "Devueltos hoy", "Faltantes hoy", "En ruta ahora", "Efectividad"]);
   expect(res[1]).toEqual(["Jairo", 2, 1, 1, 0, 0, 0.5]);   // v2.90: G0000003 pasó a Pedro el mismo día

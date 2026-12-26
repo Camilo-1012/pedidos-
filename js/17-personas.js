@@ -130,7 +130,7 @@ function mostrarDatos(nombre, usuario, clave, rol, aviso){
     <div class="row"><button type="button" class="small" id="peCopiar">Copiar datos</button><button type="button" class="small" id="peOk">Ya los di</button></div>`;
   box.hidden = false;
   $p("peCopiar").onclick = async () => {
-    const txt = `Ruta de Entregas\n${location.origin + location.pathname.replace(/[^/]*$/, "")}\nUsuario: ${usuario}\nContraseña: ${clave}`;
+    const txt = `Pineda Logística · app de entregas\n${location.origin + location.pathname.replace(/[^/]*$/, "")}\nUsuario: ${usuario}\nContraseña: ${clave}`;
     try{ await navigator.clipboard.writeText(txt); toast("Datos copiados: pégalos en un mensaje para " + nombre + "."); }catch(e){ toast("No se pudo copiar: anótalos."); }
   };
   $p("peOk").onclick = () => { box.hidden = true; box.innerHTML = ""; };

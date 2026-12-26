@@ -125,7 +125,7 @@ function htmlAj(d){
   const conZona = d.filas.some(f => f.zona);
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Acta de ajuste · bodega en 0</h1></div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Acta de ajuste · bodega en 0</h1></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.aj)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Motivo</span><b>${esc(d.motivo || "—")}</b></div>
@@ -144,7 +144,7 @@ function htmlAj(d){
     <p class="plPie">Paquetes que figuraban en la bodega y se pusieron en 0 (dejan de contar en bodega, zonas, planillas y pagos). No se borra nada: el ajuste se puede deshacer en ☰ → Poner en 0 → Ajustes anteriores. Documento de control interno · generado ${esc(d.gen)} por ${esc(d.quien)}</p>
   </div>`;
 }
-const textoAj = d => `Acta de ajuste (bodega en 0) ${d.aj}\nMotivo: ${d.motivo} · ${d.fecha} · registró ${d.por}\nPaquetes en 0: ${d.n}` +
+const textoAj = d => `${MARCA.nombre} · Acta de ajuste (bodega en 0) ${d.aj}\nMotivo: ${d.motivo} · ${d.fecha} · registró ${d.por}\nPaquetes en 0: ${d.n}` +
   (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + "\nPor proveedor: " + d.porProv.map(([k, n]) => `${k} ${n}`).join(" · ") + "\n" +
   d.filas.map((f, i) => `${i + 1}. ${f.guia}${f.emp ? " · " + f.emp : ""}${f.prov ? " · " + f.prov : ""}${f.sigue ? "" : " · ahora " + f.ahora}`).join("\n");
 function excelAj(d){
@@ -222,7 +222,7 @@ const fechaLarga = d => { const [y, m, dd] = d.split("-").map(Number); return `$
 function htmlHistAj(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Historial de puestos en 0</h1></div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Historial de puestos en 0</h1></div>
       <div class="plNum"><span>Periodo</span><b>${esc(periodoTxt(d))}</b><span>${esc(d.gen)}</span></div></header>
     <section class="plInfo">
       <div><span>Desde</span><b>${esc(fechaLarga(d.desde))}</b></div>
@@ -245,7 +245,7 @@ function htmlHistAj(d){
     <p class="plPie">Paquetes que figuraban en la bodega y se pusieron en 0 con «Poner en 0 la bodega».${d.conDeshechos && d.desh ? " Los deshechos se muestran tachados y no cuentan en los totales." : ""}${d.nube ? " Incluye datos traídos de la nube." : ""} Documento de control interno · generado ${esc(d.gen)} por ${esc(d.quien)}</p>
   </div>`;
 }
-const textoHistAj = d => `Historial de puestos en 0 · ${periodoTxt(d)}\nAjustes: ${d.ajustes.length} · Paquetes en 0: ${d.total} (siguen en 0: ${d.en0})${d.desh ? ` · Deshechos: ${d.desh}` : ""}\n` +
+const textoHistAj = d => `${MARCA.nombre} · Historial de puestos en 0 · ${periodoTxt(d)}\nAjustes: ${d.ajustes.length} · Paquetes en 0: ${d.total} (siguen en 0: ${d.en0})${d.desh ? ` · Deshechos: ${d.desh}` : ""}\n` +
   "Por empresa: " + d.porEmp.map(([k, n]) => `${k} ${n}`).join(" · ") + "\nPor proveedor: " + d.porProv.map(([k, n]) => `${k} ${n}`).join(" · ") + "\n" +
   d.ajustes.map(o => `${o.aj} · ${fechaHora(o.at)} · ${o.motivo} · ${o.por} · ${o.n} paquete(s)`).join("\n");
 function excelHistAj(d){

@@ -53,7 +53,7 @@ function pintarMisPagos(){
   $("mpBody").innerHTML = `${aviso}
     <label>Quincena<select id="mpQ">${filas.map(f => `<option value="${esc(f.q)}"${f.q === mpQ ? " selected" : ""}>${esc(f.datos.quincena)} · se paga el ${esc(mpDiaTxt(f.datos.pago))}</option>`).join("")}</select></label>
     <div class="pl mpPl" id="mpQuincena">
-      <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Mis pagos</h1><div class="plSal">${esc(d.quincena)}</div></div>
+      <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Mis pagos</h1><div class="plSal">${esc(d.quincena)}</div></div>
         <div class="plNum"><span>N.º</span><b>${esc(`LQ-${d.q.slice(2, 4)}${d.q.slice(5, 7)}-Q${d.q.slice(-1)}-${ini}`)}</b><span>Se paga el ${esc(mpDiaTxt(d.pago))}</span></div></header>
       <section class="plInfo">
         <div><span>Repartidor</span><b>${esc(d.nombre || USER.name)}</b></div>
@@ -104,7 +104,7 @@ function pintarDiaMP(dia){
     <label>Fecha de salida<select id="mpDia">${d.dias.map(([k, l, e, dv]) => `<option value="${esc(k)}"${k === dia ? " selected" : ""}>${esc(mpDiaTxt(k))} · llevó ${l} · entregó ${e} · devolvió ${dv}</option>`).join("")}</select></label>
     <div class="row"><button type="button" class="small" id="mpAnt"${i > 0 ? "" : " disabled"}>← Día anterior</button><button type="button" class="small" id="mpSig"${i >= 0 && i < dias.length - 1 ? "" : " disabled"}>Día siguiente →</button></div>
     <div class="pl mpPl" id="mpPlanilla">
-      <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla del día</h1><div class="plSal">${esc(mpDiaTxt(dia))}</div></div>
+      <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Planilla del día</h1><div class="plSal">${esc(mpDiaTxt(dia))}</div></div>
         <div class="plNum"><span>N.º</span><b>${esc(`PD-${dia.slice(2, 4)}${dia.slice(5, 7)}${dia.slice(8, 10)}-${ini}`)}</b><span>${esc(d.quincena)}</span></div></header>
       <section class="plInfo">
         <div><span>Repartidor</span><b>${esc(d.nombre || USER.name)}</b></div>

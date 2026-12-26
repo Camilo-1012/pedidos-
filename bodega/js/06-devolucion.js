@@ -310,7 +310,7 @@ function htmlActa(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   const filas = d.filas.map(({p, e}, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}</td><td>${esc(p.emp || "")}</td><td>${esc(e.d.motivo || "")}</td>${d.fz ? "" : `<td>${esc(e.d.rid ? repNombre(e.d.rid) : "")}</td>`}<td class="c"><span class="plChk"></span></td></tr>`).join("");
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>${d.fz ? "Acta de devolución · fuera de zona" : "Acta de devolución al proveedor"}</h1></div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>${d.fz ? "Acta de devolución · fuera de zona" : "Acta de devolución al proveedor"}</h1></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.acta)}</b><span>${esc(d.fecha)}</span></div></header>
     <section class="plInfo">
       <div><span>Proveedor</span><b>${esc(d.prov)}</b></div>
@@ -325,10 +325,10 @@ function htmlActa(d){
       <div><span>Entregó (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.por)}</small><small>Firma</small></div>
       <div><span>Recibí conforme (proveedor)</span><div class="plLinea"></div><small>Nombre: ${esc(d.prov)} · C.C. ______________</small><small>Firma</small></div>
     </section>
-    <p class="plPie">Recibo los paquetes relacionados, devueltos ${d.fz ? "por estar fuera de la zona de entrega (no se despacharon)" : "por no poderse entregar"}. Documento de control interno · Ruta de Entregas · ${esc(d.fecha)}</p>
+    <p class="plPie">Recibo los paquetes relacionados, devueltos ${d.fz ? "por estar fuera de la zona de entrega (no se despacharon)" : "por no poderse entregar"}. Documento de control interno · ${MARCA.nombre} · ${esc(d.fecha)}</p>
   </div>`;
 }
-const textoActa = d => `Acta de devolución ${d.fz ? "(fuera de zona) " : "al proveedor "}${d.acta}\nProveedor: ${d.prov} · ${d.fecha}\nPaquetes: ${d.ps.length}` +
+const textoActa = d => `${MARCA.nombre} · Acta de devolución ${d.fz ? "(fuera de zona) " : "al proveedor "}${d.acta}\nProveedor: ${d.prov} · ${d.fecha}\nPaquetes: ${d.ps.length}` +
   (d.emp.length ? ` (${d.emp.map(([e, n]) => (e || "Sin empresa") + " " + n).join(", ")})` : "") + "\n" +
   d.filas.map(({p, e}, i) => `${i + 1}. ${p.guia}${p.emp ? " · " + p.emp : ""}${e.d.motivo ? " · " + e.d.motivo : ""}`).join("\n");
 function excelActa(d){

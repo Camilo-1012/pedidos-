@@ -1,15 +1,15 @@
 /* Service worker: guarda la app en el celular para que abra sin internet.
    Al publicar cambios, sube el número de CACHE para que los celulares descarguen la versión nueva. */
-const CACHE = "ruta-v3.21";
+const CACHE = "ruta-v3.22";
 const CORE = [
   "./", "index.html", "manifest.webmanifest",
-  "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png",
+  "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-512.png", "icons/apple-touch-icon.png", "icons/logo-pineda.svg",
   "fonts/barlow-latin-400-normal.woff2", "fonts/barlow-latin-500-normal.woff2", "fonts/barlow-latin-600-normal.woff2",
   "fonts/barlow-condensed-latin-600-normal.woff2", "fonts/barlow-condensed-latin-700-normal.woff2",
   "ocr/tesseract.min.js", "ocr/worker.min.js", "ocr/spa-traineddata.wasm",
   "ocr/tesseract-core-simd-lstm.wasm.js", "ocr/tesseract-core-lstm.wasm.js",
   "css/app.css", "css/planilla.css", "css/planear.css", "js/00-acceso.js", "js/01-direcciones.js", "js/02-ruta.js", "js/03-mapas.js", "js/04-jornada.js",
-  "js/05-pantalla.js", "js/06-escaner.js", "js/07-cargue.js", "js/08-voz.js", "js/09-arranque.js", "js/10-conduccion.js", "js/11-equipo.js", "js/12-aviso.js", "js/13-buscar.js", "js/14-apps.js", "js/15-excel.js", "js/16-bodega.js", "js/17-personas.js", "js/18-recorrido.js", "js/19-mispagos.js", "js/20-leer-tabla.js", "js/21-ruta-excel.js", "js/22-orden-sync.js", "js/23-planear.js",
+  "js/05-pantalla.js", "js/06-escaner.js", "js/07-cargue.js", "js/08-voz.js", "js/09-arranque.js", "js/10-conduccion.js", "js/11-equipo.js", "js/12-aviso.js", "js/13-buscar.js", "js/14-apps.js", "js/15-excel.js", "js/16-bodega.js", "js/17-personas.js", "js/18-recorrido.js", "js/19-mispagos.js", "js/20-leer-tabla.js", "js/21-ruta-excel.js", "js/22-orden-sync.js", "js/23-planear.js", "js/24-marca.js",
   "bodega.html", "bodega/bodega.css", "bodega/tema.css", "bodega/js/01-base.js", "bodega/js/02-datos.js", "bodega/js/03-escaner.js", "bodega/js/04-recepcion.js",
   "bodega/js/05-despacho.js", "bodega/js/06-devolucion.js", "bodega/js/07-consulta.js", "bodega/js/08-excel.js", "bodega/js/09-sync.js",
   "bodega/js/10-zonas.js", "bodega/js/12-importar.js", "bodega/js/13-pagos.js", "bodega/js/14-ajuste.js", "bodega/js/15-cierre.js", "bodega/js/16-mispagos.js", "bodega/js/17-celulares.js", "bodega/js/11-arranque.js",

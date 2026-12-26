@@ -525,7 +525,7 @@ const diaTxt = d => { const [y, m, dd] = d.split("-").map(Number); return `${["d
 function htmlLiq(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Liquidación de quincena</h1></div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Liquidación de quincena</h1></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.gen)}</span></div></header>
     <section class="plInfo">
       <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
@@ -579,7 +579,7 @@ function htmlCuadre(d){
       <tbody>${rev.map((x, i) => `<tr><td class="c">${i + 1}</td><td class="g">${esc(x.guia)}</td><td>${esc(fechaHora(x.at))}</td><td>${esc(x.fin)}</td></tr>`).join("")}</tbody></table>` : ""}`;
 }
 const textoCuadre = c => "Cuadre: " + CAT_ORDEN.filter(k => c[k]).map(k => `${CAT_TXT[k]} ${c[k]}`).join(" · ") + ` = ${c.llev} llevados`;
-const textoLiq = d => `Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincena: ${d.quincena} · se paga el ${d.diaPago}\n` +
+const textoLiq = d => `${MARCA.nombre} · Liquidación ${d.num}\nRepartidor: ${d.r.nombre}\nQuincena: ${d.quincena} · se paga el ${d.diaPago}\n` +
   `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
   (d.s.llev || d.s.n ? "Por operador:\n" + textoOperador(d.s) + "\n" : "") +
   textoCuadre(d.s.cuadre) + "\n" +
@@ -620,9 +620,9 @@ function imagenLiq(d){
   const g = c.getContext("2d");
   const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col || "#111"; g.textAlign = al || "left"; g.fillText(String(t), x, y); };
   g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
-  g.fillStyle = "#1f2a30"; g.fillRect(0, 0, W, CAB);
-  txt("RUTA DE ENTREGAS · BODEGA", P, 50, F(700, 22), "#f5c32c");
-  txt("Liquidación de quincena", P, 104, F(800, 46), "#fff");
+  g.fillStyle = "#1d2a36"; g.fillRect(0, 0, W, CAB);
+  const xT = P + marcaCanvas(g, P, 30, 90) + 36;   // v3.22: logo de la empresa
+  txt("Liquidación de quincena", xT, 92, F(800, 46), "#fff");
   txt(d.num, W - P, 70, F(800, 34), "#fff", "right"); txt(d.gen, W - P, 110, F(400, 22), "#cfd8dc", "right");
   let y = CAB + 50;
   [["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa", d.tarTxt + " por entregado"]].forEach(([k, v]) => {
@@ -640,13 +640,13 @@ function imagenLiq(d){
     txt("Por operador", P, y, F(800, 24)); y += 14;
     const cols = colsOperador(tOp), xV = P + IZQ - 12, x0 = P + 205, paso = (xV - 135 - x0) / Math.max(1, cols.length - 1);
     const linea = (nom, o, f) => { txt(nom, P + 12, y + 30, F(700, 19)); cols.forEach(([k], i) => txt(o[k], x0 + i * paso, y + 30, F(k === "ent" ? 800 : f, 22), "#111", "right")); txt(pesos(o.valor), xV, y + 30, F(f, 22), "#111", "right"); y += 44; };
-    g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Operador", P + 12, y + 27, F(700, 15), "#fff"); cols.forEach(([, t], i) => txt(t, x0 + i * paso, y + 27, F(700, tOp.otros ? 13 : 15), "#fff", "right")); txt("Se paga", xV, y + 27, F(700, 15), "#fff", "right"); y += 40;
+    g.fillStyle = "#1d2a36"; g.fillRect(P, y, IZQ, 40); txt("Operador", P + 12, y + 27, F(700, 15), "#fff"); cols.forEach(([, t], i) => txt(t, x0 + i * paso, y + 27, F(700, tOp.otros ? 13 : 15), "#fff", "right")); txt("Se paga", xV, y + 27, F(700, 15), "#fff", "right"); y += 40;
     ops.forEach((o, i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } linea(nomOperador(o.emp), o, 500); });
     g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); linea("Total", tOp, 800); y += 42;
   }
   txt("Por día de salida", P, y, F(800, 24)); y += 14;
   const cL = P + IZQ - 330, cE = P + IZQ - 180;
-  g.fillStyle = "#1f2a30"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Llevados", cL, y + 28, F(700, 18), "#fff", "right"); txt("Entregados", cE, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;
+  g.fillStyle = "#1d2a36"; g.fillRect(P, y, IZQ, 40); txt("Día", P + 12, y + 28, F(700, 18), "#fff"); txt("Llevados", cL, y + 28, F(700, 18), "#fff", "right"); txt("Entregados", cE, y + 28, F(700, 18), "#fff", "right"); txt("Valor", P + IZQ - 12, y + 28, F(700, 18), "#fff", "right"); y += 40;
   d.dias.forEach(([dia, l, k, , v], i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } txt(diaTxt(dia), P + 12, y + 30, F(500, 22)); txt(l, cL, y + 30, F(500, 22), "#111", "right"); txt(k, cE, y + 30, F(700, 22), "#111", "right"); txt(pesos(v), P + IZQ - 12, y + 30, F(500, 22), "#111", "right"); y += 44; });
   g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); txt("Total", P + 12, y + 30, F(800, 22)); txt(d.s.llev, cL, y + 30, F(800, 22), "#111", "right"); txt(d.s.n, cE, y + 30, F(800, 22), "#111", "right"); txt(pesos(d.s.valor), P + IZQ - 12, y + 30, F(800, 22), "#111", "right"); y += 70;
   g.strokeStyle = "#333"; g.lineWidth = 2;
@@ -746,7 +746,7 @@ function txtPlanOriginal(d){
 function htmlDiaPago(d){
   const caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   return `<div class="pl" id="planilla">
-    <header class="plHead"><div><div class="plMarca">RUTA DE ENTREGAS · BODEGA</div><h1>Planilla de pago del día</h1><div class="plSal">${esc(diaTxt(d.dia))}</div></div>
+    <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Planilla de pago del día</h1><div class="plSal">${esc(diaTxt(d.dia))}</div></div>
       <div class="plNum"><span>N.º</span><b>${esc(d.num)}</b><span>${esc(d.gen)}</span></div></header>
     <section class="plInfo">
       <div><span>Repartidor</span><b>${esc(d.r.nombre)}</b></div>
@@ -787,7 +787,7 @@ function excelDiaPago(d){
     `pago-dia-${nombreArchivo(d.r.nombre, "repartidor")}-${d.dia}.xlsx`);
 }
 // v3.07: el resumen del día en texto, para mandarlo al repartidor por WhatsApp.
-const textoDiaPago = d => `Planilla de pago ${d.num}\nRepartidor: ${d.r.nombre}\nDía de salida: ${diaTxt(d.dia)} · quincena ${d.quincena} (se paga el ${d.diaPago})\n` +
+const textoDiaPago = d => `${MARCA.nombre} · Planilla de pago ${d.num}\nRepartidor: ${d.r.nombre}\nDía de salida: ${diaTxt(d.dia)} · quincena ${d.quincena} (se paga el ${d.diaPago})\n` +
   `Llevadas ${d.llev} · Entregadas (se pagan) ${d.ent} · Devueltas ${d.dev}${d.otras ? ` · Otras ${d.otras}` : ""}\nValor del día: ${txtValor(d.tarDia)} = ${pesos(d.valor)}\n` +
   d.porSal.map(o => `${salTxtPago(o)}: ${o.llev} llevadas, ${o.ent} entregadas = ${pesos(o.valor)}`).join("\n") + "\n\n" +
   d.filas.map((x, i) => `${i + 1}. ${x.guia}${x.sal ? " · " + ordSal(x.sal) : ""}${x.zona ? " · " + x.zona : ""} · ${x.paga ? "Entregada " + pesos(x.valor) : x.fin}`).join("\n");

@@ -161,7 +161,7 @@ body[data-app="bodega"] dialog h2{font-size:var(--fs-lg)}
 /* ---------- 4. Marco: cabecera, pestañas, tarjeta ---------- */
 body[data-app="bodega"] header.top{background:var(--brand);border-bottom:3px solid var(--accent)}
 body[data-app="bodega"] .marca{display:flex;align-items:center;gap:var(--sp-3);min-width:0}
-body[data-app="bodega"] .marcaLogo{width:36px;height:36px;border-radius:var(--r-sm);flex:none}
+body[data-app="bodega"] .marcaLogo{width:122px;height:38px;flex:none}
 body[data-app="bodega"] header.top h1{font:700 21px/1.1 var(--body);letter-spacing:0}
 body[data-app="bodega"] .marcaSub{display:block;font-size:var(--fs-xs);color:#b9c4cf;margin-top:2px}
 body[data-app="bodega"] .stat,body[data-app="bodega"] .statBtn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.1);border-radius:var(--r-md);padding:var(--sp-2) var(--sp-3)}
@@ -206,9 +206,10 @@ body[data-app="bodega"] #conForm input{min-height:48px;font-size:16px}
   body[data-app="bodega"] header.top{padding:calc(8px + env(safe-area-inset-top)) 12px 10px}
   body[data-app="bodega"] header.top .wrap{gap:var(--sp-2)}
   body[data-app="bodega"] .marcaSub{display:none}
-  body[data-app="bodega"] .marcaLogo{width:30px;height:30px}
+  body[data-app="bodega"] .marcaLogo{width:96px;height:30px}
   body[data-app="bodega"] header.top h1{font-size:19px}
-  body[data-app="bodega"] .hdrRow .syncChip{max-width:52vw;font-size:12px;min-height:34px;padding:4px 10px}
+  body[data-app="bodega"] .marca{flex:none;gap:var(--sp-2)}
+  body[data-app="bodega"] .hdrRow .syncChip{flex:0 1 auto;min-width:0;max-width:52vw;font-size:12px;min-height:34px;padding:4px 10px}
   body[data-app="bodega"] header.top .stats{display:flex;overflow-x:auto;gap:6px;scroll-snap-type:x proximity;scrollbar-width:none;margin:0 -12px;padding:0 12px}
   body[data-app="bodega"] header.top .stats::-webkit-scrollbar{display:none}
   body[data-app="bodega"] :is(.stat,.statBtn){flex:0 0 auto;padding:6px 10px;scroll-snap-align:start}

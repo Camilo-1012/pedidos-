@@ -183,7 +183,7 @@ function rxImprimir(){
   if(!lista.length){ toast("No hay paradas pendientes para imprimir."); return; }
   const paq = lista.reduce((a, s)=>a + (s.qty || 1), 0), d = new Date();
   const hora = d.toLocaleString("es-CO", {day: "2-digit", month: "2-digit", year: "numeric", hour: "numeric", minute: "2-digit"});
-  $("impRuta").innerHTML = `<div class="irHead"><div><h1>Ruta de entregas</h1><p>${esc(rxHoy())} · ${lista.length} parada(s) · ${paq} paquete(s)</p></div><p class="irHora">Impresa ${esc(hora)}</p></div>
+  $("impRuta").innerHTML = `<div class="irHead"><div><b class="irMarca">${MARCA.nombre}</b><h1>Ruta de entregas</h1><p>${esc(rxHoy())} · ${lista.length} parada(s) · ${paq} paquete(s)</p></div><p class="irHora">Impresa ${esc(hora)}</p></div>
     <table class="irTb"><thead><tr><th class="irOk">✓</th><th>N.º</th><th>Dirección</th><th>Torre / apto</th><th>Barrio</th><th>Guías</th><th>Paq.</th></tr></thead>
     <tbody>${lista.map(s=>`<tr><td class="irOk"><span class="irCaja"></span></td><td class="irN">${stopNum(s)}</td><td>${esc(rxDir(s))}${s.status === "fail" ? ' <i>(no estaba)</i>' : ""}</td><td>${esc(rxApto(s))}</td><td>${esc(s.barrio || "")}</td><td class="irG">${esc(guias(s).join(" "))}</td><td class="irN">${s.qty || 1}</td></tr>`).join("")}</tbody></table>
     <p class="irPie">Sin datos del cliente (Ley 1581): nombre y teléfono están en la app.</p>`;
