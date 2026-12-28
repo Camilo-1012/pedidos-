@@ -207,14 +207,21 @@ function notaOperador(s){
   const c = s.cuadre, ot = Object.keys(CAT_CORTO).filter(k => c[k]).map(k => `${CAT_CORTO[k]} ${c[k]}`);
   return [ot.length ? `Otros (no se pagan aquí): ${ot.join(" · ")}.` : "", c.sinSalida ? `${c.sinSalida} entregada(s) sin despacho registrado: se pagan, pero no están en «Llevó».` : ""].filter(Boolean).join(" ");
 }
-function htmlOperador(s, cls){
-  const l = porOperador(s); if(!l.length) return `<p class="hint" style="margin:0">Sin movimientos en esta quincena.</p>`;
-  const t = totOperador(l), cols = colsOperador(t), nota = notaOperador(s);
+const htmlOperador = (s, cls) => tablaOperador(porOperador(s), cls, notaOperador(s));
+function tablaOperador(l, cls, nota){
+  if(!l.length) return `<p class="hint" style="margin:0">Sin movimientos en esta quincena.</p>`;
+  const t = totOperador(l), cols = colsOperador(t);
   const celda = (o, k) => `<td class="n${k === "ent" ? " opEnt" : ""}${o[k] ? "" : " cero"}">${o[k]}</td>`;
   return `<table class="opTb ${cls}${t.otros ? " opOtros" : ""}"><thead><tr><th>Operador</th>${cols.map(([, x]) => `<th class="n">${x}</th>`).join("")}<th class="n">Se paga</th></tr></thead>
     <tbody>${l.map(o => `<tr data-emp="${esc(o.emp)}"><td><span class="opNom em-${esc(o.emp.toLowerCase())}">${esc(nomOperador(o.emp))}</span></td>${cols.map(([k]) => celda(o, k)).join("")}<td class="n opVal"><b>${pesos(o.valor)}</b>${o.ent ? `<small>${o.ent} × ${pesos(o.tarifa)}</small>` : ""}</td></tr>`).join("")}
       ${l.length > 1 ? `<tr class="plTot"><td>Total</td>${cols.map(([k]) => celda(t, k)).join("")}<td class="n opVal"><b>${pesos(t.valor)}</b></td></tr>` : ""}</tbody></table>
     ${nota ? `<p class="${cls.includes("plTb") ? "liqNota" : "hint"} opNota">${esc(nota)}</p>` : ""}`;
+}
+// v3.25: suma de varios repartidores, una fila por operador (total general de Pagos). Mismo orden que porOperador.
+function sumarOperadores(listas){
+  const m = new Map();
+  listas.flat().forEach(o => { const a = m.get(o.emp); m.set(o.emp, a ? {...a, ...totOperador([a, o])} : {...o}); });
+  return [...m.values()].sort((a, b) => (!a.emp) - (!b.emp) || EMPRESAS.indexOf(a.emp) - EMPRESAS.indexOf(b.emp));
 }
 const textoOperador = s => porOperador(s).map(o => `• ${nomOperador(o.emp)}: llevó ${o.llev}, entregó ${o.ent}, devolvió ${o.dev}${o.ruta ? `, en ruta ${o.ruta}` : ""}${o.otros ? `, otros ${o.otros}` : ""} → ${o.ent} × ${pesos(o.tarifa)} = ${pesos(o.valor)}`).join("\n");
 
@@ -246,6 +253,8 @@ function abrirPagos(){
       <div class="kpi ok"><b>${pesos(tot.pag)}</b><span>pagado</span></div>
       <div class="kpi"><b>${pesos(tot.pend)}</b><span>por pagar</span></div>
     </div>
+    ${pgRepSel ? "" : `<section class="pgTotOp" id="pgTotOp"><div class="pgHead"><b>Total por operador</b><span class="hint">todos los repartidores</span></div>
+      ${(l => tablaOperador(l, "pgOps", totOperador(l).otros ? "Otros (no se pagan aquí): faltantes, volvieron a salir o las terminó otro. El detalle está en cada repartidor." : ""))(sumarOperadores(filas.map(f => porOperador(f.s))))}</section>`}
     <p class="hint" style="margin:0">Solo se pagan los entregados. Devoluciones, faltantes y lo que sigue en ruta no se cuentan. «Liquidación» = hoja para revisar, imprimir y compartir el pago de cada uno.</p>
     ${qLocal(qSel) ? "" : NUBE_Q.has(qSel) ? `<p class="hint" id="pgNubeOk" style="margin:0">☁ Datos de esta quincena traídos de la nube.</p>`
       : `<div class="alerta" id="pgNubeAviso" style="margin:0">Esta quincena es de hace más de un mes: el celular ya no guarda todos sus paquetes y los conteos pueden salir incompletos. ${syncOn() ? `<button type="button" class="small primary" id="pgNube">Traer de la nube</button>` : "Conecta la nube (☰ → Equipo) para verla completa."}</div>`}

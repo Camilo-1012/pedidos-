@@ -320,3 +320,14 @@ button.bad{color:var(--bad);border-color:currentColor}
   .opTb th.n{white-space:normal;font-size:10px;letter-spacing:0;text-transform:none;align-self:end}
   .opTb .opVal small{font-size:11px}
 }
+/* v3.25: total por operador de todos los repartidores, debajo de los totales de Pagos; valores de más de $10 millones sin tocar el borde */
+.pgTotOp{margin:8px 0;display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--line-2,var(--line));border-radius:12px;background:var(--soft)}
+.pgTotOp .hint{margin:0}
+.pgTotOp .pgOps td:nth-child(2){font-weight:700}
+body[data-app="bodega"] .pgKpis .kpi b{font-size:clamp(18px,5.6vw,26px);white-space:nowrap}
+/* Total general en el celular: cifras de 4 dígitos y valores de 8, también en 360 px con la columna «Otros» */
+@media screen and (max-width:480px){
+  .pgTotOp{padding:12px 8px}
+  .pgTotOp .opTb tr{grid-template-columns:42fr 46fr 48fr 36fr 86fr}
+  .pgTotOp .opTb.opOtros tr{grid-template-columns:40fr 45fr 47fr 32fr 32fr 88fr}
+}

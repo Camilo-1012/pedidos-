@@ -55,3 +55,41 @@ test("por operador: cada columna suma el total, con «Otros», guía sin formato
     require("fs").writeFileSync(process.env.CAPTURAS_DIR + "/otros-imagen.png", Buffer.from(b64, "base64")); }
   expect(errs).toEqual([]);
 });
+
+// v3.25: total por operador de todos los repartidores, debajo de los totales de Pagos.
+test("total por operador: suma todos los repartidores, cuadra con los totales y cabe en el celular", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await page.clock.setFixedTime(new Date("2026-12-28T12:43:00-05:00"));
+  await A.entrar(page);
+  await A.agregarRep(page, "Javier"); await A.agregarRep(page, "Leydi");
+  await page.evaluate(() => {
+    const [j, h] = ["Javier", "Leydi"].map(n => repsActivos().find(r => r.nombre === n).rid), L = []; let k = 0;
+    const ev = (tipo, guia, d, hora) => L.push({id: crypto.randomUUID(), at: new Date("2026-12-18T" + hora + ":00-05:00").toISOString(), tipo, guia, d, por: "Luis", dev: "x"});
+    const tanda = (hacer, n, fin, rid) => { for(let i = 0; i < n; i++){ const g = hacer(10000 + ++k); ev("RECIBIDO", g, {emp: "Otra"}, "07:00"); ev("ASIGNADO", g, {rid}, "09:00"); if(fin) ev(fin, g, {rid}, "20:00"); } };
+    const xc = i => "26154446024" + i, im = i => "60123456" + i, az = i => "SKAMZUS01318" + i;
+    tanda(xc, 1500, "ENTREGADO", j); tanda(xc, 1200, "ENTREGADO", h); tanda(im, 900, "ENTREGADO", h); tanda(az, 1700, "ENTREGADO", j);
+    tanda(xc, 30, "DEVUELTO", j); tanda(im, 20, "DEVUELTO", h); tanda(az, 12, "", h); tanda(im, 5, "FALTANTE", j);
+    aplicarRemotos(L); registrar("TARIFA", null, {valor: 1600, valorEmp: {Amazon: 2800}}); pintarTodo();
+    qSel = "2026-12-2"; pgRepSel = ""; abrirPagos();
+  });
+  const tot = page.locator("#pgTotOp");
+  await expect(tot.locator("tbody tr")).toHaveText([
+    /Xcargo\s*2730\s*2700\s*30\s*0\s*0\s*\$4\.320\.000/, /iMile\s*925\s*900\s*20\s*0\s*5\s*\$1\.440\.000/,
+    /Amazon\s*1712\s*1700\s*0\s*12\s*0\s*\$4\.760\.000/, /Total\s*5367\s*5300\s*50\s*12\s*5\s*\$10\.520\.000/]);
+  await expect(page.locator("#pgTot .kpi").nth(0)).toContainText("5300");
+  await expect(page.locator("#pgTot .kpi").nth(1)).toContainText("$10.520.000");
+  // Va entre los totales y las tarjetas; nada se sale (tampoco los valores de más de $10 millones).
+  for (const [w, h] of [[360, 800], [412, 915], [880, 1360], [1366, 900]]) {
+    await page.setViewportSize({ width: w, height: h });
+    const fuera = await page.evaluate(() => [...document.querySelectorAll("#pgTotOp th,#pgTotOp td,#pgTot .kpi b")].filter(e => {
+      const c = e.closest("#pgTotOp,.kpi").getBoundingClientRect(), r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect();
+      return b.width && (b.right > c.right - 3 || b.left < c.left + 3 || e.scrollWidth > e.clientWidth + 1); }).map(e => e.textContent));
+    expect(fuera, `ancho ${w}`).toEqual([]);
+    if (process.env.CAPTURAS_DIR) for (const m of ["dark", "light"]) { await page.emulateMedia({ colorScheme: m }); await page.locator("#pgTot").evaluate(e => e.scrollIntoView({block: "start"})); await page.screenshot({ path: `${process.env.CAPTURAS_DIR}/total-${m}-${w}.png` }); }
+  }
+  // Con un repartidor elegido sobra: su tarjeta ya lo dice.
+  await page.locator("#pgRep").selectOption({ label: "Javier" });
+  await expect(page.locator("#pgTotOp")).toHaveCount(0);
+  await expect(page.locator(".pgCard")).toHaveCount(1);
+  expect(errs).toEqual([]);
+});
