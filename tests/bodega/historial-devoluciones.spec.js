@@ -73,5 +73,61 @@ test("devolución después de liquidar e historial de devoluciones para reclamos
   expect(hoja[0]).toEqual(["Fecha y hora", "Guía", "Empresa", "Proveedor", "Repartidor", "Motivo", "Registró", "En liquidación", "Dónde está hoy"]);
   expect(hoja.slice(1, 4).map(f => [f[1], f[4], f[5], f[7] || ""])).toEqual([["HD00000004", "Leydi", "Rechazado por el cliente", "Sí"], ["HD00000002", "Jairo", "Rechazado por el cliente", ""], ["HD00000001", "Jairo", "Dirección errada", ""]]);
   await page.screenshot({ path: test.info().outputPath("historial.png") });
+
+  // v3.27: imprimir / PDF con los filtros puestos; al volver se conservan.
+  await page.selectOption("#hdRep", { label: "Jairo" });
+  await page.click("#hdImprimir");
+  await expect(page.locator("#planilla h1")).toHaveText("Historial de devoluciones");
+  await expect(page.locator("#planilla .plInfo")).toContainText("Jairo");
+  await expect(page.locator("#planilla .hdTabla tbody tr")).toHaveCount(2);
+  await expect(page.locator("#planilla .hdTabla tbody tr").first()).toContainText(/HD00000002.*Rechazado por el cliente.*Jairo.*En bodega \(devuelto\)/s);
+  await page.evaluate(() => { window.__imp = 0; window.print = () => { window.__imp++; }; });
+  await page.locator("#ltActs button", { hasText: "Imprimir / PDF" }).click();
+  expect(await page.evaluate(() => window.__imp)).toBe(1);
+  await page.screenshot({ path: test.info().outputPath("historial-imprimir.png") });
+  await page.pdf({ path: test.info().outputPath("historial.pdf"), preferCSSPageSize: true });
+  await page.locator("#ltActs button", { hasText: "Volver a los filtros" }).click();
+  await expect(page.locator("#hdN")).toHaveText("2 devolución(es) · 2 Xcargo");
+  await expect(page.locator("#dlgLista")).not.toHaveClass(/conPlanilla/);
+  // Más de 50 (tope de la lista en pantalla): al imprimir salen todas.
+  await page.evaluate(() => {
+    const rid = repsActivos().find(r => r.nombre === "Jairo").rid, lid = paq("HD00000001").recLote;
+    for(let i = 0; i < 60; i++){ const g = "HE" + String(i).padStart(8, "0"); registrar("RECIBIDO", g, {lid, emp: "Xcargo"}); registrar("ASIGNADO", g, {rid}); registrar("DEVUELTO", g, {rid, motivo: "No estaba"}); }
+    pintarHist();
+  });
+  await page.click("#hdImprimir");
+  await expect(page.locator("#planilla .hdTabla tbody tr")).toHaveCount(62);
+  await page.pdf({ path: test.info().outputPath("historial-62.pdf"), preferCSSPageSize: true });
+  await page.locator("#ltActs button", { hasText: "Volver a los filtros" }).click();
+  // Anexar guías puntuales: una sin devolución (puesta en 0), una repetida y una que no existe.
+  await page.fill("#hdGuia", "HD0000000");
+  const movs = await page.evaluate(() => {
+    registrar("RECIBIDO", "SKAMZUS0136004941", {lid: paq("HD00000001").recLote, emp: "Amazon"});
+    registrar("FALTANTE", "SKAMZUS0136004941", {aj: "AJ-261226-1047-C", motivo: "Conteo físico"}); return EV.size; });
+  await page.click("#hdImprimir");
+  const trs = page.locator("#planilla .hdTabla tbody tr");
+  await expect(trs).toHaveCount(2);
+  await page.fill("#hdAnexTxt", "NOEXISTE12345"); await page.click("#hdAnexBtn");
+  await expect(page.locator("#hdAnexInfo")).toHaveText("Sin registro en la bodega: NOEXISTE12345");
+  await page.fill("#hdAnexTxt", "skamzus0136004941 HD00000001 HD00000004"); await page.press("#hdAnexTxt", "Enter");
+  await expect(page.locator("#hdAnexInfo")).toHaveText("Anexada(s): SKAMZUS0136004941, HD00000004 · Ya estaba(n): HD00000001");
+  await expect(trs).toHaveCount(4);
+  await expect(trs.nth(2)).toContainText(/SKAMZUS0136004941.*Anexada.*Sin devolución registrada.*Puesta en 0 \(ajuste AJ-261226-1047-C\)/s);
+  await expect(trs.nth(3)).toContainText(/HD00000004.*Rechazado por el cliente.*Leydi/s);
+  await expect(page.locator("#planilla .plRes")).toContainText(/2\s*devoluciones\s*2\s*anexadas aparte/);
+  expect(await page.evaluate(() => EV.size)).toBe(movs);   // anexar no registra movimientos
+  await page.pdf({ path: test.info().outputPath("historial-anexas.pdf"), preferCSSPageSize: true });
+  await page.screenshot({ path: test.info().outputPath("historial-anexas.png") });
+  const [dl2] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  expect(JSON.stringify(A.leerXlsx(await dl2.path())["Devoluciones"])).toContain("SKAMZUS0136004941");
+  await page.click('[data-quitar="HD00000004"]');
+  await expect(trs).toHaveCount(3);
+  // Al volver a los filtros se conserva; sin resultados y sin anexadas no se puede imprimir.
+  await page.locator("#ltActs button", { hasText: "Volver a los filtros" }).click();
+  await page.fill("#hdGuia", "NOEXISTE");
+  await page.click("#hdImprimir");
+  await expect(trs).toHaveCount(1);
+  await page.click('[data-quitar="SKAMZUS0136004941"]');
+  await expect(page.locator("#ltActs button", { hasText: "Imprimir / PDF" })).toBeDisabled();
   expect(errs).toEqual([]);
 });

@@ -359,3 +359,9 @@ body[data-app="bodega"] .pgKpis .kpi b{font-size:clamp(18px,5.6vw,26px);white-sp
 .pgMovs li > span{flex:1;min-width:0;overflow-wrap:anywhere} .pgMovs li small{display:block;font-size:12px;color:var(--muted)}
 .pgMovs .resta{color:var(--bad);white-space:nowrap} .pgMovs .suma{color:var(--ok);white-space:nowrap}
 .pgMovs p{margin:4px 0} .pgCuentaP{font-weight:700}
+/* v3.27: historial de devoluciones para imprimir, con guías anexadas */
+.hdTabla .hdFecha,.hdTabla small{white-space:nowrap}
+.hdTabla .hdAnexa td{border-top:1px dashed #8a4b00}
+.hdQuitar{all:unset;cursor:pointer;color:#b3261e;text-decoration:underline;padding:6px}
+.hdQuitar:focus-visible{outline:2px solid currentColor}
+@media print{ .hdQuitar{display:none!important} .hdTabla{font-size:11px} .hdTabla th{font-size:9px} .hdTabla td{padding:4px 5px} }
