@@ -114,14 +114,62 @@ test("devolución después de liquidar e historial de devoluciones para reclamos
   await expect(trs).toHaveCount(4);
   await expect(trs.nth(2)).toContainText(/SKAMZUS0136004941.*Anexada.*Sin devolución registrada.*Puesta en 0 \(ajuste AJ-261226-1047-C\)/s);
   await expect(trs.nth(3)).toContainText(/HD00000004.*Rechazado por el cliente.*Leydi/s);
-  await expect(page.locator("#planilla .plRes")).toContainText(/2\s*devoluciones\s*2\s*anexadas aparte/);
+  await expect(page.locator("#planilla .plRes")).toContainText(/4\s*guías/);
+  // La marca «Anexada» es solo de pantalla: impresa no sale ninguna referencia a que se anexó.
+  await expect(page.locator("#planilla .hdMarca").first()).toBeVisible();
+  await page.emulateMedia({ media: "print" });
+  expect(await page.locator("#planilla").innerText()).not.toMatch(/anexad|quitar|corregir/i);
+  await page.emulateMedia({ media: null });
+  await expect(page.locator("#planilla .plInfo")).toContainText("Varios");   // HD00000004 es de Leydi, no de Jairo
   expect(await page.evaluate(() => EV.size)).toBe(movs);   // anexar no registra movimientos
   await page.pdf({ path: test.info().outputPath("historial-anexas.pdf"), preferCSSPageSize: true });
   await page.screenshot({ path: test.info().outputPath("historial-anexas.png") });
   const [dl2] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
-  expect(JSON.stringify(A.leerXlsx(await dl2.path())["Devoluciones"])).toContain("SKAMZUS0136004941");
+  const xl2 = JSON.stringify(A.leerXlsx(await dl2.path())["Devoluciones"]);
+  expect(xl2).toContain("SKAMZUS0136004941"); expect(xl2).not.toMatch(/anexad/i);
   await page.click('[data-quitar="HD00000004"]');
   await expect(trs).toHaveCount(3);
+  // v3.28: quitar de la hoja una guía de los filtros. No borra la devolución, el total baja y la hoja lo dice.
+  await trs.nth(0).locator("[data-fuera]").click();
+  await expect(trs).toHaveCount(2);
+  await expect(page.locator("#planilla")).not.toContainText("HD00000002");
+  await expect(page.locator("#planilla .plRes")).toContainText(/2\s*guías/);
+  await expect(page.locator("#planilla .plPie")).toContainText("Relación de guías seleccionadas; puede no incluir todas las del periodo.");
+  expect(await page.evaluate(() => [EV.size, paq("HD00000002").estado, paq("HD00000002").esDev])).toEqual([movs, "BODEGA", true]);
+  await page.pdf({ path: test.info().outputPath("historial-quitada.pdf"), preferCSSPageSize: true });
+  await page.screenshot({ path: test.info().outputPath("historial-quitada.png") });
+  const [dl3] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
+  expect(JSON.stringify(A.leerXlsx(await dl3.path())["Devoluciones"])).not.toContain("HD00000002");
+  // Vuelve anexándola (a su sitio, no como anexada) o con «Restaurar quitadas».
+  await page.fill("#hdAnexTxt", "HD00000002"); await page.click("#hdAnexBtn");
+  await expect(trs).toHaveCount(3);
+  await expect(trs.nth(0)).toContainText("HD00000002"); await expect(trs.nth(0)).not.toContainText("Anexada");
+  await trs.nth(0).locator("[data-fuera]").click(); await trs.nth(0).locator("[data-fuera]").click();
+  await expect(page.locator("#hdRestaurar")).toHaveText("Restaurar quitadas (2)");
+  await page.click("#hdRestaurar");
+  await expect(trs).toHaveCount(3); await expect(page.locator("#hdRestaurar")).toHaveCount(0);
+  // Corregir el motivo: queda registrado, no cambia el estado y se ve en todas partes.
+  const fila1 = trs.filter({ hasText: "HD00000001" });
+  const antes = await page.evaluate(() => { const p = paq("HD00000001"); return [p.estado, p.esDev, p.ultRid, p.devAt, p.devs]; });
+  await fila1.locator("[data-corr]").click();
+  await expect(page.locator("#dlgPedir")).toContainText("hoy dice «Dirección errada»");
+  await page.click("#pdYes"); await expect(page.locator("#pdErr")).toHaveText("Es el mismo motivo que ya tiene.");
+  await page.fill("#pd_otro", "Mojado"); await page.click("#pdYes"); await expect(page.locator("#pdErr")).toContainText("elige «Otro»");
+  await page.fill("#pd_otro", ""); await page.selectOption("#pd_mot", "Dañado"); await page.click("#pdYes");
+  await expect(page.locator("#hdAnexInfo")).toHaveText("HD00000001: motivo corregido a «Dañado».");
+  await expect(fila1).toContainText("Dañado"); await expect(fila1).not.toContainText("Dirección errada");
+  const c = await page.evaluate(() => { const p = paq("HD00000001"), o = p.evs.find(e => e.tipo === "DEVUELTO"), n = p.evs[p.evs.length - 1];
+    return { est: [p.estado, p.esDev, p.ultRid, p.devAt, p.devs], mot: p.motivo, orig: EV.get(o.id).d.motivo, n: [n.tipo, n.d.ref === o.id, n.d.nota], nov: p.nov.length }; });
+  expect(c).toEqual({ est: antes, mot: "Dañado", orig: "Dirección errada", n: ["NOVEDAD", true, "Motivo de la devolución corregido: «Dirección errada» → «Dañado»"], nov: 0 });
+  // Segunda corrección (gana la última), llega igual a otro equipo y al volver a calcular; si luego se despacha, sigue en ruta.
+  await fila1.locator("[data-corr]").click();
+  await page.selectOption("#pd_mot", "Otro"); await page.fill("#pd_otro", "Caja mojada"); await page.click("#pdYes");
+  await expect(fila1).toContainText("Caja mojada");
+  expect(await page.evaluate(() => {
+    const p = paq("HD00000001"), id = p.evs.find(e => e.tipo === "DEVUELTO").id;
+    registrar("ASIGNADO", "HD00000001", {rid: p.ultRid});
+    aplicarRemotos([{ id: crypto.randomUUID(), at: new Date(Date.now() + 5000).toISOString(), tipo: "NOVEDAD", guia: "HD00000001", d: { ref: id, mot: "Reprogramado", nota: "x" }, por: "Luis", dev: "d2" }]);
+    const q = paq("HD00000001"); return [q.estado, q.evs.find(e => e.id === id).d.motivo]; })).toEqual(["RUTA", "Reprogramado"]);
   // Al volver a los filtros se conserva; sin resultados y sin anexadas no se puede imprimir.
   await page.locator("#ltActs button", { hasText: "Volver a los filtros" }).click();
   await page.fill("#hdGuia", "NOEXISTE");

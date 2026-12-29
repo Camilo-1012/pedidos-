@@ -647,7 +647,8 @@ function llevadosGuia(evs, q){
 const TIPOS_ESTADO = new Set(["RECIBIDO", "ASIGNADO", "DEVUELTO", "ENTREGADO", "FALTANTE", "RETORNO"]);
 function resumenEventosQ(evs, q){
   const anul = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d && e.d.ref));
-  const vale = evs.filter(e => e.guia && e.tipo !== "ANULAR" && !anul.has(e.id)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const vale0 = evs.filter(e => e.guia && e.tipo !== "ANULAR" && !anul.has(e.id)).sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  const corr = motivosCorr(vale0), vale = corr.size ? vale0.map(e => conMotivo(e, corr)) : vale0;   // v3.28: motivo corregido
   const m = new Map(), de = rid => m.get(rid) || (m.set(rid, {ent: [], llev: new Set(), dev: 0, fal: 0}), m.get(rid));
   const ult = new Map(), emp = new Map();
   for(const e of vale){

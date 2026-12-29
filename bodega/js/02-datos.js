@@ -50,15 +50,23 @@ const kvSet = (k, v) => idbTx("kv", "readwrite", st => st.put(v, k)).catch(() =>
 
 /* ---- Cálculo del estado de un paquete ---- */
 const ordenEv = (a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+/* v3.28: MOTIVO CORREGIDO de una devolución. El DEVUELTO no se toca (los eventos no se editan): se registra
+   NOVEDAD {ref: id del DEVUELTO, mot: motivo nuevo, nota} y al leer se usa el último. Es NOVEDAD para que no cambie el
+   estado del paquete y para no tocar Supabase; una versión anterior la muestra como novedad con su nota.
+   evs: vigentes y en orden. conMotivo devuelve el mismo evento con el motivo nuevo (sin modificar el guardado). */
+const motivosCorr = evs => { const m = new Map(); for(const e of evs) if(e.tipo === "NOVEDAD" && e.d && e.d.ref && e.d.mot) m.set(e.d.ref, e.d.mot); return m; };
+const conMotivo = (e, m) => e.tipo === "DEVUELTO" && m.has(e.id) ? Object.create(e, {d: {value: {...e.d, motivo: m.get(e.id)}, enumerable: true}}) : e;
 function calcPaq(guia){
   const evs = (POR_GUIA.get(guia) || []).slice().sort(ordenEv);
   const anulados = new Set(evs.filter(e => e.tipo === "ANULAR").map(e => e.d.ref));
   const p = {guia, emp:"", estado:"", espLote:"", esps:[], recLote:"", rid:"", ultRid:"", recibido:"", asignado:"", cerrado:"",
     devs:0, motivo:"", nov:[], pars:[], conflicto:"", sinRecibir:false, ult:"", cl:null, kr:null, zidManual:"", noEstaba:"", intentos:0, porRep:false, esDev:false, fisico:false, nd:false, devAt:"", sal:0, zsal:"", retAt:"", retProv:"", retActa:"", evs:[]};
-  for(const e of evs){
-    VIVOS.delete(e);
-    if(e.tipo === "ANULAR" || anulados.has(e.id)) continue;
-    VIVOS.add(e);
+  const corr = motivosCorr(evs.filter(e => !anulados.has(e.id)));
+  for(const e0 of evs){
+    VIVOS.delete(e0);
+    if(e0.tipo === "ANULAR" || anulados.has(e0.id)) continue;
+    VIVOS.add(e0);
+    const e = corr.size ? conMotivo(e0, corr) : e0;
     p.evs.push(e); p.ult = e.at;
     const d = e.d || {};
     if(d.emp && !p.emp) p.emp = d.emp;
@@ -87,7 +95,7 @@ function calcPaq(guia){
       // v2.63: la bodega le entrega el devuelto a su proveedor (acta de devolución): sale de la bodega.
       case "RETORNO": p.estado = "RETORNADO"; p.esDev = false; p.rid = ""; p.retAt = e.at; p.retProv = d.prov || ""; p.retActa = d.acta || ""; break;
       case "FALTANTE": p.conflicto = ""; p.estado = "FALTANTE"; p.cerrado = e.at; p.ultRid = d.rid || p.rid; p.rid = ""; break;
-      case "NOVEDAD": p.nov.push({at: e.at, nota: d.nota, por: e.por}); if(d.par) p.pars.push(d.par); break;   // v3.04: otro número de su etiqueta
+      case "NOVEDAD": if(d.mot) break; p.nov.push({at: e.at, nota: d.nota, por: e.por}); if(d.par) p.pars.push(d.par); break;   // v3.04: otro número de su etiqueta
       // Ubicación para la zona: solo número de calle y de carrera (sin placa, Ley 1581) o una zona elegida a mano.
       case "UBICACION":
         if(d.zid){ p.zidManual = d.zid; p.cl = p.kr = null; }

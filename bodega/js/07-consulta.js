@@ -62,6 +62,7 @@ function liMov(e, extra, anulado, zona){
 // Resumen arriba (v2.94): estado y el recorrido en tres pasos —Recibida → Despachada (quién despachó, a qué repartidor,
 // zona y salida) → Entregada / Devuelta / pendiente—, con el color solo en el indicador de cada paso.
 function resumenMov(evs){
+  const corr = motivosCorr(evs); evs = evs.map(e => conMotivo(e, corr));   // v3.28
   const ult = t => [...evs].reverse().find(e => t.includes(e.tipo));
   const iAsg = evs.map(e => e.tipo).lastIndexOf("ASIGNADO"), zona = iAsg >= 0 ? zonaAsig(evs, iAsg) : "";
   const rec = ult(["RECIBIDO"]), asg = ult(["ASIGNADO"]), fin = ult(["RECIBIDO", "ASIGNADO", "DEVUELTO", "ENTREGADO", "FALTANTE", "RETORNO"]);

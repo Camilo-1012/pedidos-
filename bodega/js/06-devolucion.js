@@ -463,7 +463,7 @@ function pintarHist(){
   $("hdN").textContent = `${l.length} devolución(es)` + (l.length ? " · " + txtEmp(l.map(x => x.p)) : "");
   pintarLista($("hdLista"), l.map(({p, e}) => liPaq(p, `<b>Devuelto ${esc(fechaHora(e.at))}</b><br>${esc((e.d || {}).motivo || "Sin motivo")} · repartidor ${esc(repNombre((e.d || {}).rid))} · registró ${esc(e.por || "—")}${e.d && e.d.liq ? " (en la liquidación)" : ""}<br>Hoy: ${esc(dondeEsta(p))}`)), 50, "No hay devoluciones con esos filtros.");
 }
-$("devHist").onclick = () => { HD_ANEX = []; abrirHist(); };
+$("devHist").onclick = () => { HD_ANEX = []; HD_FUERA = new Set(); abrirHist(); };
 // f: filtros con los que se abre (al volver de la vista para imprimir se conservan los que había).
 function abrirHist(f){
   $("dlgLista").classList.remove("conPlanilla");
@@ -494,9 +494,14 @@ function abrirHist(f){
 }
 /* v3.27: el historial para imprimir o guardar en PDF, con los mismos filtros y todas las guías (la lista en pantalla
    muestra 50). Es un informe: no registra nada ni reemplaza el acta de «Devolver al proveedor».
-   HD_ANEX: guías puntuales que se agregan a mano aunque no cumplan los filtros (o no tengan devolución). Salen marcadas
-   «Anexada», con su estado real, y no suman en el total de devoluciones. Solo viven mientras el historial está abierto. */
+   HD_ANEX: guías puntuales que se agregan a mano aunque no cumplan los filtros (o no tengan devolución). Van con su
+   estado real y suman en el total de guías. La marca «Anexada» solo se ve en pantalla: no se imprime ni va en el Excel
+   (la hoja puede ser para un tercero). Solo viven mientras el historial está abierto. */
 let HD_ANEX = [];
+/* v3.28: devoluciones (id del movimiento) que se quitan a mano de la hoja. Solo no se imprimen ni salen en su Excel: la
+   devolución sigue registrada. Con guías quitadas o anexadas la hoja dice «guías seleccionadas», para que no parezca el
+   total del periodo. */
+let HD_FUERA = new Set();
 function anexosHist(filas){
   const ya = new Set(filas.map(x => x.p.guia));
   return HD_ANEX.filter(g => !ya.has(g)).map(g => paq(g)).filter(Boolean)
@@ -507,67 +512,103 @@ function dondeEstaHist(p){
 }
 // Agrega una o varias guías (escritas, pegadas o con lector). Devuelve el texto con lo que pasó.
 function anexarGuias(txt, f){
-  const gs = guiasDeTexto(txt), enLista = new Set(devolucionesHist(f).map(x => x.p.guia)), ok = [], ya = [], no = [];
+  const gs = guiasDeTexto(txt), lista = devolucionesHist(f), enLista = new Set(lista.filter(x => !HD_FUERA.has(x.e.id)).map(x => x.p.guia)), ok = [], ya = [], no = [];
   if(!gs.length) return {ok, txt: "Escribe la guía completa."};
-  gs.forEach(g => { if(!paq(g)) no.push(g); else if(enLista.has(g) || HD_ANEX.includes(g)) ya.push(g); else { HD_ANEX.push(g); ok.push(g); } });
+  gs.forEach(g => { if(!paq(g)) no.push(g); else if(enLista.has(g) || HD_ANEX.includes(g)) ya.push(g);
+    else {
+      const fuera = lista.filter(x => x.p.guia === g);   // se había quitado: vuelve a su sitio, no como anexada
+      if(fuera.length) fuera.forEach(x => HD_FUERA.delete(x.e.id)); else HD_ANEX.push(g);
+      ok.push(g);
+    } });
   return {ok, txt: [ok.length && `Anexada(s): ${ok.join(", ")}`, ya.length && `Ya estaba(n): ${ya.join(", ")}`, no.length && `Sin registro en la bodega: ${no.join(", ")}`].filter(Boolean).join(" · ")};
 }
 function datosHistDev(f){
-  const filas = devolucionesHist(f), anex = anexosHist(filas);
-  const cuenta = k => { const m = new Map(); filas.forEach(x => { const v = k(x) || "—"; m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
-  return {f, filas, anex, emp: conteoEmp(filas.map(x => x.p)), porProv: cuenta(x => provDe(x.p)), porRep: cuenta(x => repNombre((x.e.d || {}).rid)),
-    porMot: cuenta(x => (x.e.d || {}).motivo || "Sin motivo"), gen: fechaHora(new Date().toISOString()), quien: USER.name};
+  const todas = devolucionesHist(f), filas = todas.filter(x => !HD_FUERA.has(x.e.id)), anex = anexosHist(todas);
+  const hoja = [...filas, ...anex];
+  const cuenta = k => { const m = new Map(); hoja.forEach(x => { const v = k(x) || "—"; m.set(v, (m.get(v) || 0) + 1); }); return [...m].sort((a, b) => b[1] - a[1]); };
+  return {f, todas, filas, anex, fuera: todas.length - filas.length, hoja, emp: conteoEmp(hoja.map(x => x.p)), porProv: cuenta(x => provDe(x.p)), porRep: cuenta(x => x.e ? repNombre((x.e.d || {}).rid) : "Sin repartidor"),
+    porMot: cuenta(x => x.e ? (x.e.d || {}).motivo || "Sin motivo" : "Sin devolución registrada"), gen: fechaHora(new Date().toISOString()), quien: USER.name};
 }
 function htmlHistDev(d){
   const f = d.f, caja = (n, t, cls) => `<div class="plBox ${cls || ""}"><b>${n}</b><span>${esc(t)}</span></div>`;
   const lista = l => l.map(([k, n]) => `${esc(k)} ${n}`).join(" · ");
   const periodo = f.de && f.de === f.a ? fechaLarga(f.de) : `${f.de ? fechaLarga(f.de) : "Inicio"} – ${f.a ? fechaLarga(f.a) : "hoy"}`;
+  // Si una anexada no cumple el filtro, la cabecera dice «Varios» (no afirma algo que la tabla contradice).
+  const varios = (val, txt, k) => !val ? "Todos" : d.anex.some(x => k(x) !== val) ? "Varios" : txt;
   const conProv = !f.prov || d.anex.some(x => provDe(x.p) !== f.prov);
   const fila = ({p, e}, i, anexa) => { const v = (e && e.d) || {};
-    return `<tr${anexa ? ' class="hdAnexa"' : ""}><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}${anexa ? `<br><small>Anexada <button type="button" class="hdQuitar" data-quitar="${esc(p.guia)}" aria-label="Quitar ${esc(p.guia)}">Quitar</button></small>` : ""}</td><td>${esc(p.emp || "")}</td>${conProv ? `<td>${esc(provDe(p))}</td>` : ""}<td class="hdFecha">${e ? esc(fechaHora(e.at)) : "—"}</td><td>${e ? esc(v.motivo || "Sin motivo") : "Sin devolución registrada"}</td><td>${e ? `${esc(repNombre(v.rid))}<br><small>Registró ${esc(e.por || "—")}</small>` : "—"}</td><td>${esc(dondeEstaHist(p))}</td><td class="c"><span class="plChk"></span></td></tr>`; };
+    return `<tr${anexa ? ' class="hdAnexa"' : ""}><td class="c">${i + 1}</td><td class="g">${esc(p.guia)}${anexa ? '<small class="hdMarca">Anexada</small>' : ""}<button type="button" class="hdQuitar" ${anexa ? "data-quitar" : "data-fuera"}="${esc(anexa ? p.guia : e.id)}" aria-label="Quitar ${esc(p.guia)} de la hoja">Quitar</button></td><td>${esc(p.emp || "")}</td>${conProv ? `<td>${esc(provDe(p))}</td>` : ""}<td class="hdFecha">${e ? esc(fechaHora(e.at)) : "—"}</td><td>${e ? `${esc(v.motivo || "Sin motivo")}<button type="button" class="hdQuitar hdCorr" data-corr="${esc(e.id)}" aria-label="Corregir el motivo de ${esc(p.guia)}">Corregir</button>` : "Sin devolución registrada"}</td><td>${e ? `${esc(repNombre(v.rid))}<br><small>Registró ${esc(e.por || "—")}</small>` : "—"}</td><td>${esc(dondeEstaHist(p))}</td><td class="c"><span class="plChk"></span></td></tr>`; };
   return `<div class="pl" id="planilla">
     <header class="plHead"><div><div class="plMarca">${marcaSvg()}</div><h1>Historial de devoluciones</h1></div>
       <div class="plNum"><span>Periodo</span><b>${esc(periodo)}</b><span>Generado ${esc(d.gen)}</span></div></header>
     <section class="plInfo">
-      <div><span>Proveedor</span><b>${esc(f.prov || "Todos")}</b></div>
-      <div><span>Repartidor</span><b>${esc(f.rid ? repNombre(f.rid) : "Todos")}</b></div>
-      <div><span>Motivo</span><b>${esc(f.mot || "Todos")}</b></div>
-      <div><span>${f.g ? "Guía contiene" : "Generó"}</span><b>${esc(f.g || d.quien)}</b></div>
+      <div><span>Proveedor</span><b>${esc(varios(f.prov, f.prov, x => provDe(x.p)))}</b></div>
+      <div><span>Repartidor</span><b>${esc(varios(f.rid, repNombre(f.rid), x => ((x.e || {}).d || {}).rid))}</b></div>
+      <div><span>Motivo</span><b>${esc(varios(f.mot, f.mot, x => x.e ? (x.e.d || {}).motivo || "Sin motivo" : ""))}</b></div>
+      <div><span>Generó</span><b>${esc(d.quien)}</b></div>
     </section>
-    <section class="plRes">${caja(d.filas.length, "devoluciones", "tot")}${d.anex.length ? caja(d.anex.length, "anexadas aparte") : ""}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}</section>
-    ${d.filas.length ? `<p class="liqNota">${f.prov ? "" : `Por proveedor: ${lista(d.porProv)} &nbsp;·&nbsp; `}Por repartidor: ${lista(d.porRep)} &nbsp;·&nbsp; Por motivo: ${lista(d.porMot)}</p>` : ""}
+    <section class="plRes">${caja(d.hoja.length, "guías", "tot")}${d.emp.map(([e, n]) => caja(n, e || "Sin empresa", "em-" + (e || "x").toLowerCase())).join("")}</section>
+    ${d.hoja.length ? `<p class="liqNota">${!conProv ? "" : `Por proveedor: ${lista(d.porProv)} &nbsp;·&nbsp; `}Por repartidor: ${lista(d.porRep)} &nbsp;·&nbsp; Por motivo: ${lista(d.porMot)}</p>` : ""}
     <div class="tbScroll"><table class="plTb hdTabla"><thead><tr><th class="c">#</th><th>Guía</th><th>Empresa</th>${conProv ? "<th>Proveedor</th>" : ""}<th>Devuelto</th><th>Motivo</th><th>Repartidor</th><th>Dónde está hoy</th><th class="c">✓</th></tr></thead>
       <tbody>${d.filas.map((x, i) => fila(x, i)).join("")}${d.anex.map((x, i) => fila(x, d.filas.length + i, true)).join("")}</tbody></table></div>
     <section class="plFirmas">
       <div><span>Elaboró (bodega)</span><div class="plLinea"></div><small>Nombre: ${esc(d.quien)}</small><small>Firma</small></div>
       <div><span>Revisó / recibió</span><div class="plLinea"></div><small>Nombre: ______________________</small><small>Firma</small></div>
     </section>
-    <p class="plPie">${marcaPie()}Devoluciones registradas en la bodega y dónde está hoy cada paquete.${d.anex.length ? " Las guías anexadas se agregaron a mano y no suman en el total de devoluciones." : ""} Informe de control interno: no reemplaza el acta de devolución al proveedor · ${MARCA.nombre} · ${esc(d.gen)}</p>
+    <p class="plPie">${marcaPie()}Devoluciones registradas en la bodega y dónde está hoy cada paquete.${d.anex.length || d.fuera ? " Relación de guías seleccionadas; puede no incluir todas las del periodo." : ""} Informe de control interno: no reemplaza el acta de devolución al proveedor · ${MARCA.nombre} · ${esc(d.gen)}</p>
   </div>`;
 }
+/* v3.28: corrige el motivo de una devolución ya registrada (ver motivosCorr en 02-datos.js). Queda quién y cuándo; no
+   cambia estado, repartidor, fecha ni pagos. Las actas de entrega al proveedor ya hechas conservan el motivo que tenían. */
+async function corregirMotivo(guia, id){
+  const buscar = () => { const p = paq(guia); return p && p.evs.find(e => e.id === id); };
+  const e = buscar(); if(!e) return "";
+  const antes = (e.d || {}).motivo || "Sin motivo", ms = [...$("devMotivo").options].map(o => o.value);
+  const otro = v => v.mot === "Otro" ? v.otro.trim() : "", nuevo = v => otro(v) || v.mot;
+  const v = await pedir({title: "Corregir motivo", msg: `${guia} · hoy dice «${antes}». Se corrige en la app para todos los equipos y queda registrado con tu nombre.`,
+    fields: [{id: "mot", label: "Motivo correcto", type: "select", options: ms, value: ms.includes(antes) ? antes : "Otro"},
+      {id: "otro", label: "Si es «Otro», escríbelo (opcional, sin datos del cliente)", type: "text", max: 40}],
+    yes: "Corregir", check: v => v.otro.trim() && v.mot !== "Otro" ? "Para usar el motivo escrito, elige «Otro» en la lista." : nuevo(v) === antes ? "Es el mismo motivo que ya tiene." : ""});
+  if(!v || !buscar()) return "";
+  const mot = nuevo(v);
+  registrar("NOVEDAD", guia, {ref: id, mot, nota: `Motivo de la devolución corregido: «${antes}» → «${mot}»`});
+  if(typeof programarLiq === "function" && e.d.rid) programarLiq(e.d.rid);   // «Mis pagos» muestra el motivo
+  pintarTodo();
+  return mot;
+}
 function verHistDev(f, aviso){
-  const d = datosHistDev(f);
+  const d = datosHistDev(f), cajas = [$("dlgLista"), $("ltBody")];
   mostrarListado("Historial de devoluciones",
     `<div class="hdFiltros haFiltros"><label>Anexar otra guía<input id="hdAnexTxt" placeholder="Una o varias guías" autocomplete="off" autocapitalize="characters"></label>
-      <button type="button" class="small" id="hdAnexBtn">Anexar</button></div>
+      <button type="button" class="small" id="hdAnexBtn">Anexar</button>
+      ${d.fuera ? `<button type="button" class="small" id="hdRestaurar">Restaurar quitadas (${d.fuera})</button>` : ""}</div>
     <p class="hint haFiltros" id="hdAnexInfo" role="status">${esc(aviso || "")}</p>${htmlHistDev(d)}`,
-    [["Imprimir / PDF", () => window.print(), "primary"], ["Excel", () => excelHist(f, d.anex)], ["Volver a los filtros", () => abrirHist(f)]]);
+    [["Imprimir / PDF", () => window.print(), "primary"], ["Excel", () => excelHist(f, d.anex, d.filas)], ["Volver a los filtros", () => abrirHist(f)]]);
   $("ltActs").children[0].disabled = !(d.filas.length + d.anex.length);
   const anexar = () => { const x = anexarGuias($("hdAnexTxt").value, f); if(x.ok.length) verHistDev(f, x.txt); else $("hdAnexInfo").textContent = x.txt; };
   $("hdAnexBtn").onclick = anexar;
   $("hdAnexTxt").onkeydown = ev => { if(ev.key === "Enter"){ ev.preventDefault(); anexar(); } };
-  $("ltBody").querySelectorAll("[data-quitar]").forEach(b => b.onclick = () => { HD_ANEX = HD_ANEX.filter(g => g !== b.dataset.quitar); verHistDev(f, "Quitada: " + b.dataset.quitar); });
+  // Al quitar se queda en la misma parte de la lista.
+  const quitar = txt => { const y = cajas.map(c => c.scrollTop); verHistDev(f, txt); cajas.forEach((c, i) => { c.scrollTop = y[i]; }); };
+  $("ltBody").querySelectorAll("[data-quitar]").forEach(b => b.onclick = () => { HD_ANEX = HD_ANEX.filter(g => g !== b.dataset.quitar); quitar("Quitada: " + b.dataset.quitar); });
+  $("ltBody").querySelectorAll("[data-fuera]").forEach(b => b.onclick = () => { HD_FUERA.add(b.dataset.fuera); quitar("Quitada de la hoja (la devolución sigue registrada)."); });
+  $("ltBody").querySelectorAll("[data-corr]").forEach(b => b.onclick = async () => {
+    const x = d.hoja.find(y => y.e && y.e.id === b.dataset.corr), mot = x && await corregirMotivo(x.p.guia, x.e.id); if(!mot) return;
+    quitar(`${x.p.guia}: motivo corregido a «${mot}».` + (f.mot && f.mot !== mot ? ` Ya no sale con el filtro «${f.mot}».` : ""));
+  });
+  if($("hdRestaurar")) $("hdRestaurar").onclick = () => { d.todas.forEach(x => HD_FUERA.delete(x.e.id)); verHistDev(f, "Se restauraron las quitadas."); };
   $("dlgLista").classList.add("conPlanilla");
   $("dlgLista").addEventListener("close", () => $("dlgLista").classList.remove("conPlanilla"), {once: true});
 }
-function excelHist(f, anex){
-  const l = devolucionesHist(f), an = anex || [];
+function excelHist(f, anex, filas){
+  const l = filas || devolucionesHist(f), an = anex || [];
   if(!l.length && !an.length){ toast("No hay devoluciones con esos filtros."); return; }
   descargarXlsx([{nombre: "Devoluciones", anchos: [16, 22, 10, 12, 20, 24, 14, 10, 40], filas: [
     ["Fecha y hora", "Guía", "Empresa", "Proveedor", "Repartidor", "Motivo", "Registró", "En liquidación", "Dónde está hoy"],
     ...l.map(({p, e}) => [fechaHora(e.at), p.guia, p.emp || "", provDe(p), repNombre((e.d || {}).rid), (e.d || {}).motivo || "Sin motivo", e.por || "", e.d && e.d.liq ? "Sí" : "", dondeEsta(p)]),
-    [], [{v: "Total", b: true}, {v: l.length, b: true}],
-    ...(an.length ? [[], [{v: "Anexadas (no suman en el total)", b: true}], ...an.map(({p, e}) => [e ? fechaHora(e.at) : "", p.guia, p.emp || "", provDe(p), e ? repNombre((e.d || {}).rid) : "", e ? (e.d || {}).motivo || "Sin motivo" : "Sin devolución registrada", e ? e.por || "" : "", e && e.d && e.d.liq ? "Sí" : "", dondeEstaHist(p)]), []] : []),
+    ...an.map(({p, e}) => [e ? fechaHora(e.at) : "", p.guia, p.emp || "", provDe(p), e ? repNombre((e.d || {}).rid) : "", e ? (e.d || {}).motivo || "Sin motivo" : "Sin devolución registrada", e ? e.por || "" : "", e && e.d && e.d.liq ? "Sí" : "", dondeEstaHist(p)]),
+    [], [{v: "Total", b: true}, {v: l.length + an.length, b: true}],
+    an.length || filas && filas.length < devolucionesHist(f).length ? ["Nota", "Relación de guías seleccionadas; puede no incluir todas las del periodo."] :
     ["Filtros", `${f.de || "…"} a ${f.a || "…"}${f.rid ? " · " + repNombre(f.rid) : ""}${f.mot ? " · " + f.mot : ""}${f.prov ? " · " + f.prov : ""}${f.g ? " · guía " + f.g : ""}`]]}],
     `devoluciones-${f.de || "inicio"}-a-${f.a || hoy()}.xlsx`);
 }
