@@ -201,10 +201,10 @@ async function nubeGuia(txt){
   return await sb(`bodega_eventos?select=${COLS_HIST}&guia=like.*${encodeURIComponent(t)}&order=guia.asc,at.asc&limit=500`) || [];
 }
 // Todos los movimientos con hora de lectura (at) en [desde, hasta), por páginas de 1 000 (orden seq).
-async function nubeRango(desde, hasta, progreso){
+async function nubeRango(desde, hasta, progreso, tipos){   // tipos (v3.29): solo esos movimientos
   const out = []; let seq = 0;
   for(;;){
-    const rows = await sb(`bodega_eventos?select=${COLS_HIST}&at=gte.${encodeURIComponent(desde)}&at=lt.${encodeURIComponent(hasta)}&seq=gt.${seq}&order=seq.asc&limit=${LOTE_BAJAR}`) || [];
+    const rows = await sb(`bodega_eventos?select=${COLS_HIST}${tipos ? `&tipo=in.(${tipos.join(",")})` : ""}&at=gte.${encodeURIComponent(desde)}&at=lt.${encodeURIComponent(hasta)}&seq=gt.${seq}&order=seq.asc&limit=${LOTE_BAJAR}`) || [];
     out.push(...rows);
     if(rows.length) seq = rows[rows.length - 1].seq;
     if(progreso && rows.length) progreso(out.length);

@@ -366,3 +366,27 @@ body[data-app="bodega"] .pgKpis .kpi b{font-size:clamp(18px,5.6vw,26px);white-sp
 .hdQuitar.hdCorr{color:#1f5f9e}
 .hdQuitar:focus-visible{outline:2px solid currentColor}
 @media print{ .hdQuitar,.hdMarca{display:none!important} .hdTabla{font-size:11px} .hdTabla th{font-size:9px} .hdTabla td{padding:4px 5px} }
+/* v3.29: ingresos por proveedor (bodega/js/18-ingresos.js) */
+.acumCab{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;margin:0 0 6px}
+.acumCab h3{margin:0}
+.ingFil{display:grid;gap:10px;margin:0 0 12px}
+.ingTipo{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.ingTipo button{min-height:44px;padding:6px 2px}
+.ingTipo button[aria-pressed="true"]{border-color:var(--accent);box-shadow:inset 0 -3px 0 var(--accent);font-weight:700}
+.ingNav{display:grid;grid-template-columns:52px 1fr 52px;align-items:center;gap:8px;text-align:center}
+.ingNav button{min-height:44px;padding:0;font-size:20px}
+.ingFechas{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ingFil p{margin:0}
+.ingMal{margin:0;padding:10px 18px;background:#fdecea;color:#8c1d18;font-weight:700}
+.pl .ingN{all:unset;cursor:pointer;color:inherit;text-decoration:underline dotted;text-underline-offset:3px;padding:8px 4px;margin:-8px -4px}
+.pl .ingN:focus-visible{outline:2px solid var(--accent,#f2b807);border-radius:3px}
+.ingTb .ingT{font-weight:800}
+.ingTb .ingSe{color:#a33a00}
+.ingTb td{padding:9px 6px}
+.ingCarg small{display:block;color:#5d6868}
+.tbScroll:has(.ingTb){margin-bottom:16px}
+.ingNota{margin-top:-8px}
+@media screen{ .tbScroll .plTb.ingTb{min-width:0} }
+@media screen and (max-width:480px){ .tbScroll:has(.ingTb){margin-left:10px;margin-right:10px} .ingTb th{letter-spacing:0;padding:7px 4px} .ingTb td{padding:9px 4px} }
+@media screen and (min-width:760px){ .ingFil{grid-template-columns:minmax(320px,1.3fr) minmax(280px,1fr) minmax(160px,.7fr)} .ingFil p,.ingFil #ingNube{grid-column:1/-1} }
+@media print{ .pl .ingN{text-decoration:none;padding:0;margin:0} }

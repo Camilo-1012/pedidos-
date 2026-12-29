@@ -87,12 +87,13 @@ function pintarAcumulado(){
     return `<td class="n" data-l="${esc(t)}">${n ? `<button type="button" class="ctrlN${k === "tot" ? " acTot" : ""}" data-pv="${esc(pv)}" data-k="${k}">${n}</button>` : `<span class="cero">0</span>`}</td>`; };
   const suma = l => { const x = cols.filter(([k]) => k !== "tot").map(([k, t]) => [l.filter(p => claseAcum(p) === k).length, t.toLowerCase()]).filter(([n]) => n);
     return `${l.length} = ${x.map(([n, t]) => `${n} ${t}`).join(" + ") || "0"}`; };
-  box.innerHTML = aviso + `<h3 style="margin:0 0 6px">Acumulado de hoy · ${abiertos.size} cargue(s)${nAb !== abiertos.size ? ` (${nAb} abierto(s))` : ""}</h3>
+  box.innerHTML = aviso + `<div class="acumCab"><h3>Acumulado de hoy · ${abiertos.size} cargue(s)${nAb !== abiertos.size ? ` (${nAb} abierto(s))` : ""}</h3><button type="button" class="small" id="recIngresos">Semana, quincena o mes</button></div>
     <div class="ctrlScroll"><table class="ctrlTb acumTb"><thead><tr><th>Proveedor</th>${cols.map(([, t, a]) => `<th title="${esc(a)}">${esc(t)}</th>`).join("")}</tr></thead>
     <tbody>${filas.map(([pv, l]) => `<tr class="${pv === "Total" && porProv.length > 1 ? "tot" : ""}"><th scope="row">${esc(pv)}</th>${cols.map(([k, t]) => celda(pv, l, k, CORTO_ACUM[k] || t)).join("")}</tr>`).join("")}</tbody></table></div>
     <p class="hint acumSuma" style="margin:4px 0 0">${esc(suma(ps))} · ${esc(txtEmp(ps))}</p>
     <p class="hint" style="margin:2px 0 0">Todas las guías de los listados de hoy, según dónde están ahora. Toca un número para ver cuáles.</p>`;
   box.querySelectorAll("button.ctrlN").forEach(b => b.onclick = () => verAcumulado(b.dataset.pv, b.dataset.k));
+  $("recIngresos").onclick = () => abrirIngresos();   // v3.29: 18-ingresos.js
   enlazarViejos();
 }
 // Columnas del Acumulado de hoy: [clave, título, ayuda, siempre visible]. Cada paquete cae en una sola (suman el Total).
