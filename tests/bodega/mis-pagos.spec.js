@@ -131,6 +131,15 @@ test("la bodega publica la liquidación y la repartidora la ve en «Mis pagos» 
   await expect(mp.locator(".mpPagosTb")).toContainText("$ 4.800");
   await ru.page.locator("#dlgMisPagos .dlgHead button").click();
 
+  // v3.26: una bonificación registrada en la bodega le llega con su motivo y ya sumada en «por pagar».
+  await bo.page.locator(".pgCard button", { hasText: "Anticipo o descuento" }).click();
+  await A.responder(bo.page, { t: "bono", v: "3000", m: "Domingo" });
+  await bo.page.evaluate(() => subirLiquidaciones());
+  await misPagos(ru.page); await ru.page.selectOption("#mpQ", "2026-12-1");
+  await expect(mp.locator(".mpMovsTb tbody tr")).toHaveText(/Bonificación.*Domingo\s*\+\$ 3\.000/);
+  await expect(mp.locator(".mpCobro")).toContainText("$ 3.000por pagar");
+  await ru.page.locator("#dlgMisPagos .dlgHead button").click();
+
   // Sin señal: ve la última copia y el aviso.
   await ru.ctx.setOffline(true);
   await misPagos(ru.page);

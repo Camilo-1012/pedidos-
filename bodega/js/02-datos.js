@@ -114,7 +114,11 @@ function aplicarCatalogo(e){
       // v3.02: descuento de pagadas de más (descN/descV en el pago) y el ajuste que lo compensa en la quincena pagada de más (ajuste, de).
       descN: +d.descN || 0, descV: +d.descV || 0, ajuste: !!d.ajuste, de: d.de || "", en: d.en || "",
       // v3.11: cuántos de cada tarifa se pagaron ({"": n, Amazon: n}); los pagos anteriores son todos de la general.
-      porT: d.porT && typeof d.porT === "object" ? d.porT : null});
+      porT: d.porT && typeof d.porT === "object" ? d.porT : null,
+      // v3.26: anticipo, descuento o bonificación (mov {t, v con signo, m motivo}; va con n = 0 y valor = 0) y, en un pago,
+      // cuánto de esos saldos se aplicó, por quincena de origen (movQ {q: v}). Ver «ANTICIPOS» en 13-pagos.js.
+      mov: d.mov && typeof d.mov === "object" ? {t: String(d.mov.t || ""), v: +d.mov.v || 0, m: String(d.mov.m || "")} : null,
+      movQ: d.movQ && typeof d.movQ === "object" ? d.movQ : null});
   } else if(e.tipo === "TARIFA"){
     // v3.11: el evento de una tarifa por empresa trae también la general vigente en «valor» (así un celular con una
     // versión anterior no cambia la general por error: la vuelve a poner igual).

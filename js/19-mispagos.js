@@ -68,6 +68,9 @@ function pintarMisPagos(){
           <tr class="plTot"><td>Total</td><td class="n">${d.llev}</td><td class="n">${d.n}</td><td class="n">${d.dev}</td><td class="n">${cop(d.valor)}</td><td></td></tr></tbody></table>
       <section class="plRes mpCobro">${caja(cop(d.valor), "valor quincena", "tot")}${caja(cop(d.pagV), "pagado", "sal")}${caja(cop(d.pendV), "por pagar", d.pendV ? "mpBoxPend" : "")}</section>
       ${d.descV ? `<p class="mpPlNota">Se descuentan ${cop(d.descV)} pagados de más en otra quincena.</p>` : ""}
+      ${(d.movs || []).length ? `<h2 class="mpPlTit">Anticipos, descuentos y bonificaciones</h2><table class="plTb mpMovsTb"><thead><tr><th>Qué es</th><th>Motivo</th><th class="n">Valor</th></tr></thead>
+        <tbody>${d.movs.map(([at, t, v, m]) => `<tr><td>${esc(t)}${at ? `<small class="mpAj">${esc(mpHora(at))}</small>` : ""}</td><td>${esc(m || "—")}</td><td class="n">${v < 0 ? "−" : "+"}${cop(Math.abs(v))}</td></tr>`).join("")}</tbody></table>
+        <p class="mpPlNota">${d.pendV ? "«Por pagar» ya los tiene en cuenta." : "Se cruzan con lo que ganas en la quincena."}${d.resto ? ` ${cop(-d.resto)} pasan a la siguiente quincena.` : ""}</p>` : ""}
       ${d.pagos.length ? `<h2 class="mpPlTit">Pagos registrados</h2><table class="plTb mpPagosTb"><thead><tr><th>Fecha</th><th class="n">Entregadas</th><th class="n">Valor</th></tr></thead>
         <tbody>${d.pagos.map(([at, n, v, aj]) => `<tr><td>${esc(mpHora(at))}${aj ? `<small class="mpAj">${esc(aj)}</small>` : ""}</td><td class="n">${n}</td><td class="n">${cop(v)}</td></tr>`).join("")}</tbody></table>` : ""}
       <footer class="plPie">${marcaPie()}Se pagan solo las entregadas: cada una cuenta el día que salió contigo. Las devueltas no se pagan. Toca un día para ver su planilla con las guías. Si algo no te cuadra, díselo a la bodega con el número de guía.</footer>

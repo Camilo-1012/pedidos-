@@ -147,7 +147,8 @@ function resumenQuincena(rid, q){
    ajuste, de: id del pago, en: quincena}; «Deshacer último pago» deshace los dos. Sin cambios en Supabase. */
 const qConocida = q => qLocal(q) || NUBE_Q.has(q);
 const demasDe = s => Math.max(0, s.pagN - s.n);
-const tarifaPagada = s => s.pagN > 0 ? Math.round(s.pagV / s.pagN) : tarifaActual();
+// v3.26: sin los anticipos y descuentos que se cruzaron en el pago (no cambian lo que valió cada paquete).
+const tarifaPagada = s => s.pagN > 0 ? Math.round((s.pagV - movAplicado(s.pagos)) / s.pagN) : tarifaActual();
 // Guías que se le pagaron en la quincena q y hoy ya no le cuentan como entregadas (volvieron a la bodega).
 function pagadasQueVolvieron(rid, q){
   const pg = pagosDe(rid, q).filter(p => p.n > 0 && !p.anula && !pagosDe(rid, q).some(x => x.anula === p.id));
@@ -180,7 +181,77 @@ function descuentoAl(rid, q, pendN){
   }
   return {lista: out, n: out.reduce((a, x) => a + x.k, 0), v: out.reduce((a, x) => a + x.v, 0)};
 }
-const txtPagoAj = p => p.ajuste ? `Descuento de ${-p.n} pagada(s) de más (se descontó en ${p.en ? nombreQuincena(p.en) : "otro pago"})` : p.descN ? `Pago con descuento de ${p.descN} pagada(s) de más (−${pesos(p.descV)})` : "";
+/* v3.26: ANTICIPOS, DESCUENTOS Y BONIFICACIONES. Cada uno es un evento PAGO {n: 0, valor: 0, mov: {t, v, m}} de una quincena
+   (v con signo: anticipo y descuento restan, bonificación suma). Va dentro de PAGO para no tocar Supabase, y con n y valor
+   en 0 un celular sin actualizar no lo cuenta como pago. No cambian los entregados ni el «valor de la quincena»: solo lo
+   que se entrega en plata.
+   - Se aplican al «Marcar pagado» de su quincena; el pago guarda movQ {quincena de origen: valor aplicado}.
+   - Si restan más de lo que gana, se paga $0 y lo que falta pasa a la siguiente quincena con pendientes.
+   - Si su quincena ya estaba pagada, se aplican en la siguiente; una bonificación también se puede pagar sola.
+   - Quitar uno, o deshacer el pago, lo anula (queda registrado). Todo se cuenta por evento vigente: repetir la anulación
+     desde dos celulares no la aplica dos veces. */
+const MOV_TIPO = {anticipo: ["Anticipo", -1], descuento: ["Descuento", -1], bono: ["Bonificación", 1]};
+const movNombre = t => (MOV_TIPO[t] || ["Ajuste"])[0];
+const pesosS = v => (v < 0 ? "−" : "+") + pesos(Math.abs(v));
+function pagosVigentes(l){ const an = new Set(PAGOS.map(p => p.anula).filter(Boolean)); return l.filter(p => !p.anula && !an.has(p.id)); }
+const movsDe = (rid, q) => pagosVigentes(PAGOS.filter(p => p.rid === rid && p.mov && (!q || p.q === q))).sort((a, b) => a.at.localeCompare(b.at));
+const sumaMovQ = p => p.movQ ? Object.values(p.movQ).reduce((a, v) => a + (+v || 0), 0) : 0;
+const movAplicado = pagos => pagosVigentes(pagos).reduce((a, p) => a + sumaMovQ(p), 0);
+// Saldo sin aplicar por quincena de origen: registrado − aplicado en pagos vigentes.
+function saldosMov(rid){
+  const m = new Map(), add = (q, v) => m.set(q, (m.get(q) || 0) + v);
+  movsDe(rid).forEach(p => add(p.q, p.mov.v));
+  if(m.size) pagosVigentes(PAGOS.filter(p => p.rid === rid && p.movQ)).forEach(p => Object.entries(p.movQ).forEach(([q, v]) => add(q, -(+v || 0))));
+  return [...m].filter(([, v]) => v).sort((a, b) => a[0].localeCompare(b[0]));
+}
+// Quincena en la que se aplica un saldo: la suya si tiene algo por pagar; si no, la siguiente que tenga; si no hay, la suya.
+function destinoMov(rid, q){
+  if(resumenQuincena(rid, q).pendN) return q;
+  const sig = [...new Set(entregadosDe(rid).map(p => quincenaDe(salidaP(p))))].filter(x => x > q && qConocida(x)).sort();
+  return sig.find(x => resumenQuincena(rid, x).pendN) || q;
+}
+/* Cuenta de lo que se entrega al pagar la quincena: pendiente − pagado de más ± anticipos, descuentos y bonificaciones.
+   {d: descuento de pagadas de más, base, l: [{q, v}] aplicado por origen, mov: suma, total, resto: lo que no alcanzó (≤ 0)} */
+function cuentaPago(rid, q, s){
+  const d = s.pendN ? descuentoAl(rid, q, s.pendN) : {n: 0, v: 0, lista: []}, base = Math.max(0, s.pendV - d.v);
+  const sal = saldosMov(rid).filter(([o]) => destinoMov(rid, o) === q);
+  let quedan = base + sal.reduce((a, [, v]) => a + Math.max(0, v), 0), resto = 0; const l = [];
+  sal.forEach(([o, v]) => { const x = v > 0 ? v : -Math.min(-v, quedan); if(v < 0){ quedan += x; resto += v - x; } if(x) l.push({q: o, v: x}); });
+  const mov = l.reduce((a, x) => a + x.v, 0);
+  return {d, base, l, mov, total: base + mov, resto};
+}
+// Renglones para mostrar: los de esta quincena y lo que viene de otra.
+const lineasMov = (q, c, movs) => [...movs.map(p => ({id: p.id, at: p.at, t: movNombre(p.mov.t), v: p.mov.v, m: p.mov.m, por: p.por})), ...c.l.filter(x => x.q !== q).map(x => ({t: "Saldo de " + nombreQuincena(x.q), v: x.v, m: ""}))];
+const txtCuentaPago = (q, c) => (c.l.length ? `${pesos(c.base)} ${c.l.map(x => pesosS(x.v).replace(/^(.)/, "$1 ") + (x.q === q ? "" : ` (de ${nombreQuincena(x.q)})`)).join(" ")} = ${pesos(c.total)}` : "");
+const txtResto = c => c.resto ? `${pesos(-c.resto)} no alcanzan a descontarse en este pago: pasan a la siguiente quincena.` : "";
+const ultPagoDe = pagos => pagosVigentes(pagos).filter(p => p.n > 0 || p.movQ).pop();
+async function registrarMov(rid){
+  if(motivoNoPaga()){ toast(motivoNoPaga()); return; }
+  const q = qSel, r = REPS.get(rid), num = x => Number(String(x).replace(/[^\d]/g, ""));
+  const v = await pedir({title: "Anticipo o descuento", msg: `${r.nombre} · quincena ${nombreQuincena(q)}.\nEl repartidor ve el valor y el motivo en su liquidación.`,
+    fields: [{id: "t", label: "Qué es", type: "select", options: [["anticipo", "Anticipo (ya se le entregó plata)"], ["descuento", "Descuento (paquete perdido, daño…)"], ["bono", "Bonificación (se le suma)"]]},
+      {id: "v", label: "Valor en pesos", type: "text", num: true, max: 12, ph: "50000"}, {id: "m", label: "Motivo (sin datos del cliente)", type: "text", max: 80}],
+    yes: "Guardar", check: x => /[-,]/.test(x.v) || !(num(x.v) > 0) ? "Escribe el valor en pesos, sin signos ni decimales." : num(x.v) > 5000000 ? "El valor máximo es $5.000.000." : !x.m.trim() ? "Escribe el motivo." : ""});
+  if(!v) return;
+  const val = num(v.v) * MOV_TIPO[v.t][1];
+  registrar("PAGO", null, {rid, q, n: 0, valor: 0, tarifa: tarifaActual(), mov: {t: v.t, v: val, m: v.m.trim()}});
+  if(typeof programarLiq === "function") programarLiq(rid, [q, destinoMov(rid, q)]);
+  toast(`${movNombre(v.t)} registrado: ${r.nombre} · ${pesosS(val)}.`);
+  abrirPagos();
+}
+function quitarMov(id){
+  const p = PAGOS.find(x => x.id === id); if(!p || !p.mov) return;
+  if(motivoNoPaga()){ toast(motivoNoPaga()); return; }
+  // Si ya se había cruzado en un pago, el saldo queda al contrario y se corrige en el siguiente.
+  const usado = !saldosMov(p.rid).some(([q, v]) => q === p.q && Math.sign(v) === Math.sign(p.mov.v) && Math.abs(v) >= Math.abs(p.mov.v));
+  if(!confirm(`¿Quitar ${movNombre(p.mov.t).toLowerCase()} de ${pesosS(p.mov.v)} a ${repNombre(p.rid)} (${p.mov.m})?${usado ? "\nYa se tuvo en cuenta en un pago: la diferencia se corrige en el siguiente." : ""}\nQueda registrado que se quitó.`)) return;
+  registrar("PAGO", null, {rid: p.rid, q: p.q, n: 0, valor: 0, tarifa: tarifaActual(), anula: p.id});
+  if(typeof programarLiq === "function") programarLiq(p.rid, [p.q, destinoMov(p.rid, p.q)]);
+  pgUlt = p.rid; toast("Quitado."); abrirPagos();
+}
+const txtMovPago = p => p.movQ && sumaMovQ(p) ? `${sumaMovQ(p) < 0 ? "Con anticipos y descuentos" : "Con bonificación"} (${pesosS(sumaMovQ(p))})` : "";
+const txtPagoAj = p => [txtPagoAj0(p), txtMovPago(p)].filter(Boolean).join(" · ");
+const txtPagoAj0 = p => p.ajuste ? `Descuento de ${-p.n} pagada(s) de más (se descontó en ${p.en ? nombreQuincena(p.en) : "otro pago"})` : p.descN ? `Pago con descuento de ${p.descN} pagada(s) de más (−${pesos(p.descV)})` : "";
 // Acumulado pendiente de todas las quincenas con datos en este celular.
 function pendienteTotal(rid){
   const qs = new Set(entregadosDe(rid).map(p => quincenaDe(salidaP(p))));
@@ -225,24 +296,100 @@ function sumarOperadores(listas){
 }
 const textoOperador = s => porOperador(s).map(o => `• ${nomOperador(o.emp)}: llevó ${o.llev}, entregó ${o.ent}, devolvió ${o.dev}${o.ruta ? `, en ruta ${o.ruta}` : ""}${o.otros ? `, otros ${o.otros}` : ""} → ${o.ent} × ${pesos(o.tarifa)} = ${pesos(o.valor)}`).join("\n");
 
+/* v3.26: MARCAR Y DESHACER PAGOS, SOLO EL ADMINISTRADOR. En cada celular el primer usuario queda como administrador de
+   ESE celular, así que no basta con USER.admin: si está conectado a la nube, la cuenta de la nube también debe serlo. */
+function motivoNoPaga(){
+  if(!USER.admin) return "Solo el administrador marca o deshace pagos.";
+  if(syncOn() && sync.rol && sync.rol !== "admin") return `Solo el administrador marca o deshace pagos: este equipo está conectado con la cuenta de ${sync.nombre || sync.email}, que no es de administrador (☰ → Equipo).`;
+  return "";
+}
+/* v3.26: REVISIÓN ANTES DE PAGAR. Junta lo que todavía puede cambiar el valor de la quincena. Solo avisa: no cambia
+   conteos ni impide pagar. Sale de los mismos datos de cada tarjeta (resumenQuincena). */
+function avisosDe(s){
+  const pagan = new Set(s.ent.map(p => p.guia));
+  return {
+    ruta: s.llevDet.filter(x => x.cat === "ruta").map(x => ({guia: x.guia, txt: "salió " + fechaHora(x.at)})),
+    // Volvió y no se registró la devolución, o se cerró como entregada y hoy no le cuenta. Si otro la llevó y la entregó
+    // no es aviso: ya se le paga solo al último que la entrega.
+    volvio: s.llevDet.filter(x => x.cat === "bodega" || (x.cat === "ent" && !pagan.has(x.guia))).map(x => ({guia: x.guia, txt: x.cat === "ent" ? "Se cerró como entregada, pero hoy no le cuenta" : x.fin})),
+    sinOp: s.ent.filter(p => ["", "Otra"].includes(empPago(p))).map(p => ({guia: p.guia, txt: "se paga a " + pesos(tarifaDe(p))})),
+    sinSal: s.cuadre.sinSalida
+  };
+}
+const txtAvisosRep = s => { const a = avisosDe(s); return [a.ruta.length ? `${a.ruta.length} en ruta sin liquidar` : "", a.volvio.length ? `${a.volvio.length} ${a.volvio.length === 1 ? "volvió" : "volvieron"} a la bodega sin registrar devolución` : "", a.sinOp.length ? `${a.sinOp.length} sin operador reconocido` : ""].filter(Boolean); };
+function revisionPago(filas, q){
+  const out = [], av = filas.map(f => ({r: f.r, a: avisosDe(f.s)}));
+  const suma = k => { const l = av.filter(x => x.a[k].length).map(x => ({nombre: x.r.nombre, l: x.a[k]})).sort((a, b) => b.l.length - a.l.length); return {l, n: l.reduce((a, x) => a + x.l.length, 0)}; };
+  const quienes = l => l.slice(0, 3).map(x => `${x.nombre}: ${x.l.length}`).join(" · ") + (l.length > 3 ? ` · y ${l.length - 3} más` : "");
+  const fila = (k, mal, bien, tit) => { const x = suma(k); out.push(x.n ? {k, mal: true, t: mal(x.n), d: quienes(x.l), l: x.l, tit} : {k, t: bien}); };
+  const [, fin] = rangoQuincena(q);
+  if(Date.now() < fin.getTime()) out.push({k: "fin", info: true, t: `La quincena va hasta el ${textoFecha(new Date(fin.getTime() - 1))}: el valor todavía puede subir.`});
+  if(!qConocida(q)) out.push({k: "nube", mal: true, t: "Los datos de esta quincena están incompletos en este equipo.", d: "Usa «Traer de la nube» antes de pagar."});
+  fila("ruta", n => `${n} en ruta sin liquidar`, "Todo lo que salió está liquidado", "En ruta sin liquidar");
+  const deHoy = filas.reduce((n, f) => n + f.s.llevDet.filter(x => x.cat === "ruta" && diaDe(x.at) === hoy()).length, 0), ru = out.find(x => x.k === "ruta");
+  if(ru.mal && deHoy) ru.t += ` (${deHoy} de hoy)`;
+  fila("volvio", n => `${n} ${n === 1 ? "volvió" : "volvieron"} a la bodega sin registrar devolución`, "Nada volvió sin su devolución", "Volvieron a la bodega");
+  fila("sinOp", n => `${n} entregada${n === 1 ? "" : "s"} sin operador reconocido`, "Todas las entregadas tienen operador", "Entregadas sin operador reconocido");
+  if(!syncOn()) out.push({k: "sinc", mal: true, t: "Este equipo no está conectado a la nube.", d: "Solo cuenta lo escaneado aquí."});
+  else {
+    const pend = pendientesSubir().length, min = sync.last ? minDesde(sync.last) : null;
+    if(pend || min == null || min >= CEL_ATASCO || !navigator.onLine) out.push({k: "sinc", mal: true, t: "Este equipo no está al día con la nube.", d: `${pend ? pend + " lectura(s) por subir. " : ""}${min == null ? "Aún no ha sincronizado." : "Última sincronización " + txtMin(min) + "."}`});
+    else out.push({k: "sinc", t: "Este equipo está al día con la nube"});
+    if(esAdminNube()){
+      if(!celLista) out.push({k: "cels", info: true, t: celError ? "No se pudo revisar a los otros celulares." : "Revisando los otros celulares…", d: celError});
+      else { const pas = minDesde(celLista.at), l = celLista.filas.filter(f => f.dev !== DEV_ID).map(f => { const x = {...f, hace_min: f.hace_min + pas}; return {x, e: estadoCel(x)}; }).filter(o => o.e.k === "mal" || o.e.k === "viejo" || (o.x.reporta && o.x.pend));
+        out.push(l.length ? {k: "cels", mal: true, t: `${l.length} celular(es) por revisar`, d: l.map(o => `${o.x.usuario || o.x.cuenta || "Sin nombre"}: ${o.x.pend ? o.x.pend + " sin subir" : o.e.t.toLowerCase()}`).join(" · "), equipo: true} : {k: "cels", t: "Ningún otro celular reporta lecturas sin subir"}); }
+    }
+  }
+  return out;
+}
+let pgFilas = [], pgRevAbierta = false;
+function pintarRevision(){
+  const box = $("pgRev"); if(!box) return;
+  const l = revisionPago(pgFilas, qSel), n = l.filter(x => x.mal).length;
+  box.className = "pgRev plegable" + (n ? " hay" : ""); box.open = pgRevAbierta;
+  box.innerHTML = `<summary><b>${n ? `Revisar antes de pagar · ${n} aviso${n > 1 ? "s" : ""}` : "✓ Revisado: sin avisos para pagar"}</b></summary>
+    <ul class="pgRevL">${l.map(x => `<li data-k="${x.k}" class="${x.mal ? "mal" : x.info ? "info" : "ok"}"><span><b>${esc(x.t)}</b>${x.d ? `<small>${esc(x.d)}</small>` : ""}</span>${x.l || x.equipo ? `<button type="button" class="small" data-rev="${x.k}">Ver</button>` : ""}</li>`).join("")}</ul>
+    <p class="hint">Solo avisa: no cambia los conteos ni impide pagar. Lo que nadie escaneó no se puede ver aquí.</p>`;
+  box.querySelectorAll("button[data-rev]").forEach(b => b.onclick = () => {
+    const x = l.find(y => y.k === b.dataset.rev);
+    if(x.equipo){ $("dlgLista").close(); abrirEquipo(); $("tmCels").scrollIntoView({block: "start"}); return; }
+    mostrarListado(`${x.tit} · ${nombreQuincena(qSel)}`, `<p class="hint" style="margin:0">Toca una guía para ver su recorrido.</p>${x.l.map(o => `<h3 class="pgRevRep">${esc(o.nombre)} (${o.l.length})</h3>
+      <ol class="pgGuias">${o.l.map(g => `<li data-guia="${esc(g.guia)}"><b>${esc(g.guia)}</b> <span class="hint">${esc(g.txt)}</span></li>`).join("")}</ol>`).join("")}`, [["Volver a Pagos", abrirPagos]]);
+  });
+}
+
 let qSel = quincenaAPagar();
 /* v3.06: filtro por repartidor en Pagos. Solo en memoria (no en prefs): al volver a abrir la app se ven todos, para que
    nadie encuentre la lista filtrada sin darse cuenta. */
 let pgRepSel = "";
+/* v3.26: lista corta. Cada repartidor es una fila que se abre al tocarla (pgAbiertas), con filtro por estado del pago
+   (pgEst). Con 3 o menos en la lista salen abiertos. Todo en memoria, como el filtro por repartidor. */
+let pgEst = "", pgUlt = "", pgTocadas = new Map();
+const PG_EST = [["", "Todos", f => f.mov], ["pend", "Por pagar", f => f.porPagar], ["pag", "Pagados", f => f.s.pagN > 0 && !f.porPagar], ["sin", "Sin movimiento", f => !f.mov]];
 function abrirPagos(){
+  const volvia = $("dlgLista").open && $("ltTitle").textContent !== "Pagos a repartidores";
   $("dlgLista").classList.remove("conPlanilla");
   const qs = quincenasRecientes(6); if(!qs.includes(qSel)) qSel = qs[0];
   const reps = [...REPS.values()].filter(r => r.activo || entregadosDe(r.rid, qSel).length || pagosDe(r.rid, qSel).length).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
   if(pgRepSel && !reps.some(r => r.rid === pgRepSel)) pgRepSel = "";
   const filas = reps.filter(r => !pgRepSel || r.rid === pgRepSel).map(r => ({r, s: resumenQuincena(r.rid, qSel), t: pendienteTotal(r.rid), sal: saldoPagos(r.rid)}));
+  filas.forEach(f => { f.movs = movsDe(f.r.rid, qSel); f.c = cuentaPago(f.r.rid, qSel, f.s); f.desc = f.c.d; f.pagar = f.c.total; f.porPagar = f.s.pendN > 0 || f.pagar > 0;
+    f.mov = !!(f.s.n || f.s.llev || f.s.pagN || f.s.enRuta || f.sal.demasN || f.t.n || f.movs.length || f.c.l.length); });
+  pgFilas = filas;
+  const noPaga = motivoNoPaga();
+  if(pgEst && !filas.some(PG_EST.find(e => e[0] === pgEst)[2])) pgEst = "";
+  const lista = pgRepSel ? filas : filas.filter(PG_EST.find(e => e[0] === pgEst)[2]);
+  const abierta = rid => pgTocadas.has(rid) ? pgTocadas.get(rid) : lista.length <= 3;
   // v3.02: «por pagar» ya con el descuento de lo pagado de más en otras quincenas.
-  const tot = filas.reduce((a, f) => ({n: a.n + f.s.n, valor: a.valor + f.s.valor, pend: a.pend + Math.max(0, f.s.pendV - (f.s.pendN ? descuentoAl(f.r.rid, qSel, f.s.pendN).v : 0)), pag: a.pag + f.s.pagV}), {n: 0, valor: 0, pend: 0, pag: 0});
+  const tot = filas.reduce((a, f) => ({n: a.n + f.s.n, valor: a.valor + f.s.valor, pend: a.pend + f.pagar, pag: a.pag + f.s.pagV, mov: a.mov + f.c.mov}), {n: 0, valor: 0, pend: 0, pag: 0, mov: 0});
   mostrarListado("Pagos a repartidores", `
     <label>Quincena<select id="pgQ">${qs.map(q => `<option value="${q}"${q === qSel ? " selected" : ""}>${nombreQuincena(q)} · se paga el ${textoFecha(fechaPago(q))}${q === quincenaAPagar() ? " (la que toca)" : ""}</option>`).join("")}</select></label>
     <label>Repartidor<select id="pgRep"><option value="">Todos (${reps.length})</option>${reps.map(r => `<option value="${esc(r.rid)}"${r.rid === pgRepSel ? " selected" : ""}>${esc(r.nombre)}</option>`).join("")}</select></label>
     ${(() => { const fp = fechaPago(qSel), hoy0 = new Date(); hoy0.setHours(0, 0, 0, 0);
       const venc = hoy0 > fp && tot.pend > 0, esHoy = hoy0.getTime() === fp.getTime();
       return `<p class="${venc ? "alerta" : "hint"}" style="margin:0">Día de pago: <b>${textoFecha(fp)}</b>${esHoy ? " (hoy)" : venc ? ` · ⚠ quedan ${pesos(tot.pend)} sin pagar` : ""}</p>`; })()}
+    <details class="pgRev plegable" id="pgRev"></details>
     <div class="row" style="align-items:center"><span class="hint">Tarifa: <b id="pgTarifa">${pesos(tarifaActual())}</b> por entregado</span>${USER.admin ? `<button type="button" class="small" id="pgCambiar">Cambiar tarifa</button>` : ""}</div>
     <div class="row" style="align-items:center">${EMP_TARIFA.map(e => `<span class="hint">${e}: <b id="pgTarifa${e}">${pesos(tarifaClase(e))}</b> por entregado${TARIFA_EMP[e] && TARIFA_EMP[e].v > 0 ? "" : " (la general)"}</span>${USER.admin ? `<button type="button" class="small" data-tarifa="${e}">Tarifa ${e}</button>` : ""}`).join("")}</div>
     ${typeof publicarTodos === "function" ? `<div class="row pgPubRow"><button type="button" class="small" id="pgPub">Publicar a todos en «Mis pagos»</button><span class="hint">Cada repartidor ve su liquidación, día por día, en su app. Se publica sola una vez al día y al cerrar liquidaciones o marcar pagos.</span></div>` : ""}
@@ -253,34 +400,51 @@ function abrirPagos(){
       <div class="kpi ok"><b>${pesos(tot.pag)}</b><span>pagado</span></div>
       <div class="kpi"><b>${pesos(tot.pend)}</b><span>por pagar</span></div>
     </div>
+    ${tot.mov ? `<p class="hint" id="pgTotMov" style="margin:0">«Por pagar» ya incluye <b>${pesosS(tot.mov)}</b> de anticipos, descuentos y bonificaciones.</p>` : ""}
     ${pgRepSel ? "" : `<section class="pgTotOp" id="pgTotOp"><div class="pgHead"><b>Total por operador</b><span class="hint">todos los repartidores</span></div>
       ${(l => tablaOperador(l, "pgOps", totOperador(l).otros ? "Otros (no se pagan aquí): faltantes, volvieron a salir o las terminó otro. El detalle está en cada repartidor." : ""))(sumarOperadores(filas.map(f => porOperador(f.s))))}</section>`}
     <p class="hint" style="margin:0">Solo se pagan los entregados. Devoluciones, faltantes y lo que sigue en ruta no se cuentan. «Liquidación» = hoja para revisar, imprimir y compartir el pago de cada uno.</p>
     ${qLocal(qSel) ? "" : NUBE_Q.has(qSel) ? `<p class="hint" id="pgNubeOk" style="margin:0">☁ Datos de esta quincena traídos de la nube.</p>`
       : `<div class="alerta" id="pgNubeAviso" style="margin:0">Esta quincena es de hace más de un mes: el celular ya no guarda todos sus paquetes y los conteos pueden salir incompletos. ${syncOn() ? `<button type="button" class="small primary" id="pgNube">Traer de la nube</button>` : "Conecta la nube (☰ → Equipo) para verla completa."}</div>`}
     ${(() => { const dm = filas.filter(f => f.sal.demasN); return dm.length ? `<div class="alerta pgDemasTot" style="margin:0">⚠ <b>Pagado de más:</b> ${dm.map(f => `${esc(f.r.nombre)} ${f.sal.demasN} = ${pesos(f.sal.demasV)}`).join(" · ")}. Se descuenta solo al marcar su próximo pago.</div>` : ""; })()}
-    <div class="pgLista">${filas.map(({r, s, t, sal}) => `
-      <div class="pgCard" data-rid="${esc(r.rid)}">
-        <div class="pgHead"><b>${esc(r.nombre)}</b><span class="pgValor">${pesos(s.valor)}</span></div>
+    ${noPaga ? `<p class="hint" id="pgNoPaga" style="margin:0">${esc(noPaga)}</p>` : ""}
+    ${pgRepSel ? "" : `<div class="boOrden pgEst" id="pgEst" role="group" aria-label="Mostrar">${PG_EST.map(([k, tx, fn]) => [k, tx, filas.filter(fn).length]).filter(([k, , n]) => n || !k).map(([k, tx, n]) => `<button type="button" data-est="${k}" aria-pressed="${k === pgEst}">${tx} (${n})</button>`).join("")}</div>`}
+    <div class="pgLista">${lista.map(({r, s, t, sal, desc: d, pagar, c, movs, porPagar}) => `
+      <details class="pgCard" data-rid="${esc(r.rid)}"${abierta(r.rid) ? " open" : ""}>
+        <summary><span class="pgHead"><b>${esc(r.nombre)}</b><span class="pgValor">${pesos(s.valor)}</span></span>
+          <span class="pgSub">${s.n} entregado${s.n === 1 ? "" : "s"}${porPagar ? ` · <b class="pgPend">por pagar ${pesos(pagar)}</b>` : s.pagN ? ` · <b class="pgOk">✓ pagado</b>` : ""}${demasDe(s) ? " · ⚠ pagado de más" : ""}</span></summary>
+        <div class="pgBody">
         ${htmlOperador(s, "pgOps")}
         <div class="hint pgEstado">${s.pagN ? `Pagado: ${s.pagN} = ${pesos(s.pagV)}` : "Sin pagos en esta quincena"}${s.pendN ? ` · <b class="pgPend">Pendiente: ${s.pendN} = ${pesos(s.pendV)}</b>` : demasDe(s) ? "" : s.n ? " · ✓ al día" : ""}</div>
         ${s.enRuta !== s.cuadre.ruta ? `<div class="hint">En ruta ahora, contando otras quincenas: ${s.enRuta}.</div>` : ""}
         ${s.llevNo.length ? `<div class="hint">${s.llevNo.length} guía(s) escaneadas a su nombre por error (pasaron a otro el mismo día) no cuentan como llevadas.</div>` : ""}
         ${t.n > s.pendN ? `<div class="hint">Acumulado pendiente (todas las quincenas): <b>${t.n} = ${pesos(t.valor)}</b></div>` : ""}
         ${demasDe(s) ? `<div class="pgDemas">⚠ <b>Pagado de más en esta quincena: ${demasDe(s)} = ${pesos(demasDe(s) * tarifaPagada(s))}</b>. Se le pagaron y hoy ya no le cuentan como entregadas (volvieron a la bodega: devoluciones no descargadas).</div>` : ""}
-        ${(() => { const d = s.pendN ? descuentoAl(r.rid, qSel, s.pendN) : null; return d && d.n ? `<div class="pgDemas">Al marcar pagado se descuentan <b>${d.n} = ${pesos(d.v)}</b> pagadas de más en ${d.lista.map(x => nombreQuincena(x.q)).join(", ")}: a pagar <b>${pesos(Math.max(0, s.pendV - d.v))}</b>.</div>` : sal.demasN && !demasDe(s) ? `<div class="pgDemas">Tiene <b>${sal.demasN} = ${pesos(sal.demasV)}</b> pagados de más en otra quincena: se descuentan en su próximo pago.</div>` : ""; })()}
+        ${(() => { return d.n ? `<div class="pgDemas">Al marcar pagado se descuentan <b>${d.n} = ${pesos(d.v)}</b> pagadas de más en ${d.lista.map(x => nombreQuincena(x.q)).join(", ")}: a pagar <b>${pesos(Math.max(0, s.pendV - d.v))}</b>.</div>` : sal.demasN && !demasDe(s) ? `<div class="pgDemas">Tiene <b>${sal.demasN} = ${pesos(sal.demasV)}</b> pagados de más en otra quincena: se descuentan en su próximo pago.</div>` : ""; })()}
+        ${movs.length || c.l.length || c.resto ? `<div class="pgMovs"><b>Anticipos, descuentos y bonificaciones</b>
+          <ul>${lineasMov(qSel, c, movs).map(x => `<li><span>${esc(x.t)}${x.m ? ": " + esc(x.m) : ""}${x.at ? `<small>${esc(fechaHora(x.at))} · ${esc(x.por || "")}</small>` : ""}</span><b class="${x.v < 0 ? "resta" : "suma"}">${pesosS(x.v)}</b>${x.id && !noPaga ? `<button type="button" class="small" data-qmov="${esc(x.id)}">Quitar</button>` : ""}</li>`).join("")}</ul>
+          ${c.l.length ? `<p class="pgCuentaP">A pagar: ${txtCuentaPago(qSel, c)}</p>` : movs.length && !c.resto ? `<p class="hint">Ya se tuvieron en cuenta en un pago${porPagar ? "" : " o se aplican en la siguiente quincena"}.</p>` : ""}${c.resto ? `<p class="hint">${esc(txtResto(c))}</p>` : ""}</div>` : ""}
         <div class="row">
-          ${s.pendN ? `<button type="button" class="small primary" data-a="pagar">Marcar pagado ${pesos(Math.max(0, s.pendV - descuentoAl(r.rid, qSel, s.pendN).v))}</button>` : ""}
+          ${porPagar && !noPaga ? `<button type="button" class="small primary" data-a="pagar">Marcar pagado ${pesos(pagar)}</button>` : ""}
           ${demasDe(s) ? `<button type="button" class="small" data-a="demas">Ver pagadas de más</button>` : ""}
-          ${s.pagN ? `<button type="button" class="small" data-a="deshacer">Deshacer último pago</button>` : ""}
-          ${s.n || s.llev || s.pagN ? `<button type="button" class="small" data-a="liq">Liquidación</button>` : ""}
+          ${ultPagoDe(s.pagos) && !noPaga ? `<button type="button" class="small" data-a="deshacer">Deshacer último pago</button>` : ""}
+          ${noPaga ? "" : `<button type="button" class="small" data-a="mov">Anticipo o descuento</button>`}
+          ${s.n || s.llev || s.pagN || movs.length ? `<button type="button" class="small" data-a="liq">Liquidación</button>` : ""}
           ${s.n ? `<button type="button" class="small" data-a="ver">Ver guías</button>` : ""}
           ${s.llev || s.n ? `<button type="button" class="small" data-a="dias">Planilla por día</button>` : ""}
-        </div>
-      </div>`).join("") || `<p class="hint">No hay repartidores.</p>`}</div>`,
+        </div></div>
+      </details>`).join("") || `<p class="hint">${reps.length ? "Nadie tiene movimientos en esta quincena." : "No hay repartidores."}</p>`}</div>`,
     [["Excel de la quincena", () => excelQuincena(qSel)], ["Cerrar", () => $("dlgLista").close()]]);
   $("pgQ").onchange = e => { qSel = e.target.value; abrirPagos(); };
   $("pgRep").onchange = e => { pgRepSel = e.target.value; abrirPagos(); };
+  pintarRevision();
+  $("pgRev").addEventListener("click", e => { if(e.target.closest("summary")) pgRevAbierta = !$("pgRev").open; });
+  if(esAdminNube()) leerCelulares().then(pintarRevision);
+  if($("pgEst")) $("pgEst").querySelectorAll("button").forEach(b => b.onclick = () => { pgEst = b.dataset.est; abrirPagos(); });
+  $("ltBody").querySelectorAll(".pgCard > summary").forEach(x => x.addEventListener("click", () => { const c = x.parentElement; pgTocadas.set(c.dataset.rid, !c.open); }));
+  // Al volver de la liquidación, las guías o la planilla: a la fila del mismo repartidor, no al comienzo de la lista.
+  if(volvia && pgUlt && !pgRepSel){ const c = $("ltBody").querySelector(`.pgCard[data-rid="${CSS.escape(pgUlt)}"]`); if(c) c.scrollIntoView({block: "center"}); }
+  pgUlt = "";
   if($("pgPub")) $("pgPub").onclick = async () => {
     const n = publicarTodos(); clearTimeout(liqTimer);
     try{ await subirLiquidaciones(); }catch(e){ toast("No se pudo publicar: " + (e.message || e)); return; }
@@ -290,28 +454,34 @@ function abrirPagos(){
   if($("pgCambiar")) $("pgCambiar").onclick = () => cambiarTarifa();
   $("ltBody").querySelectorAll("button[data-tarifa]").forEach(b => b.onclick = () => cambiarTarifa(b.dataset.tarifa));
   if($("pgNube")) $("pgNube").onclick = () => traerQuincenaNube(qSel);
+  $("ltBody").querySelectorAll("button[data-qmov]").forEach(b => b.onclick = () => quitarMov(b.dataset.qmov));
   $("ltBody").querySelectorAll(".pgCard button[data-a]").forEach(b => b.onclick = () => accionPago(b.dataset.a, b.closest(".pgCard").dataset.rid));
 }
 function accionPago(a, rid){
   const r = REPS.get(rid), s = resumenQuincena(rid, qSel);
+  pgUlt = rid; pgTocadas.set(rid, true);
+  if((a === "pagar" || a === "deshacer") && motivoNoPaga()){ toast(motivoNoPaga()); return; }
+  if(a === "mov"){ registrarMov(rid); return; }
   if(a === "pagar"){
     // v3.02: si se le pagó de más en otra quincena, se descuenta de este pago (no se le paga dos veces la misma guía).
-    const d = descuentoAl(rid, qSel, s.pendN), total = Math.max(0, s.pendV - d.v);
+    const c = cuentaPago(rid, qSel, s), d = c.d, total = c.total, ojo = txtAvisosRep(s);
+    if(!s.pendN && !total) return;
     if(!confirm(`¿Registrar el pago a ${r.nombre}?\n${txtEntregados(s.pendT, s.pendN)} = ${pesos(s.pendV)}\nQuincena ${nombreQuincena(qSel)}.` +
-      (d.n ? `\nDescuento: ${d.n} pagada(s) de más en ${d.lista.map(x => nombreQuincena(x.q)).join(", ")} = −${pesos(d.v)}\nA pagar: ${pesos(total)}` : ""))) return;
-    const pago = registrar("PAGO", null, {rid, q: qSel, n: s.pendN, valor: total, tarifa: tarifaActual(), porT: Object.fromEntries(s.pendT), ...(d.n ? {descN: d.n, descV: d.v} : {})});
+      (d.n ? `\nDescuento: ${d.n} pagada(s) de más en ${d.lista.map(x => nombreQuincena(x.q)).join(", ")} = −${pesos(d.v)}` : "") +
+      (c.l.length ? `\nAnticipos, descuentos y bonificaciones: ${pesosS(c.mov)}` : "") + (c.resto ? `\n${txtResto(c)}` : "") + (d.n || c.l.length ? `\nA pagar: ${pesos(total)}` : "") + (ojo.length ? `\n\n⚠ Sin resolver: ${ojo.join("; ")}.` : ""))) return;
+    const pago = registrar("PAGO", null, {rid, q: qSel, n: s.pendN, valor: total, tarifa: tarifaActual(), porT: Object.fromEntries(s.pendT), ...(d.n ? {descN: d.n, descV: d.v} : {}), ...(c.l.length ? {movQ: Object.fromEntries(c.l.map(x => [x.q, x.v]))} : {})});
     d.lista.forEach(x => registrar("PAGO", null, {rid, q: x.q, n: -x.k, valor: -x.v, tarifa: x.t, ajuste: true, de: pago.id, en: qSel}));
     toast(`Pago registrado: ${r.nombre} · ${pesos(total)}${d.n ? ` (con descuento de ${pesos(d.v)})` : ""}.`);
   } else if(a === "deshacer"){
-    const ult = s.pagos.filter(p => p.n > 0 && !s.pagos.some(x => x.anula === p.id)).pop();
+    const ult = ultPagoDe(s.pagos);
     if(!ult){ toast("No hay pagos para deshacer."); return; }
-    if(!confirm(`¿Deshacer el pago de ${pesos(ult.valor)} a ${r.nombre}?${ult.descN ? ` También se deshace el descuento de ${ult.descN} pagada(s) de más.` : ""} Queda registrado que se deshizo.`)) return;
+    if(!confirm(`¿Deshacer el pago de ${pesos(ult.valor)} a ${r.nombre}?${ult.descN ? ` También se deshace el descuento de ${ult.descN} pagada(s) de más.` : ""}${ult.movQ ? " Los anticipos y descuentos de ese pago vuelven a quedar pendientes." : ""} Queda registrado que se deshizo.`)) return;
     registrar("PAGO", null, {rid, q: qSel, n: -ult.n, valor: -ult.valor, tarifa: ult.tarifa, anula: ult.id, ...(ult.porT ? {porT: Object.fromEntries(Object.entries(ult.porT).map(([k, n]) => [k, -n]))} : {})});
     // v3.02: el descuento que hizo ese pago en otras quincenas también se deshace.
     PAGOS.filter(x => x.de === ult.id && x.ajuste && !PAGOS.some(y => y.anula === x.id)).forEach(x => registrar("PAGO", null, {rid, q: x.q, n: -x.n, valor: -x.valor, tarifa: x.tarifa, anula: x.id}));
     toast("Pago deshecho.");
   }
-  if(a === "pagar" || a === "deshacer"){ if(typeof programarLiq === "function") programarLiq(rid, [qSel]); }   // v3.07
+  if(a === "pagar" || a === "deshacer"){ if(typeof programarLiq === "function") programarLiq(rid, [...new Set([qSel, ...saldosMov(rid).map(([q]) => destinoMov(rid, q))])]); }   // v3.07; v3.26: también donde quede el saldo
   if(a === "demas"){
     const l = pagadasQueVolvieron(rid, qSel), dm = demasDe(s);
     mostrarListado(`${r.nombre} · pagadas de más (${dm})`, `<p class="hint" style="margin:0">En ${esc(nombreQuincena(qSel))} se le pagaron ${s.pagN} y hoy le cuentan ${s.n} entregadas: <b>${dm} = ${pesos(dm * tarifaPagada(s))}</b> de más. Se descuentan al marcar su próximo pago.</p>
@@ -344,12 +514,13 @@ function cambiarTarifa(emp){
 }
 function excelQuincena(q){
   const reps = [...REPS.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
-  const res = reps.map(r => ({r, s: resumenQuincena(r.rid, q)})).filter(x => x.s.n || x.s.pagN || x.s.dev);
-  const hojas = [{nombre: "Resumen", anchos: [24, 12, 12, 14, 12, 14, 12, 14], filas: [
+  const res = reps.map(r => ({r, s: resumenQuincena(r.rid, q)})).filter(x => x.s.n || x.s.pagN || x.s.dev || movsDe(x.r.rid, q).length).map(x => { const c = cuentaPago(x.r.rid, q, x.s); return {...x, fila: [x.s.n, x.s.dev, x.s.valor, x.s.pagN, x.s.pagV, x.s.pendN, x.s.pendV, c.total - x.s.pendV, c.total]}; });
+  const hojas = [{nombre: "Resumen", anchos: [24, 12, 12, 14, 12, 14, 12, 14, 20, 14], filas: [
     [{v: "Pagos a repartidores · quincena " + nombreQuincena(q), b: true}], ["Tarifa por entregado", tarifaActual()], ...EMP_TARIFA.map(e => ["Tarifa " + e, tarifaClase(e)]), [],
-    ["Repartidor", "Entregados", "Devueltos", "Valor", "Pagados", "Pagado", "Pendientes", "Por pagar"].map(v => ({v, b: true})),
-    ...res.map(({r, s}) => [r.nombre, s.n, s.dev, s.valor, s.pagN, s.pagV, s.pendN, s.pendV]),
-    [{v: "Total", b: true}, ...[1, 2, 3, 4, 5, 6, 7].map(i => ({v: res.reduce((a, {s}) => a + [0, s.n, s.dev, s.valor, s.pagN, s.pagV, s.pendN, s.pendV][i], 0), b: true}))]
+    ["Repartidor", "Entregados", "Devueltos", "Valor", "Pagados", "Pagado", "Pendientes", "Por pagar", "Anticipos y descuentos", "A pagar"].map(v => ({v, b: true})),
+    ...res.map(({r, fila}) => [r.nombre, ...fila]),
+    [{v: "Total", b: true}, ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => ({v: res.reduce((a, x) => a + x.fila[i], 0), b: true}))],
+    ...(l => l.length ? [[], [{v: "Anticipos, descuentos y bonificaciones", b: true}], ["Repartidor", "Tipo", "Valor", "Fecha", "Registró", "Motivo"].map(v => ({v, b: true})), ...l.map(p => [repNombre(p.rid), movNombre(p.mov.t), p.mov.v, fechaHora(p.at), p.por || "", p.mov.m])] : [])(res.flatMap(x => movsDe(x.r.rid, q)))
   ]}];
   for(const {r, s} of res){
     if(!s.n) continue;
@@ -363,7 +534,7 @@ function excelQuincena(q){
   }
   descargarXlsx(hojas, `pagos-${q}.xlsx`);
 }
-if($("btnPagos")) $("btnPagos").onclick = abrirPagos;
+if($("btnPagos")) $("btnPagos").onclick = () => { pgUlt = ""; pgTocadas.clear(); pgEst = ""; pgRevAbierta = false; abrirPagos(); };
 
 /* ===== v2.89: liquidación de la quincena por repartidor (revisar, imprimir y compartir el pago) =====
    Llevados = guías distintas que se le despacharon en la quincena (ASIGNADO vigente a él con fecha en la quincena).
@@ -523,8 +694,8 @@ function diasDeQuincena(s){
 function datosLiq(rid, q){
   const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, s = resumenQuincena(rid, q), tarifa = tarifaActual();
   const ini = String(r.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
-  const pagos = s.pagos.filter(p => !s.pagos.some(x => x.anula === p.id) && !p.anula);
-  return {r, q, s, tarifa, tarTxt: txtTarifas(s.tar), mixto: !soloGeneral(s.tar), num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
+  const pagos = pagosVigentes(s.pagos).filter(p => !p.mov), c = cuentaPago(rid, q, s);
+  return {r, q, s, c, movs: lineasMov(q, c, movsDe(rid, q)), tarifa, tarTxt: txtTarifas(s.tar), mixto: !soloGeneral(s.tar), num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
     dias: diasDeQuincena(s), emp: conteoEmp(s.ent),
     llevDias: (() => { const m = new Map(); s.llevDet.forEach(x => { const k = diaDe(x.at); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => a[0].localeCompare(b[0])); })(), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
     gen: fechaHora(new Date().toISOString()), por: USER.name,
@@ -543,8 +714,12 @@ function htmlLiq(d){
       <div><span>Tarifa por entregado</span><b>${esc(d.tarTxt)}</b></div>
     </section>
     <section class="plRes liqRes">${caja(d.s.llev, "llevados")}${caja(d.s.n, "entregados (se pagan)", "tot")}${caja(d.s.dev, "devueltos")}${d.s.fal ? caja(d.s.fal, "faltantes") : ""}${d.efect != null ? caja(d.efect + " %", "efectividad") : ""}</section>
-    <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.s.pendV), "por pagar")}${d.demas ? caja(pesos(d.demasV), "pagado de más", "demas") : ""}</section>
+    <section class="plRes liqRes">${caja(pesos(d.s.valor), "valor de la quincena", "tot")}${caja(pesos(d.s.pagV), "pagado")}${caja(pesos(d.c.total), "por pagar")}${d.demas ? caja(pesos(d.demasV), "pagado de más", "demas") : ""}</section>
     ${d.demas ? `<p class="alerta">⚠ Pagado de más: ${d.demas} guía(s) = ${pesos(d.demasV)}. Se le pagaron y hoy ya no le cuentan como entregadas (volvieron a la bodega). Se descuentan en su próximo pago.${d.volvieron.length ? " Guías: " + d.volvieron.map(x => esc(x.p.guia)).join(", ") + "." : ""}</p>` : ""}
+    ${d.movs.length ? `<h2 class="liqTit">Anticipos, descuentos y bonificaciones</h2>
+    <table class="plTb liqMovs"><thead><tr><th>Fecha</th><th>Qué es</th><th>Motivo</th><th class="n">Valor</th></tr></thead>
+      <tbody>${d.movs.map(x => `<tr><td>${x.at ? esc(fechaHora(x.at)) : "—"}</td><td>${esc(x.t)}</td><td>${esc(x.m || "—")}</td><td class="n">${pesosS(x.v)}</td></tr>`).join("")}</tbody></table>
+    ${d.c.l.length || d.c.resto ? `<p class="liqNota"><b>${d.c.l.length ? "A pagar: " + txtCuentaPago(d.q, d.c) + "." : ""}</b> ${esc(txtResto(d.c))}</p>` : ""}` : ""}
     <h2 class="liqTit">Por operador</h2>
     ${htmlOperador(d.s, "plTb liqOps")}
     ${htmlCuadre(d)}
@@ -592,14 +767,15 @@ const textoLiq = d => `${MARCA.nombre} · Liquidación ${d.num}\nRepartidor: ${d
   `Llevados: ${d.s.llev} · Entregados: ${d.s.n} · Devueltos: ${d.s.dev}${d.s.fal ? " · Faltantes: " + d.s.fal : ""}\n` +
   (d.s.llev || d.s.n ? "Por operador:\n" + textoOperador(d.s) + "\n" : "") +
   textoCuadre(d.s.cuadre) + "\n" +
-  `Valor: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.s.pendV)}\n` +
+  `Valor: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.c.total)}\n` +
+  (d.movs.length ? "Anticipos, descuentos y bonificaciones:\n" + d.movs.map(x => `• ${x.t}${x.m ? " (" + x.m + ")" : ""}: ${pesosS(x.v)}`).join("\n") + "\n" + (d.c.resto ? txtResto(d.c) + "\n" : "") : "") +
   (d.demas ? `⚠ Pagado de más: ${d.demas} = ${pesos(d.demasV)} (volvieron a la bodega; se descuentan en el próximo pago)\n` : "") +
   (d.dias.length ? "Por día de salida (llevados/entregados/devueltos): " + d.dias.map(([dia, l, n, dv]) => `${diaTxt(dia)} ${l}/${n}/${dv}`).join(" · ") : "");
 function excelLiq(d){
   descargarXlsx([{nombre: "Liquidación", anchos: [6, 22, 12, 18, 20], filas: [
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.mixto ? d.tarTxt : d.tarifa], [],
     ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
-    ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.s.pendV], ...(d.demas ? [["Pagado de más (se descuenta)", d.demasV], ...d.volvieron.map(x => ["  " + x.p.guia, "volvió " + (x.volvio ? fechaHora(x.volvio) : "") + " · ahora: " + x.ahora])] : []), [],
+    ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.c.total], ...d.movs.map(x => [x.t, x.v, "", x.m, x.at ? fechaHora(x.at) : ""]), ...(d.c.resto ? [["Pasa a la siguiente quincena", d.c.resto]] : []), ...(d.demas ? [["Pagado de más (se descuenta)", d.demasV], ...d.volvieron.map(x => ["  " + x.p.guia, "volvió " + (x.volvio ? fechaHora(x.volvio) : "") + " · ahora: " + x.ahora])] : []), [],
     ["Operador", "Llevó", "Entregó", "Devolvió", "En ruta", "Otros", "Tarifa", "Se paga"].map(v => ({v, b: true})), ...porOperador(d.s).map(o => [nomOperador(o.emp), o.llev, o.ent, o.dev, o.ruta, o.otros, o.tarifa, o.valor]),
     (t => [{v: "Total", b: true}, ...[t.llev, t.ent, t.dev, t.ruta, t.otros, "", t.valor].map(v => ({v, b: true}))])(totOperador(porOperador(d.s))), [],
     [{v: "Cuadre de lo llevado", b: true}, {v: "Guías", b: true}], ...CAT_ORDEN.filter(k => d.s.cuadre[k] || k === "ent" || k === "dev").map(k => [CAT_TXT[k], d.s.cuadre[k]]),
@@ -623,7 +799,7 @@ function imagenLiq(d){
   const P = 40, IZQ = 600, CW = 620, GAP = 28, RH = 44, CAB = 150;
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
   const ops = porOperador(d.s), tOp = totOperador(ops);
-  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370 + (ops.length ? (ops.length + 1) * 44 + 100 : 0);
+  const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370 + d.movs.length * 30 + (ops.length ? (ops.length + 1) * 44 + 100 : 0);
   const H = Math.max(900, CAB + 40 + 60 + R * RH + 80, altoIzq);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
@@ -639,7 +815,8 @@ function imagenLiq(d){
   const caja = (x, yy, w, num, t, fondo, col) => { g.fillStyle = fondo; g.fillRect(x, yy, w, 112); txt(num, x + 18, yy + 58, F(800, 44), col || "#111"); txt(t, x + 18, yy + 94, F(600, 20), "#33403f"); };
   const w2 = (IZQ - 16) / 2;
   caja(P, y, w2, d.s.n, "entregados (se pagan)", "#fff4cc"); caja(P + w2 + 16, y, w2, d.s.llev, "llevados", "#eef2f3"); y += 128;
-  caja(P, y, w2, pesos(d.s.valor), "valor quincena", "#fff4cc"); caja(P + w2 + 16, y, w2, pesos(d.s.pendV), d.s.pendV ? "por pagar" : "por pagar (al día)", "#eef2f3"); y += 146;
+  caja(P, y, w2, pesos(d.s.valor), "valor quincena", "#fff4cc"); caja(P + w2 + 16, y, w2, pesos(d.c.total), d.c.total ? "por pagar" : "por pagar (al día)", "#eef2f3"); y += 146;
+  d.movs.forEach(x => { const val = pesosS(x.v); txt(val, P + IZQ, y, F(800, 20), x.v < 0 ? "#b3261e" : "#1e7a45", "right"); let q = x.t + (x.m ? ": " + x.m : ""); g.font = F(600, 19); while(q.length > 4 && g.measureText(q).width > IZQ - 140) q = q.replace(/.…?$/, "…"); txt(q, P, y, F(600, 19), "#33403f"); y += 30; });
   const cc = d.s.cuadre, otros = ["fal", "ruta", "otraSalida", "otro", "bodega"].filter(k => cc[k]).map(k => `${CAT_TXT[k].replace(" (sin liquidar)", "")} ${cc[k]}`);
   if(d.demas) otros.push(`⚠ Pagado de más ${d.demas} = ${pesos(d.demasV)} (se descuenta)`);
   txt(`Devueltas ${cc.dev}${d.efect != null ? " · Efectividad " + d.efect + " %" : ""} · Pagado ${pesos(d.s.pagV)}`, P, y, F(600, 21), "#33403f"); y += 30;

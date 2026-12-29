@@ -17,13 +17,13 @@ const CAT_REP = {dev: "Devuelta", fal: "Faltante", ruta: "En ruta (sin liquidar)
   otro: "La terminó otro repartidor", bodega: "Volvió a la bodega", error: "No cuenta"};
 function snapLiq(rid, q){
   const r = REPS.get(rid) || {rid, nombre: repNombre(rid)}, s = resumenQuincena(rid, q), tarifa = tarifaActual(), filas = filasPago(rid, s);
-  const desc = s.pendN ? descuentoAl(rid, q, s.pendN) : {n: 0, v: 0}, fp = fechaPago(q);
+  const c = cuentaPago(rid, q, s), desc = c.d, movs = lineasMov(q, c, movsDe(rid, q)), fp = fechaPago(q);
   const dias = new Map();
   // v3.11: [5] = valor del día (cada guía con la tarifa de su empresa: Amazon puede ir distinto).
   filas.forEach(x => { const o = dias.get(x.dia) || [x.dia, 0, 0, 0, 0, 0]; o[1]++; if(x.paga){ o[2]++; o[5] += x.valor; } else if(x.cat === "dev") o[3]++; else o[4]++; dias.set(x.dia, o); });
-  const pagos = s.pagos.filter(p => !s.pagos.some(x => x.anula === p.id) && !p.anula).map(p => [p.at, p.n, p.valor, txtPagoAj(p)]);
+  const pagos = pagosVigentes(s.pagos).filter(p => !p.mov).map(p => [p.at, p.n, p.valor, txtPagoAj(p)]);
   return {v: 1, rid, nombre: r.nombre, q, quincena: nombreQuincena(q), pago: diaDe(fp.toISOString()), tarifa, tarTxt: txtTarifas(s.tar),
-    n: s.n, valor: s.valor, pagN: s.pagN, pagV: s.pagV, pendN: s.pendN, pendV: Math.max(0, s.pendV - desc.v), descN: desc.n, descV: desc.v,
+    n: s.n, valor: s.valor, pagN: s.pagN, pagV: s.pagV, pendN: s.pendN, pendV: c.total, movs: movs.map(x => [x.at || "", x.t, x.v, x.m]), resto: c.resto, descN: desc.n, descV: desc.v,
     demasN: demasDe(s), llev: s.llev, dev: s.dev, fal: s.fal, no: s.llevNo.length,
     dias: [...dias.values()].sort((a, b) => a[0].localeCompare(b[0])),
     g: filas.map(x => [x.guia, x.dia, x.sal || 0, x.zona || "", x.emp || "", x.paga ? "ent" : x.cat, x.paga ? "Entregada" : x.cat === "dev" ? x.fin : CAT_REP[x.cat] || "No se paga", x.valor]),
@@ -37,7 +37,7 @@ const LIQ_DIA_KEY = "bodega.liqDia.v1";
 function publicarTodos(){
   const qs = qsAPublicar(); let n = 0;
   // Solo las quincenas en las que ese repartidor tiene movimiento (no se publican quincenas vacías).
-  [...REPS.values()].forEach(r => { const con = qs.filter(q => { const s = resumenQuincena(r.rid, q); return s.llev || s.n || s.pagN; });
+  [...REPS.values()].forEach(r => { const con = qs.filter(q => { const s = resumenQuincena(r.rid, q); return s.llev || s.n || s.pagN || movsDe(r.rid, q).length; });
     if(con.length){ programarLiq(r.rid, con); n++; } });
   store.set(LIQ_DIA_KEY, hoy());
   return n;

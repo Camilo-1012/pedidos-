@@ -331,3 +331,31 @@ body[data-app="bodega"] .pgKpis .kpi b{font-size:clamp(18px,5.6vw,26px);white-sp
   .pgTotOp .opTb tr{grid-template-columns:42fr 46fr 48fr 36fr 86fr}
   .pgTotOp .opTb.opOtros tr{grid-template-columns:40fr 45fr 47fr 32fr 32fr 88fr}
 }
+/* v3.26: Pagos: revisión antes de pagar, filtro por estado y una fila por repartidor que se abre al tocarla */
+.pgRev{border:1px solid var(--line);border-radius:12px;padding:2px 12px;margin:8px 0}
+.pgRev.hay{border-color:var(--warn)} .pgRev.hay > summary b{color:var(--warn)}
+.pgRevL{list-style:none;margin:0;padding:0}
+.pgRevL li{display:flex;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:15px;line-height:1.3}
+.pgRevL li > span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pgRevL li::before{content:"✓";flex:none;width:18px;text-align:center;font-weight:800;color:var(--ok)}
+.pgRevL li.mal::before{content:"!";color:var(--warn)} .pgRevL li.info::before{content:"i";color:var(--muted)}
+.pgRevL li.ok b,.pgRevL li.info b{font-weight:400}
+.pgRevL small{display:block;font-size:13px;color:var(--muted)}
+.pgRevL button{flex:none}
+.pgRev > .hint{margin:4px 0 10px;font-size:13px}
+.pgRevRep{margin:10px 0 4px}
+.pgLista details.pgCard{display:block;padding:0}
+.pgCard > summary{display:block;position:relative;list-style:none;cursor:pointer;padding:10px 34px 10px 12px;min-height:44px;border-radius:12px}
+.pgCard > summary::-webkit-details-marker{display:none}
+.pgCard > summary::after{content:"";position:absolute;right:14px;top:50%;width:9px;height:9px;margin-top:-7px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg)}
+.pgCard[open] > summary::after{transform:rotate(-135deg);margin-top:-2px}
+.pgCard > summary:focus-visible,.pgRev > summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.pgSub{display:block;font-size:14px;color:var(--muted);margin-top:2px}
+.pgOk{color:var(--ok)}
+.pgBody{display:flex;flex-direction:column;gap:6px;padding:0 12px 12px}
+.pgMovs{border-top:1px solid var(--line);padding-top:8px;font-size:15px}
+.pgMovs ul{list-style:none;margin:4px 0;padding:0}
+.pgMovs li{display:flex;align-items:center;gap:8px;padding:4px 0}
+.pgMovs li > span{flex:1;min-width:0;overflow-wrap:anywhere} .pgMovs li small{display:block;font-size:12px;color:var(--muted)}
+.pgMovs .resta{color:var(--bad);white-space:nowrap} .pgMovs .suma{color:var(--ok);white-space:nowrap}
+.pgMovs p{margin:4px 0} .pgCuentaP{font-weight:700}
