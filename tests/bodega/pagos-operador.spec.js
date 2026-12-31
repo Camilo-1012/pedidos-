@@ -35,6 +35,9 @@ test("por operador: cada columna suma el total, con «Otros», guía sin formato
   expect([r.t.llev, r.t.ent, r.t.dev, r.t.ruta, r.t.valor]).toEqual(r.s);
   expect(r.t.ent + r.t.dev + r.t.ruta + r.t.otros).toBe(r.t.llev);
   expect(r.txt).toContain("• Amazon: llevó 3, entregó 2, devolvió 0, en ruta 1 → 2 × $2.800 = $5.600");
+  // v3.31: Xcargo e iMile sumados en una fila (texto de WhatsApp y tarjeta).
+  expect(r.txt).toContain("• Xcargo + iMile: llevó 9, entregó 5, devolvió 1, en ruta 1, otros 2 → 5 × $1.600 = $8.000 (Entregó: Xcargo 3 de 6 · iMile 2 de 3)");
+  await expect(page.locator(".pgCard .pgOps tbody tr").first()).toHaveText(/Xcargo \+ iMile.*9\s*5\s*1\s*1\s*2\s*\$8\.000/);
   // Tarjeta de Pagos: «Otros» explicado y la tabla cabe en el celular (con todas las columnas).
   const card = page.locator(".pgCard");
   await expect(card.locator(".pgOps th")).toHaveText(["Operador", "Llevó", "Entregó", "Devolvió", "En ruta", "Otros", "Se paga"]);
@@ -46,7 +49,7 @@ test("por operador: cada columna suma el total, con «Otros», guía sin formato
   // Liquidación: la misma tabla.
   await card.locator("button", { hasText: "Liquidación" }).click();
   await expect(page.locator("#planilla .liqOps tr.plTot")).toHaveText(/Total\s*12\s*7\s*1\s*2\s*2\s*\$13\.600/);
-  await expect(page.locator("#planilla .liqOps tbody tr")).toHaveCount(4);
+  await expect(page.locator("#planilla .liqOps tbody tr")).toHaveCount(3);   // v3.31: Xcargo + iMile, Amazon y Total
   expect(await cabe("#planilla .liqOps")).toBe(true);
   const [dl] = await Promise.all([page.waitForEvent("download"), page.locator("#ltActs button", { hasText: "Excel" }).click()]);
   expect(dl.suggestedFilename()).toMatch(/^liquidacion-Javier-/);
@@ -74,7 +77,7 @@ test("total por operador: suma todos los repartidores, cuadra con los totales y 
   });
   const tot = page.locator("#pgTotOp");
   await expect(tot.locator("tbody tr")).toHaveText([
-    /Xcargo\s*2730\s*2700\s*30\s*0\s*0\s*\$4\.320\.000/, /iMile\s*925\s*900\s*20\s*0\s*5\s*\$1\.440\.000/,
+    /Xcargo \+ iMile\s*Entregó: Xcargo 2700 de 2730 · iMile 900 de 925\s*3655\s*3600\s*50\s*0\s*5\s*\$5\.760\.000\s*3600 × \$1\.600/,
     /Amazon\s*1712\s*1700\s*0\s*12\s*0\s*\$4\.760\.000/, /Total\s*5367\s*5300\s*50\s*12\s*5\s*\$10\.520\.000/]);
   await expect(page.locator("#pgTot .kpi").nth(0)).toContainText("5300");
   await expect(page.locator("#pgTot .kpi").nth(1)).toContainText("$10.520.000");
@@ -91,5 +94,32 @@ test("total por operador: suma todos los repartidores, cuadra con los totales y 
   await page.locator("#pgRep").selectOption({ label: "Javier" });
   await expect(page.locator("#pgTotOp")).toHaveCount(0);
   await expect(page.locator(".pgCard")).toHaveCount(1);
+  expect(errs).toEqual([]);
+});
+
+// v3.31: las cifras de la captura de Camilo (Angel Bernal, 16–31 dic): Xcargo e iMile juntos y el total de llevados con Amazon.
+test("Xcargo + iMile suman en una fila y el total incluye Amazon; con uno solo sale con su nombre", async ({ page }) => {
+  const errs = A.vigilarErrores(page);
+  await page.clock.setFixedTime(new Date("2026-12-31T10:38:00-05:00"));
+  await A.entrar(page); await A.agregarRep(page, "Angel"); await A.agregarRep(page, "Solo");
+  const a = await page.evaluate(() => {
+    const [a, b] = ["Angel", "Solo"].map(n => repsActivos().find(r => r.nombre === n).rid), L = []; let k = 0;
+    const ev = (tipo, guia, d, h) => L.push({id: crypto.randomUUID(), at: new Date("2026-12-18T" + h + ":00-05:00").toISOString(), tipo, guia, d, por: "Luis", dev: "x"});
+    const tanda = (hacer, n, fin, rid = a) => { for(let i = 0; i < n; i++){ const g = hacer(10000 + ++k); ev("RECIBIDO", g, {}, "07:00"); ev("ASIGNADO", g, {rid}, "09:00"); ev(fin, g, {rid}, "20:00"); } };
+    const xc = i => "26154446024" + i, im = i => "60123456" + i, az = i => "SKAMZUS01318" + i, sin = i => "ZZ" + i;
+    tanda(xc, 439, "ENTREGADO"); tanda(xc, 10, "DEVUELTO"); tanda(xc, 2, "FALTANTE"); tanda(im, 156, "ENTREGADO"); tanda(im, 4, "DEVUELTO");
+    tanda(az, 243, "ENTREGADO"); tanda(az, 3, "DEVUELTO"); tanda(sin, 2, "ENTREGADO"); tanda(im, 3, "ENTREGADO", b);
+    aplicarRemotos(L); registrar("TARIFA", null, {valor: 1600, valorEmp: {Amazon: 2800}}); pintarTodo();
+    qSel = "2026-12-2"; pgRepSel = a; abrirPagos(); return a;
+  });
+  const filas = page.locator(".pgCard .pgOps tbody tr");
+  await expect(filas).toHaveText([/Xcargo \+ iMile.*611\s*595\s*14\s*0\s*2\s*\$952\.000\s*595 × \$1\.600/, /Amazon\s*246\s*243\s*3\s*0\s*0\s*\$680\.400/, /Sin operador\s*2\s*2\s*0\s*0\s*0\s*\$3\.200/, /Total\s*859\s*840\s*17\s*0\s*2\s*\$1\.635\.600/]);
+  const DIR = process.env.CAPTURAS_DIR;
+  for (const [w, h] of [[360, 800], [412, 915], [880, 1360], [1366, 900]]) { await page.setViewportSize({ width: w, height: h });
+    expect(await page.evaluate(() => { const t = document.querySelector(".pgCard .pgOps"), c = t.parentElement.getBoundingClientRect(); return [...t.querySelectorAll("th,td,small")].every(e => e.getBoundingClientRect().right <= c.right + 1); }), `ancho ${w}`).toBe(true);
+    if (DIR && w < 1366) await page.locator(".pgCard").screenshot({ path: `${DIR}/angel-${w}.png` }); }
+  if (DIR) { const b64 = await page.evaluate(async a => { const b = await imagenLiq(datosLiq(a, "2026-12-2")); return await new Promise(r => { const x = new FileReader(); x.onload = () => r(x.result.split(",")[1]); x.readAsDataURL(b); }); }, a); require("fs").writeFileSync(DIR + "/angel-img.png", Buffer.from(b64, "base64")); }
+  await page.locator("#pgRep").selectOption({ label: "Solo" });
+  await expect(filas).toHaveText([/^iMile\s*3\s*3/]);
   expect(errs).toEqual([]);
 });
