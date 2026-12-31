@@ -400,6 +400,6 @@ body[data-app="bodega"] .pgKpis .kpi b{font-size:clamp(18px,5.6vw,26px);white-sp
 .dvMot{font-weight:700;font-size:17px}
 .dvLista .dv-si,.dvLista .dv-otra,.dvLista .dv-duda{color:var(--warn);font-weight:600}
 @media print{ .dvTabla{font-size:11px} .dvTabla tr{break-inside:avoid} .dvTabla th{font-size:9px} .dvTabla td{padding:4px 5px} }
-/* v3.31: Xcargo + iMile sumados en una fila, con lo entregado de cada uno debajo */
-.opPartes{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--muted)}
-.plTb .opPartes{color:#5d6868}
+/* v3.31: fila con la suma de Xcargo + iMile, debajo de las dos */
+.opTb tr.opSuma td{font-weight:700;background:color-mix(in srgb,var(--accent) 14%,transparent)}
+.plTb.opTb tbody tr.opSuma:not(.plZona) td{background:#fff4cc;-webkit-print-color-adjust:exact;print-color-adjust:exact}

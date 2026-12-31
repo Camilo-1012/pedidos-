@@ -271,16 +271,15 @@ function porOperador(s){
 }
 const nomOperador = e => e === "Otra" ? "Otro operador" : e || "Sin operador";
 const totOperador = l => l.reduce((a, o) => { ["llev", "ent", "dev", "ruta", "otros", "valor"].forEach(k => a[k] += o[k]); return a; }, {llev: 0, ent: 0, dev: 0, ruta: 0, otros: 0, valor: 0});
-/* v3.31: Xcargo e iMile son lo mismo para el pago (misma tarifa general): salen sumados en una fila, con lo entregado de
-   cada uno debajo (partes). Solo al mostrar: porOperador, la tarifa y lo que se paga no cambian. */
+/* v3.31: Xcargo e iMile son lo mismo para el pago (misma tarifa general): cada uno sale en su fila y debajo la suma de
+   los dos (suma: true), antes de Amazon y los demás. Solo al mostrar: la fila de suma NO se cuenta en el total, que
+   siempre sale de porOperador. Con tarifas distintas o uno solo, no hay suma. */
 const EMP_JUNTAS = ["Xcargo", "iMile"], NOM_JUNTAS = EMP_JUNTAS.join(" + ");
-function juntarOperadores(l){
+function conSuma(l){
   const x = l.filter(o => EMP_JUNTAS.includes(o.emp));
   if(x.length < 2 || x.some(o => o.tarifa !== x[0].tarifa)) return l;
-  const i = l.indexOf(x[0]), junta = {emp: NOM_JUNTAS, ...totOperador(x), tarifa: x[0].tarifa, partes: x};
-  return [...l.slice(0, i), junta, ...l.slice(i + 1).filter(o => !x.includes(o))];
+  return [...x, {emp: NOM_JUNTAS, ...totOperador(x), tarifa: x[0].tarifa, suma: true}, ...l.filter(o => !x.includes(o))];
 }
-const txtPartes = o => o.partes ? "Entregó: " + o.partes.map(p => `${p.emp} ${p.ent} de ${p.llev}`).join(" · ") : "";
 // Columnas: [campo, título]. «Otros» solo sale si hay alguno.
 const colsOperador = t => [["llev", "Llevó"], ["ent", "Entregó"], ["dev", "Devolvió"], ["ruta", "En ruta"], ...(t.otros ? [["otros", "Otros"]] : [])];
 // Lo que no se explica solo con la tabla: qué son «Otros» y entregadas sin despacho en la quincena.
@@ -291,12 +290,11 @@ function notaOperador(s){
 const htmlOperador = (s, cls) => tablaOperador(porOperador(s), cls, notaOperador(s));
 function tablaOperador(l, cls, nota){
   if(!l.length) return `<p class="hint" style="margin:0">Sin movimientos en esta quincena.</p>`;
-  l = juntarOperadores(l);
-  const t = totOperador(l), cols = colsOperador(t);
+  const t = totOperador(l), cols = colsOperador(t), varios = l.length > 1; l = conSuma(l);
   const celda = (o, k) => `<td class="n${k === "ent" ? " opEnt" : ""}${o[k] ? "" : " cero"}">${o[k]}</td>`;
   return `<table class="opTb ${cls}${t.otros ? " opOtros" : ""}"><thead><tr><th>Operador</th>${cols.map(([, x]) => `<th class="n">${x}</th>`).join("")}<th class="n">Se paga</th></tr></thead>
-    <tbody>${l.map(o => `<tr data-emp="${esc(o.emp)}"><td><span class="opNom em-${esc(o.emp.toLowerCase())}">${esc(nomOperador(o.emp))}</span>${o.partes ? `<small class="opPartes">${esc(txtPartes(o))}</small>` : ""}</td>${cols.map(([k]) => celda(o, k)).join("")}<td class="n opVal"><b>${pesos(o.valor)}</b>${o.ent ? `<small>${o.ent} × ${pesos(o.tarifa)}</small>` : ""}</td></tr>`).join("")}
-      ${l.length > 1 ? `<tr class="plTot"><td>Total</td>${cols.map(([k]) => celda(t, k)).join("")}<td class="n opVal"><b>${pesos(t.valor)}</b></td></tr>` : ""}</tbody></table>
+    <tbody>${l.map(o => `<tr${o.suma ? ' class="opSuma"' : ""} data-emp="${esc(o.emp)}"><td>${o.suma ? esc(o.emp) : `<span class="opNom em-${esc(o.emp.toLowerCase())}">${esc(nomOperador(o.emp))}</span>`}</td>${cols.map(([k]) => celda(o, k)).join("")}<td class="n opVal"><b>${pesos(o.valor)}</b>${o.ent ? `<small>${o.ent} × ${pesos(o.tarifa)}</small>` : ""}</td></tr>`).join("")}
+      ${varios ? `<tr class="plTot"><td>Total</td>${cols.map(([k]) => celda(t, k)).join("")}<td class="n opVal"><b>${pesos(t.valor)}</b></td></tr>` : ""}</tbody></table>
     ${nota ? `<p class="${cls.includes("plTb") ? "liqNota" : "hint"} opNota">${esc(nota)}</p>` : ""}`;
 }
 // v3.25: suma de varios repartidores, una fila por operador (total general de Pagos). Mismo orden que porOperador.
@@ -305,7 +303,7 @@ function sumarOperadores(listas){
   listas.flat().forEach(o => { const a = m.get(o.emp); m.set(o.emp, a ? {...a, ...totOperador([a, o])} : {...o}); });
   return [...m.values()].sort((a, b) => (!a.emp) - (!b.emp) || EMPRESAS.indexOf(a.emp) - EMPRESAS.indexOf(b.emp));
 }
-const textoOperador = s => juntarOperadores(porOperador(s)).map(o => `• ${nomOperador(o.emp)}: llevó ${o.llev}, entregó ${o.ent}, devolvió ${o.dev}${o.ruta ? `, en ruta ${o.ruta}` : ""}${o.otros ? `, otros ${o.otros}` : ""} → ${o.ent} × ${pesos(o.tarifa)} = ${pesos(o.valor)}${o.partes ? ` (${txtPartes(o)})` : ""}`).join("\n");
+const textoOperador = s => conSuma(porOperador(s)).map(o => `${o.suma ? "  = Suma" : "•"} ${nomOperador(o.emp)}: llevó ${o.llev}, entregó ${o.ent}, devolvió ${o.dev}${o.ruta ? `, en ruta ${o.ruta}` : ""}${o.otros ? `, otros ${o.otros}` : ""} → ${o.ent} × ${pesos(o.tarifa)} = ${pesos(o.valor)}`).join("\n");
 
 /* v3.26: MARCAR Y DESHACER PAGOS, SOLO EL ADMINISTRADOR. En cada celular el primer usuario queda como administrador de
    ESE celular, así que no basta con USER.admin: si está conectado a la nube, la cuenta de la nube también debe serlo. */
@@ -796,7 +794,7 @@ function excelLiq(d){
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.mixto ? d.tarTxt : d.tarifa], [],
     ["Llevados", d.s.llev], ["Entregados (se pagan)", d.s.n], ["Devueltos", d.s.dev], ["Faltantes", d.s.fal], ["Efectividad", d.efect != null ? d.efect + " %" : ""],
     ["Valor de la quincena", d.s.valor], ["Pagado", d.s.pagV], ["Por pagar", d.c.total], ...d.movs.map(x => [x.t, x.v, "", x.m, x.at ? fechaHora(x.at) : ""]), ...(d.c.resto ? [["Pasa a la siguiente quincena", d.c.resto]] : []), ...(d.demas ? [["Pagado de más (se descuenta)", d.demasV], ...d.volvieron.map(x => ["  " + x.p.guia, "volvió " + (x.volvio ? fechaHora(x.volvio) : "") + " · ahora: " + x.ahora])] : []), [],
-    ["Operador", "Llevó", "Entregó", "Devolvió", "En ruta", "Otros", "Tarifa", "Se paga"].map(v => ({v, b: true})), ...juntarOperadores(porOperador(d.s)).flatMap(o => o.partes ? [o, ...o.partes.map(p => ({...p, sub: true}))] : [o]).map(o => [(o.sub ? "   de " : "") + nomOperador(o.emp), o.llev, o.ent, o.dev, o.ruta, o.otros, o.tarifa, o.valor]),
+    ["Operador", "Llevó", "Entregó", "Devolvió", "En ruta", "Otros", "Tarifa", "Se paga"].map(v => ({v, b: true})), ...conSuma(porOperador(d.s)).map(o => [(o.suma ? "Suma " : "") + nomOperador(o.emp), o.llev, o.ent, o.dev, o.ruta, o.otros, o.tarifa, o.valor]),
     (t => [{v: "Total", b: true}, ...[t.llev, t.ent, t.dev, t.ruta, t.otros, "", t.valor].map(v => ({v, b: true}))])(totOperador(porOperador(d.s))), [],
     [{v: "Cuadre de lo llevado", b: true}, {v: "Guías", b: true}], ...CAT_ORDEN.filter(k => d.s.cuadre[k] || k === "ent" || k === "dev").map(k => [CAT_TXT[k], d.s.cuadre[k]]),
     [{v: "Llevados (suma)", b: true}, {v: d.s.cuadre.llev, b: true}], ...(d.s.cuadre.sinSalida ? [["Entregadas sin despacho registrado", d.s.cuadre.sinSalida]] : []), [{v: "Se pagan", b: true}, {v: d.s.n, b: true}], [],
@@ -820,7 +818,7 @@ function imagenLiq(d){
   const n = d.s.ent.length, K = Math.max(1, Math.min(3, Math.ceil(n / 25))), R = Math.max(1, Math.ceil(n / K));
   const P = 40, IZQ = 600, CW = 620, GAP = 28, RH = 44, CAB = 150;
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
-  const ops = juntarOperadores(porOperador(d.s)), tOp = totOperador(ops);
+  const ops = conSuma(porOperador(d.s)), tOp = totOperador(porOperador(d.s));
   const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370 + d.movs.length * 30 + (ops.length ? (ops.length + 1) * 44 + 100 : 0);
   const nd = d.devs.length, Rd = Math.ceil(nd / K), yDev = CAB + 40 + 40 + R * RH + 50;   // v3.30: devueltas debajo de las entregadas
   const H = Math.max(900, (nd ? yDev + 20 + Rd * RH : CAB + 40 + 60 + R * RH) + 80, altoIzq);
@@ -850,7 +848,7 @@ function imagenLiq(d){
     const cols = colsOperador(tOp), xV = P + IZQ - 12, x0 = P + 205, paso = (xV - 135 - x0) / Math.max(1, cols.length - 1);
     const linea = (nom, o, f) => { txt(nom, P + 12, y + 30, F(700, 19)); cols.forEach(([k], i) => txt(o[k], x0 + i * paso, y + 30, F(k === "ent" ? 800 : f, 22), "#111", "right")); txt(pesos(o.valor), xV, y + 30, F(f, 22), "#111", "right"); y += 44; };
     g.fillStyle = "#1d2a36"; g.fillRect(P, y, IZQ, 40); txt("Operador", P + 12, y + 27, F(700, 15), "#fff"); cols.forEach(([, t], i) => txt(t, x0 + i * paso, y + 27, F(700, tOp.otros ? 13 : 15), "#fff", "right")); txt("Se paga", xV, y + 27, F(700, 15), "#fff", "right"); y += 40;
-    ops.forEach((o, i) => { if(i % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } linea(nomOperador(o.emp), o, 500); });
+    ops.forEach((o, i) => { if(o.suma || i % 2){ g.fillStyle = o.suma ? "#fff4cc" : "#f4f6f6"; g.fillRect(P, y, IZQ, 44); } linea(nomOperador(o.emp), o, o.suma ? 800 : 500); });
     g.fillStyle = "#e9eeee"; g.fillRect(P, y, IZQ, 44); linea("Total", tOp, 800); y += 42;
   }
   txt("Por día de salida", P, y, F(800, 24)); y += 14;
