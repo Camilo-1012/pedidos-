@@ -430,6 +430,7 @@ function abrirPagos(){
           ${ultPagoDe(s.pagos) && !noPaga ? `<button type="button" class="small" data-a="deshacer">Deshacer último pago</button>` : ""}
           ${noPaga ? "" : `<button type="button" class="small" data-a="mov">Anticipo o descuento</button>`}
           ${s.n || s.llev || s.pagN || movs.length ? `<button type="button" class="small" data-a="liq">Liquidación</button>` : ""}
+          ${s.dev ? `<button type="button" class="small" data-a="devs">Ver devoluciones (${s.dev})</button>` : ""}
           ${s.n ? `<button type="button" class="small" data-a="ver">Ver guías</button>` : ""}
           ${s.llev || s.n ? `<button type="button" class="small" data-a="dias">Planilla por día</button>` : ""}
         </div></div>
@@ -489,6 +490,8 @@ function accionPago(a, rid){
       ${dm > l.length ? `<p class="hint">${dm - l.length} de la diferencia no son guías que volvieron: entregas que ahora cuentan en otra quincena (cambio de cortes o día de salida); allá figuran como pendientes y se compensan.</p>` : ""}`,
       [["Volver", abrirPagos]]);
     return;
+  } else if(a === "devs"){
+    abrirDevueltas(rid, qSel); return;
   } else if(a === "liq"){
     abrirLiq(rid, qSel); return;
   } else if(a === "dias"){
@@ -522,6 +525,9 @@ function excelQuincena(q){
     [{v: "Total", b: true}, ...[0, 1, 2, 3, 4, 5, 6, 7, 8].map(i => ({v: res.reduce((a, x) => a + x.fila[i], 0), b: true}))],
     ...(l => l.length ? [[], [{v: "Anticipos, descuentos y bonificaciones", b: true}], ["Repartidor", "Tipo", "Valor", "Fecha", "Registró", "Motivo"].map(v => ({v, b: true})), ...l.map(p => [repNombre(p.rid), movNombre(p.mov.t), p.mov.v, fechaHora(p.at), p.por || "", p.mov.m])] : [])(res.flatMap(x => movsDe(x.r.rid, q)))
   ]}];
+  // v3.30: las devoluciones de todos, guía por guía, con motivo y zona.
+  const devs = reps.flatMap(r => devueltasDe(r.rid, resumenQuincena(r.rid, q)).map(x => [r.nombre, ...filaDevXls(x)]));
+  if(devs.length) hojas.push({nombre: "Devoluciones", anchos: [24, ...ANCHOS_DEV], filas: [["Repartidor", ...CAB_DEV].map(v => ({v, b: true})), ...devs]});
   for(const {r, s} of res){
     if(!s.n) continue;
     const dias = new Map(); s.ent.forEach(p => { const d = diaDe(salioDe(p)), o = dias.get(d) || [0, 0]; o[0]++; o[1] += tarifaDe(p); dias.set(d, o); });
@@ -588,15 +594,16 @@ const CAT_TXT = {ent: "Entregadas (se pagan)", dev: "Devueltas", fal: "Faltantes
 const CAT_ORDEN = ["ent", "dev", "fal", "ruta", "otraSalida", "otro", "bodega"];
 function destinoSalida(evs, rid, at){
   const i = evs.findIndex(e => e.tipo === "ASIGNADO" && e.d && e.d.rid === rid && e.at === at), dia = diaDe(at);
-  let est = null, rec = false, sig = null;
+  let est = null, rec = false, sig = null, mot = "";
   for(let k = i + 1; k < evs.length; k++){
     const e = evs[k], d = e.d || {};
     if(e.tipo === "ASIGNADO"){ if(d.rid === rid && diaDe(e.at) === dia) continue; sig = e; break; }
     if(e.tipo === "RECIBIDO"){ if(e.at !== at) rec = true; continue; }
+    if(e.tipo === "DEVUELTO") mot = d.motivo || "";   // v3.30: el motivo no se pierde al entregarla al proveedor
     if(e.tipo === "ENTREGADO" || e.tipo === "DEVUELTO" || e.tipo === "FALTANTE" || e.tipo === "RETORNO") est = e;
   }
   const quien = e => repNombre(e.d.rid), cuando = e => diaTxt(diaDe(e.at));
-  if(est && (est.tipo === "DEVUELTO" || est.tipo === "RETORNO")) return {cat: "dev", fin: est.tipo === "RETORNO" ? "Devuelta (y entregada al proveedor)" : "Devuelta" + (est.d.motivo ? " · " + est.d.motivo : "")};
+  if(est && (est.tipo === "DEVUELTO" || est.tipo === "RETORNO")) return {cat: "dev", fin: "Devuelta" + ((mot = mot || est.d.motivo) ? " · " + mot : "") + (est.tipo === "RETORNO" ? " (y entregada al proveedor)" : "")};
   if(est && est.tipo === "FALTANTE") return {cat: "fal", fin: est.d.aj ? "Puesta en 0 (ajuste " + est.d.aj + ")" : "Faltante"};
   if(est && est.tipo === "ENTREGADO"){
     if(!sig) return (est.d.rid || rid) === rid ? {cat: "ent", fin: "Entregada"} : {cat: "otro", fin: "Entregada por " + quien(est)};
@@ -665,7 +672,7 @@ function resumenEventosQ(evs, q){
     const l = porGuia.get(g), salio = salidaDe(l, l.lastIndexOf(e));
     if(quincenaDe(salio) === q) de(e.d.rid).ent.push({guia: g, emp: empresaPorGuia(g) || emp.get(g) || "", cerrado: e.at, salio, porRep: !!e.d.por_rep});
   }
-  for(const evsG of porGuia.values()) for(const x of llevadasPorDia(evsG, q)){ x.emp = x.emp || emp.get(x.guia) || ""; const o = de(x.rid); if(x.cuenta) o.llev.add(x.guia + "|" + diaDe(x.at)); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
+  for(const evsG of porGuia.values()) for(const x of llevadasPorDia(evsG, q)){ x.emp = x.emp || emp.get(x.guia) || ""; if(x.cat === "dev") x.evs = evsG; const o = de(x.rid); if(x.cuenta) o.llev.add(x.guia + "|" + diaDe(x.at)); (x.cuenta ? (o.det = o.det || []) : (o.no = o.no || [])).push(x); }
   m.forEach(x => { x.ent.sort((a, b) => a.salio.localeCompare(b.salio) || a.cerrado.localeCompare(b.cerrado)); x.det = (x.det || []).sort((a, b) => a.at.localeCompare(b.at)); x.no = (x.no || []).sort((a, b) => a.at.localeCompare(b.at)); });
   return m;
 }
@@ -697,7 +704,7 @@ function datosLiq(rid, q){
   const ini = String(r.nombre || "R").split(/\s+/).map(w => w[0] || "").join("").slice(0, 3).toUpperCase();
   const pagos = pagosVigentes(s.pagos).filter(p => !p.mov), c = cuentaPago(rid, q, s);
   return {r, q, s, c, movs: lineasMov(q, c, movsDe(rid, q)), tarifa, tarTxt: txtTarifas(s.tar), mixto: !soloGeneral(s.tar), num: `LQ-${q.slice(2, 4)}${q.slice(5, 7)}-Q${q.slice(8)}-${ini}`, quincena: nombreQuincena(q), diaPago: textoFecha(fechaPago(q)) + " " + fechaPago(q).getFullYear(),
-    dias: diasDeQuincena(s), emp: conteoEmp(s.ent),
+    dias: diasDeQuincena(s), emp: conteoEmp(s.ent), devs: devueltasDe(rid, s),
     llevDias: (() => { const m = new Map(); s.llevDet.forEach(x => { const k = diaDe(x.at); m.set(k, (m.get(k) || 0) + 1); }); return [...m].sort((a, b) => a[0].localeCompare(b[0])); })(), pagos, efect: s.llev ? Math.round(100 * s.n / s.llev) : null,
     gen: fechaHora(new Date().toISOString()), por: USER.name,
     demas: demasDe(s), demasV: demasDe(s) * tarifaPagada(s), volvieron: demasDe(s) ? pagadasQueVolvieron(rid, q) : []};
@@ -731,6 +738,7 @@ function htmlLiq(d){
     <p class="liqNota">Cada entregado cuenta el día que salió con el repartidor, aunque la liquidación se haya cerrado después.</p>
     ${d.pagos.length ? `<h2 class="liqTit">Pagos registrados</h2><table class="plTb"><thead><tr><th>Fecha</th><th class="n">Paquetes</th><th class="n">Valor</th><th>Registró</th></tr></thead>
       <tbody>${d.pagos.map(p => `<tr><td>${esc(fechaHora(p.at))}${txtPagoAj(p) ? `<br><small>${esc(txtPagoAj(p))}</small>` : ""}</td><td class="n">${p.n}</td><td class="n">${pesos(p.valor)}</td><td>${esc(p.por || "")}</td></tr>`).join("")}</tbody></table>` : ""}
+    ${htmlDevs(d.devs)}
     <h2 class="liqTit">Guías llevadas (${d.s.llev})</h2>
     <p class="liqNota">Como en las planillas: cada día que salió con el repartidor (si volvió y salió otra vez, cuenta otra vez ese día). Llevadas por día: ${d.llevDias.map(([dia, n]) => `${esc(diaTxt(dia))} ${n}`).join(" · ") || "—"}.</p>
     <table class="plTb liqLlev"><thead><tr><th class="c">#</th><th>Guía</th><th>Salió</th><th>Cómo terminó</th></tr></thead>
@@ -771,7 +779,7 @@ const textoLiq = d => `${MARCA.nombre} · Liquidación ${d.num}\nRepartidor: ${d
   `Valor: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)} · Pagado: ${pesos(d.s.pagV)} · Por pagar: ${pesos(d.c.total)}\n` +
   (d.movs.length ? "Anticipos, descuentos y bonificaciones:\n" + d.movs.map(x => `• ${x.t}${x.m ? " (" + x.m + ")" : ""}: ${pesosS(x.v)}`).join("\n") + "\n" + (d.c.resto ? txtResto(d.c) + "\n" : "") : "") +
   (d.demas ? `⚠ Pagado de más: ${d.demas} = ${pesos(d.demasV)} (volvieron a la bodega; se descuentan en el próximo pago)\n` : "") +
-  (d.dias.length ? "Por día de salida (llevados/entregados/devueltos): " + d.dias.map(([dia, l, n, dv]) => `${diaTxt(dia)} ${l}/${n}/${dv}`).join(" · ") : "");
+  (d.dias.length ? "Por día de salida (llevados/entregados/devueltos): " + d.dias.map(([dia, l, n, dv]) => `${diaTxt(dia)} ${l}/${n}/${dv}`).join(" · ") : "") + textoDevs(d.devs);
 function excelLiq(d){
   descargarXlsx([{nombre: "Liquidación", anchos: [6, 22, 12, 18, 20], filas: [
     [{v: "Liquidación de quincena " + d.num, b: true}], ["Repartidor", d.r.nombre], ["Quincena", d.quincena], ["Día de pago", d.diaPago], ["Tarifa por entregado", d.mixto ? d.tarTxt : d.tarifa], [],
@@ -787,6 +795,8 @@ function excelLiq(d){
     ["#", "Guía", "Empresa", "Salió", "Entregada (cierre)", "Cómo"].map(v => ({v, b: true})),
     ...d.s.ent.map((p, i) => [i + 1, p.guia, p.emp || "", fechaHora(salioDe(p)), fechaHora(p.cerrado), p.porRep ? "En su app" : "Liquidado en bodega"]),
     [], ["Generado", d.gen + " por " + d.por]]},
+    ...(d.devs.length ? [{nombre: "Devueltas", anchos: ANCHOS_DEV, filas: [
+      [{v: `Guías devueltas por ${d.r.nombre} · ${d.quincena} (${d.devs.length})`, b: true}], [resumenDevs(d.devs)], [], CAB_DEV.map(v => ({v, b: true})), ...d.devs.map(filaDevXls)]}] : []),
     {nombre: "Llevadas", anchos: [6, 22, 18, 40], filas: [
       [{v: `Guías llevadas por ${d.r.nombre} · ${d.quincena} (${d.s.llev})`, b: true}], [],
       ["Día", "Llevadas"].map(v => ({v, b: true})), ...d.llevDias.map(([dia, n]) => [diaTxt(dia), n]), [{v: "Total", b: true}, {v: d.s.llev, b: true}], [],
@@ -801,7 +811,8 @@ function imagenLiq(d){
   const W = P + IZQ + GAP + K * CW + (K - 1) * GAP + P;
   const ops = porOperador(d.s), tOp = totOperador(ops);
   const altoIzq = CAB + 40 + 4 * 70 + 2 * 130 + 60 + (d.dias.length + 2) * 44 + 370 + d.movs.length * 30 + (ops.length ? (ops.length + 1) * 44 + 100 : 0);
-  const H = Math.max(900, CAB + 40 + 60 + R * RH + 80, altoIzq);
+  const nd = d.devs.length, Rd = Math.ceil(nd / K), yDev = CAB + 40 + 40 + R * RH + 50;   // v3.30: devueltas debajo de las entregadas
+  const H = Math.max(900, (nd ? yDev + 20 + Rd * RH : CAB + 40 + 60 + R * RH) + 80, altoIzq);
   const c = document.createElement("canvas"); c.width = W; c.height = H;
   const g = c.getContext("2d");
   const txt = (t, x, y, f, col, al) => { g.font = f; g.fillStyle = col || "#111"; g.textAlign = al || "left"; g.fillText(String(t), x, y); };
@@ -851,6 +862,14 @@ function imagenLiq(d){
     txt("salió " + fechaHora(salioDe(p)), x + CW - 10, yy + 31, F(400, 19), "#33403f", "right");
   });
   if(!n) txt("Sin entregados en esta quincena.", X0, Y0 + 70, F(500, 24), "#5f6b70");
+  if(nd) txt(`Guías devueltas (${nd}) · no se pagan`, X0, yDev, F(800, 26));
+  d.devs.forEach((x, i) => {
+    const fila = i % Rd, xx = X0 + Math.floor(i / Rd) * (CW + GAP), yy = yDev + 20 + fila * RH;
+    if(fila % 2){ g.fillStyle = "#f4f6f6"; g.fillRect(xx, yy, CW, RH); }
+    txt(i + 1, xx + 44, yy + 31, F(500, 20), "#5f6b70", "right"); txt(x.guia, xx + 58, yy + 31, F(700, 24)); txt(ab(x.emp), xx + 350, yy + 31, F(800, 20), colEmp(x.emp));
+    let m = x.motivo; g.font = F(600, 18); while(m.length > 4 && g.measureText(m).width > CW - 400) m = m.replace(/.…?$/, "…");
+    txt(m, xx + CW - 10, yy + 31, F(600, 18), "#8a4b00", "right");
+  });
   txt(`Se pagan solo los entregados: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)}`, P, H - 28, F(600, 20), "#33403f");
   esloganCanvas(g, W - P, H - 28, W - 2 * P - g.measureText(`Se pagan solo los entregados: ${txtValor(d.s.tar)} = ${pesos(d.s.valor)}`).width - 30, F(700, 20), MARCA.fondo, "right");
   return new Promise(res => c.toBlob(res, "image/png"));
